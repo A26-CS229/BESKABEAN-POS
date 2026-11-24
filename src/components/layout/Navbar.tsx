@@ -1,0 +1,146 @@
+'use client';
+
+import React, { useState, useEffect } from 'react';
+import { useApp } from '@/context/AppContext';
+import {
+  Coffee,
+  AlertTriangle,
+  RotateCcw,
+  Sparkles,
+  Clock,
+  ChevronDown,
+} from 'lucide-react';
+
+export default function Navbar() {
+  const { lowStockAlerts, resetToDefaultData, setActiveTab } = useApp();
+  const [time, setTime] = useState<string>('');
+  const [showAlertMenu, setShowAlertMenu] = useState(false);
+
+  useEffect(() => {
+    const updateTime = () => {
+      const now = new Date();
+      setTime(
+        now.toLocaleTimeString('id-ID', {
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+        }) + ' WIB'
+      );
+    };
+    updateTime();
+    const timer = setInterval(updateTime, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  return (
+    <header className="sticky top-0 z-40 flex h-16 w-full items-center justify-between border-b border-slate-200 bg-white/95 px-4 sm:px-6 backdrop-blur-md">
+      {/* Brand & Outlet Info */}
+      <div className="flex items-center gap-3">
+        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-amber-400 shadow-xs">
+          <Coffee className="h-4 w-4" />
+        </div>
+
+        <div>
+          <div className="flex items-center gap-2">
+            <span className="font-bold text-slate-900 tracking-tight text-base">
+              BeskaBean
+            </span>
+            <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 uppercase tracking-wide">
+              Roastery
+            </span>
+            <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 border border-emerald-200/60">
+              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
+              Outlet Buka
+            </span>
+          </div>
+          <p className="text-[11px] text-slate-500 font-normal">
+            Cabang UPN Veteran Jakarta &bull; PIC: Anas Gilang Pratama
+          </p>
+        </div>
+      </div>
+
+      {/* Center: Subtle Clock */}
+      <div className="hidden lg:flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-1 text-xs text-slate-600 font-mono">
+        <Clock className="h-3.5 w-3.5 text-slate-400" />
+        <span>{time || 'Memuat jam...'}</span>
+      </div>
+
+      {/* Right Actions & Alerts */}
+      <div className="flex items-center gap-2">
+        {/* Low Stock Alert Dropdown */}
+        {lowStockAlerts.length > 0 && (
+          <div className="relative">
+            <button
+              onClick={() => setShowAlertMenu(!showAlertMenu)}
+              className="flex items-center gap-1.5 rounded-xl bg-rose-50 border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition"
+            >
+              <AlertTriangle className="h-3.5 w-3.5 text-rose-500" />
+              <span>{lowStockAlerts.length} Bahan Menipis</span>
+              <ChevronDown className="h-3 w-3 opacity-60" />
+            </button>
+
+            {showAlertMenu && (
+              <div className="absolute right-0 mt-2 w-72 rounded-2xl bg-white border border-slate-200 p-3 shadow-lg z-50 animate-in fade-in slide-in-from-top-1 duration-150">
+                <div className="flex items-center justify-between pb-2 border-b border-slate-100">
+                  <span className="text-xs font-semibold text-slate-800">
+                    Bahan Perlu Diperhatikan
+                  </span>
+                  <button
+                    onClick={() => {
+                      setShowAlertMenu(false);
+                      setActiveTab('inventory');
+                    }}
+                    className="text-[10px] text-slate-900 font-semibold hover:underline"
+                  >
+                    Buka Opname &rarr;
+                  </button>
+                </div>
+                <div className="mt-2 space-y-1.5 max-h-48 overflow-y-auto">
+                  {lowStockAlerts.map((ing) => (
+                    <div
+                      key={ing.id}
+                      className="rounded-xl bg-slate-50 p-2 text-xs border border-slate-100 flex items-center justify-between"
+                    >
+                      <div>
+                        <p className="font-semibold text-slate-900">{ing.name}</p>
+                        <p className="text-[10px] text-slate-500">
+                          Sisa: {ing.stock.toLocaleString('id-ID')} {ing.unit} (Min: {ing.minStock})
+                        </p>
+                      </div>
+                      <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[9px] font-semibold text-rose-700">
+                        Menipis
+                      </span>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* AI Assistant Quick Pill */}
+        <button
+          onClick={() => setActiveTab('chat')}
+          className="flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 transition shadow-2xs"
+        >
+          <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+          <span className="hidden sm:inline">Tanya AI</span>
+        </button>
+
+        {/* Reset Demo Data Button */}
+        <button
+          onClick={() => {
+            if (confirm('Kembalikan seluruh data simulasi ke setelan awal default BeskaBean?')) {
+              resetToDefaultData();
+            }
+          }}
+          title="Reset Data Simulasi"
+          className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 transition"
+        >
+          <RotateCcw className="h-3.5 w-3.5 text-slate-400" />
+          <span className="hidden md:inline">Reset Demo</span>
+        </button>
+      </div>
+    </header>
+  );
+}
