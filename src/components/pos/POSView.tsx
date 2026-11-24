@@ -80,10 +80,10 @@ export default function POSView() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const categories = [
-    { id: 'All', label: 'All Items', code: 'Al' },
-    { id: 'Signature Coffee', label: 'Signature', code: 'Sg' },
-    { id: 'Classic Coffee', label: 'Classic', code: 'Cl' },
-    { id: 'Non-Coffee', label: 'Non-Coffee', code: 'Nc' },
+    { id: 'All', label: 'All Items' },
+    { id: 'Signature Coffee', label: 'Signature Coffee' },
+    { id: 'Classic Coffee', label: 'Classic Coffee' },
+    { id: 'Non-Coffee', label: 'Non-Coffee' },
   ];
 
   const filteredMenu = menuItems.filter((m) => {
@@ -180,30 +180,21 @@ export default function POSView() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left Section (7 or 8 cols): Category Grid + Compact Product Grid */}
         <div className="lg:col-span-7 xl:col-span-8 space-y-3">
-          {/* Category Tiles Row (Matching the reference POS style) */}
-          <div className="grid grid-cols-4 gap-2 sm:gap-2.5">
+          {/* Category Bar: Clear & Bold Full Names */}
+          <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-2.5">
             {categories.map((cat) => {
               const isSelected = selectedCategory === cat.id;
               return (
                 <button
                   key={cat.id}
                   onClick={() => setSelectedCategory(cat.id)}
-                  className={`flex flex-col items-center justify-center p-2.5 rounded-xl border transition text-center ${
+                  className={`flex items-center justify-center py-3 px-3 rounded-xl border text-xs sm:text-sm font-bold transition text-center tracking-tight ${
                     isSelected
-                      ? 'border-slate-800 bg-slate-900 text-white shadow-2xs'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50'
+                      ? 'border-slate-900 bg-slate-900 text-white shadow-xs'
+                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-50 hover:border-slate-300'
                   }`}
                 >
-                  <span
-                    className={`text-sm sm:text-base font-bold mb-0.5 ${
-                      isSelected ? 'text-amber-300' : 'text-slate-400'
-                    }`}
-                  >
-                    {cat.code}
-                  </span>
-                  <span className="text-[11px] font-medium leading-tight truncate w-full">
-                    {cat.label}
-                  </span>
+                  <span className="truncate">{cat.label}</span>
                 </button>
               );
             })}
