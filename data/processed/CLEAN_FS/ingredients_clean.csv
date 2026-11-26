@@ -1,0 +1,11 @@
+ingredient_id,ingredient_name,unit,unit_cost,shelf_life_days,physical_stock,reserved_stock,reorder_point,supplier_lead_time_days,available_stock,stock_to_rop_ratio
+ING01,Espresso Blend Beska,gram,233.2,45,9117.0,237.0,10820.0,3,8880.0,0.821
+ING02,Susu UHT,ml,19.0,14,28930.0,900.0,31400.0,2,28030.0,0.893
+ING03,Susu Creamy,ml,25.2,14,26073.3,720.0,32600.0,2,25353.3,0.778
+ING04,Gula Aren Cair,ml,25.0,60,2098.6,40.0,2760.0,3,2058.6,0.746
+ING05,SKM,ml,28.0,30,4143.5,105.0,4600.0,2,4038.5,0.878
+ING06,Sirup Bolu Kojo,ml,45.0,60,585.6,50.0,1010.0,4,535.6,0.53
+ING07,Bubuk Keju,gram,95.0,90,433.7,15.0,690.0,4,418.7,0.607
+ING08,Bubuk Matcha,gram,350.0,90,238.1,20.0,340.0,5,218.1,0.641
+ING09,Cup 14oz,pcs,650.0,365,472.0,11.0,546.0,3,461.0,0.844
+ING10,Botol 500ml,pcs,1500.0,365,61.0,1.0,50.0,3,60.0,1.2
