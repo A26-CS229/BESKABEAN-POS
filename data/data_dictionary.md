@@ -1,10 +1,10 @@
 # Data Dictionary BeskaBean
 
-Data operasional BeskaBean Coffee Roastery, 1 Januari s.d. 31 Desember 2025: 9 file CSV, 140 kolom (Capstone Project A26-CS229).
+Data operasional BeskaBean Coffee Roastery, 1 Januari s.d. 31 Desember 2025: 10 file CSV, 181 kolom (Capstone Project A26-CS229), terorganisasi dalam 3 lapisan sesuai alur notebook (`01` ETL → `02` BI/RAG & `03` ML CRISP-DM).
 
 ## Daftar tabel
 
-### Database produksi POS
+### 1. Database produksi POS (`01_data_audit_cleaning.ipynb`)
 
 | No | File | Baris | Kolom | Kunci |
 | --- | --- | ---: | ---: | --- |
@@ -16,22 +16,31 @@ Data operasional BeskaBean Coffee Roastery, 1 Januari s.d. 31 Desember 2025: 9 f
 
 Kolom audit (`*_was_missing`, `*_fixed`, `*_normalized`, `*_imputed`) dan `menu_name_raw` tidak masuk skema produksi. `available_stock` dan `stock_to_rop_ratio` dihitung saat query agar tetap sinkron.
 
-### Data Science & AI
+### 2. Business Analytics & Grounding RAG AI (`02_business_analytics_rag.ipynb`)
 
-Tidak disimpan di database POS.
+Tidak disimpan di database POS; khusus pelaporan BI stakeholder dan *knowledge grounding* RAG AI.
 
 | No | File | Baris | Kolom | Kunci |
 | --- | --- | ---: | ---: | --- |
 | 6 | [`orders_analytical.csv`](#6-orders_analyticalcsv) | 24,361 | 33 | PK: order_id |
-| 7 | [`daily_hpp_features.csv`](#7-daily_hpp_featurescsv) | 365 | 35 | PK: date |
-| 8 | [`menu_profitability.csv`](#8-menu_profitabilitycsv) | 20 | 10 | PK: (menu_id, semester) |
-| 9 | [`ingredient_shrinkage_summary.csv`](#9-ingredient_shrinkage_summarycsv) | 10 | 17 | PK: ingredient_id |
+| 7 | [`menu_profitability.csv`](#7-menu_profitabilitycsv) | 20 | 10 | PK: (menu_id, semester) |
+| 8 | [`ingredient_shrinkage_summary.csv`](#8-ingredient_shrinkage_summarycsv) | 10 | 17 | PK: ingredient_id |
+
+### 3. Machine Learning Feature Tables (`03_ml_data_understanding_prep.ipynb`)
+
+Tidak disimpan di database POS; seluruh fitur *lag*, *rolling*, dan harga aktif dihitung secara kausal (`<= t-1`) sehingga **bebas *target leakage*** untuk *Batch Retraining ML* dan inferensi *data stream*.
+
+| No | File | Baris | Kolom | Kunci |
+| --- | --- | ---: | ---: | --- |
+| 9 | [`daily_hpp_features.csv`](#9-daily_hpp_featurescsv) | 365 | 43 | PK: date |
+| 10 | [`daily_ingredient_demand_features.csv`](#10-daily_ingredient_demand_featurescsv) | 3,650 | 33 | PK: (date, ingredient_id) |
 
 ## Relasi antar tabel
 
 * `orders_clean.order_id` (1) ke `order_items_clean.order_id` (N) dan `inventory_logs_clean.reference_order_id` (N)
 * `order_items_clean.menu_id` (N) ke `recipes_clean.menu_id` (N) dan `menu_profitability.menu_id` (N)
-* `ingredients_clean.ingredient_id` (1) ke `recipes_clean.ingredient_id` (N), `inventory_logs_clean.ingredient_id` (N), dan `ingredient_shrinkage_summary.ingredient_id` (1)
+* `ingredients_clean.ingredient_id` (1) ke `recipes_clean.ingredient_id` (N), `inventory_logs_clean.ingredient_id` (N), `ingredient_shrinkage_summary.ingredient_id` (1), dan `daily_ingredient_demand_features.ingredient_id` (N)
+* `daily_hpp_features.date` (1) ke `daily_ingredient_demand_features.date` (N)
 
 Seluruh tabel bebas duplikasi baris.
 
@@ -155,51 +164,9 @@ Satu baris per pesanan COMPLETED, dengan HPP, margin, durasi layanan, dan fitur 
 | `wait_duration_min` | `float64` | 0 | 1.00 s.d. 4.98 | Dari pembayaran sampai mulai diracik (menit). |
 | `prep_duration_min` | `float64` | 0 | 2.00 s.d. 7.98 | Dari mulai diracik sampai selesai (menit). |
 
-## 7. `daily_hpp_features.csv`
+## 7. `menu_profitability.csv`
 
-Agregasi harian untuk pemantauan HPP dan forecasting.
-
-| Kolom | Tipe | Null | Rentang / Nilai | Keterangan |
-| --- | --- | ---: | --- | --- |
-| `date` (PK) | `object` | 0 | Contoh: 2025-01-01 .. 2025-12-31 | Tanggal agregasi. |
-| `order_count` | `int64` | 0 | 41 s.d. 107 | Pesanan COMPLETED per hari. |
-| `total_cups` | `int64` | 0 | 70 s.d. 218 | Unit terjual per hari (cup 14oz dan botol 500ml). |
-| `bottle_500ml_qty` | `int64` | 0 | 0 s.d. 32 | Botol 500ml (MN10) terjual per hari. |
-| `gross_revenue` | `float64` | 0 | 1,819,000.00 s.d. 6,117,000.00 | Pendapatan sebelum diskon dan biaya kanal (Rupiah). |
-| `total_discount` | `float64` | 0 | 0.00 s.d. 145,000.00 | Total diskon harian (Rupiah). |
-| `platform_commission` | `float64` | 0 | 48,600.00 s.d. 413,600.00 | Total komisi platform harian (20% dari gross_revenue pesanan Online Delivery, Rupiah). |
-| `packaging_extra_cost` | `float64` | 0 | 20,000.00 s.d. 78,500.00 | Total biaya kemasan tambahan harian (per transaksi: Takeaway Rp 1.000; Online Delivery Rp 1.500; Dine-in Rp 0). |
-| `cancelled_count` | `int64` | 0 | 0 s.d. 7 | Pesanan CANCELLED per hari. |
-| `cancel_rate` | `float64` | 0 | 0.00 s.d. 14.58 | Pesanan batal terhadap pesanan masuk (%). |
-| `bottle_500ml_share` | `float64` | 0 | 0.00 s.d. 18.60 | Porsi Botol 500ml dari unit terjual (%). |
-| `hpp_teoritis` | `float64` | 0 | 566,448.80 s.d. 1,980,201.80 | HPP menurut resep dan harga satuan berlaku (Rupiah). |
-| `waste_cost` | `float64` | 0 | 11,880.00 s.d. 98,418.00 | Biaya limbah: kalibrasi grinder, kedaluwarsa, tumpah (Rupiah). |
-| `opname_diff_cost` | `float64` | 0 | 0.00 s.d. 71,702.52 | Biaya selisih stock opname mingguan, over-pouring (Rupiah). |
-| `variance_cost` | `float64` | 0 | 11,880.00 s.d. 98,418.00 | waste_cost + opname_diff_cost. |
-| `hpp_aktual` | `float64` | 0 | 626,541.60 s.d. 1,995,697.10 | hpp_teoritis + variance_cost. |
-| `shrinkage_pct` | `float64` | 0 | 0.66 s.d. 13.17 | variance_cost / hpp_teoritis x 100. |
-| `shrinkage_alert_level` | `object` | 0 | Normal (<=2.5%), High (>3.5%), Medium (2.5-3.5%) | Level peringatan dari shrinkage_pct. |
-| `net_margin_teoritis` | `float64` | 0 | 1,113,551.20 s.d. 3,651,198.20 | Net margin harian sebelum variance (Rupiah). |
-| `net_margin_aktual` | `float64` | 0 | 1,053,458.40 s.d. 3,635,702.90 | Net margin harian setelah waste dan selisih opname (Rupiah). |
-| `net_margin_aktual_pct` | `float64` | 0 | 54.90 s.d. 64.84 | net_margin_aktual terhadap gross_revenue (%). |
-| `day_of_week` | `int64` | 0 | 0 s.d. 6 | 0 = Senin, 6 = Minggu. |
-| `month` | `int64` | 0 | 1 s.d. 12 | 1 = Januari, 12 = Desember. |
-| `is_weekend` | `int64` | 0 | 0 s.d. 1 | 1 untuk Jumat-Minggu. |
-| `is_payday` | `int64` | 0 | 0 s.d. 1 | 1 pada tanggal gajian (akhir/awal bulan). |
-| `is_h2_inflation` | `int64` | 0 | 0 s.d. 1 | 1 untuk Juli-Desember (inflasi bahan baku). |
-| `dow_sin` | `float64` | 0 | -0.97 s.d. 0.97 | Sinus day_of_week. |
-| `dow_cos` | `float64` | 0 | -0.90 s.d. 1.00 | Kosinus day_of_week. |
-| `month_sin` | `float64` | 0 | -1.00 s.d. 1.00 | Sinus month. |
-| `month_cos` | `float64` | 0 | -1.00 s.d. 1.00 | Kosinus month. |
-| `lag_1d_orders` | `float64` | 1 | 41.00 s.d. 107.00 | Order t-1; null di hari pertama. |
-| `lag_7d_orders` | `float64` | 7 | 41.00 s.d. 107.00 | Order t-7; null di 7 hari pertama. |
-| `rolling_7d_orders` | `float64` | 6 | 57.14 s.d. 83.43 | Rata-rata order 7 hari; null di 6 hari pertama. |
-| `rolling_7d_hpp_aktual` | `float64` | 6 | 893,771.99 s.d. 1,440,807.11 | Rata-rata HPP aktual 7 hari (Rupiah); null di 6 hari pertama. |
-| `rolling_7d_shrinkage_pct` | `float64` | 6 | 1.57 s.d. 5.76 | Rata-rata shrinkage 7 hari (%); null di 6 hari pertama. |
-
-## 8. `menu_profitability.csv`
-
-Profitabilitas per menu, H1 dibanding H2.
+Profitabilitas per menu, H1 dibanding H2 (produsen: `02_business_analytics_rag.ipynb`).
 
 | Kolom | Tipe | Null | Rentang / Nilai | Keterangan |
 | --- | --- | ---: | --- | --- |
@@ -214,9 +181,9 @@ Profitabilitas per menu, H1 dibanding H2.
 | `gross_margin_pct` | `float64` | 0 | 62.37 s.d. 78.05 | Margin kotor terhadap gross_revenue (%). |
 | `net_margin_pct` | `float64` | 0 | 55.46 s.d. 69.83 | Net margin terhadap gross_revenue (%). |
 
-## 9. `ingredient_shrinkage_summary.csv`
+## 8. `ingredient_shrinkage_summary.csv`
 
-Rekap shrinkage tahunan per bahan baku.
+Rekap shrinkage tahunan per bahan baku (produsen: `02_business_analytics_rag.ipynb`).
 
 | Kolom | Tipe | Null | Rentang / Nilai | Keterangan |
 | --- | --- | ---: | --- | --- |
@@ -237,3 +204,93 @@ Rekap shrinkage tahunan per bahan baku.
 | `total_shrinkage_cost` | `float64` | 0 | 0.00 s.d. 6,029,179.20 | total_waste_cost + total_opname_cost. |
 | `shrinkage_share_pct` | `float64` | 0 | 0.00 s.d. 52.90 | Porsi dari total shrinkage gerai (%). |
 | `ingredient_shrinkage_rate_pct` | `float64` | 0 | 0.00 s.d. 5.63 | total_shrinkage_cost / total_deduct_cost x 100. |
+
+## 9. `daily_hpp_features.csv`
+
+Agregasi harian level outlet untuk *forecasting* volume/HPP & pemantauan *shrinkage* (produsen: `03_ml_data_understanding_prep.ipynb`). Kolom dibagi tegas menjadi **Key**, **Actual / Target (hari `t`)**, **Pre-Inference Feature (`X`, aman di *data stream*)**, dan **Temporal Split**.
+
+| Kolom | Peran ML | Tipe | Null | Rentang / Nilai | Keterangan |
+| --- | --- | --- | ---: | --- | --- |
+| `date` (PK) | Key | `object` | 0 | Contoh: 2025-01-01 .. 2025-12-31 | Tanggal agregasi harian. |
+| `order_count` | Target / Actual (y) | `int64` | 0 | 41 s.d. 107 | Pesanan COMPLETED per hari (target utama volume). |
+| `total_cups` | Actual (t) | `int64` | 0 | 70 s.d. 218 | Unit terjual per hari (cup 14oz dan botol 500ml). |
+| `bottle_500ml_qty` | Actual (t) | `int64` | 0 | 0 s.d. 32 | Botol 500ml (MN10) terjual per hari. |
+| `gross_revenue` | Actual (t) | `float64` | 0 | 1,819,000.00 s.d. 6,117,000.00 | Pendapatan sebelum diskon dan biaya kanal (Rupiah). |
+| `total_discount` | Actual (t) | `float64` | 0 | 0.00 s.d. 145,000.00 | Total diskon harian (Rupiah). |
+| `platform_commission` | Actual (t) | `float64` | 0 | 48,600.00 s.d. 413,600.00 | Total komisi platform harian (20% gross_revenue Online Delivery). |
+| `packaging_extra_cost` | Actual (t) | `float64` | 0 | 20,000.00 s.d. 78,500.00 | Total biaya kemasan tambahan harian (Takeaway Rp 1.000; Delivery Rp 1.500). |
+| `cancelled_count` | Actual (t) | `int64` | 0 | 0 s.d. 7 | Pesanan CANCELLED per hari. |
+| `cancel_rate` | Actual (t) | `float64` | 0 | 0.00 s.d. 14.58 | Pesanan batal terhadap pesanan masuk (%). |
+| `bottle_500ml_share` | Actual (t) | `float64` | 0 | 0.00 s.d. 18.60 | Porsi Botol 500ml dari unit terjual (%). |
+| `hpp_teoritis` | Actual (t) | `float64` | 0 | 566,448.80 s.d. 1,980,201.80 | HPP menurut resep dan harga satuan berlaku (Rupiah). |
+| `waste_cost` | Actual (t) | `float64` | 0 | 11,880.00 s.d. 98,418.00 | Biaya limbah: kalibrasi grinder, kedaluwarsa, tumpah (Rupiah). |
+| `opname_diff_cost` | Actual (t) | `float64` | 0 | 0.00 s.d. 71,702.52 | Biaya selisih stock opname mingguan, over-pouring (Rupiah). |
+| `variance_cost` | Actual (t) | `float64` | 0 | 11,880.00 s.d. 98,418.00 | waste_cost + opname_diff_cost. |
+| `hpp_aktual` | Target / Actual (y) | `float64` | 0 | 626,541.60 s.d. 1,995,697.10 | hpp_teoritis + variance_cost (target utama HPP). |
+| `shrinkage_pct` | Target Monitoring (y) | `float64` | 0 | 0.66 s.d. 13.17 | variance_cost / hpp_teoritis x 100. |
+| `shrinkage_alert_level` | Target Monitoring (y) | `object` | 0 | Normal (<=2.5%), Medium (2.5-3.5%), High (>3.5%) | Level peringatan dari shrinkage_pct. |
+| `net_margin_teoritis` | Actual (t) | `float64` | 0 | 1,113,551.20 s.d. 3,651,198.20 | Net margin harian sebelum variance (Rupiah). |
+| `net_margin_aktual` | Actual (t) | `float64` | 0 | 1,053,458.40 s.d. 3,635,702.90 | Net margin harian setelah waste dan selisih opname (Rupiah). |
+| `net_margin_aktual_pct` | Actual (t) | `float64` | 0 | 54.90 s.d. 64.84 | net_margin_aktual terhadap gross_revenue (%). |
+| `day_of_week` | Feature (X) | `int64` | 0 | 0 s.d. 6 | 0 = Senin, 6 = Minggu. |
+| `month` | Feature (X) | `int64` | 0 | 1 s.d. 12 | 1 = Januari, 12 = Desember. |
+| `is_weekend` | Feature (X) | `int64` | 0 | 0 s.d. 1 | 1 untuk Jumat-Minggu. |
+| `is_payday` | Feature (X) | `int64` | 0 | 0 s.d. 1 | 1 pada tanggal gajian (25 s.d. 5). |
+| `is_h2_inflation` | Feature (X) | `int64` | 0 | 0 s.d. 1 | 1 untuk Juli-Desember (rezim inflasi H2). |
+| `dow_sin` | Feature (X) | `float64` | 0 | -0.97 s.d. 0.97 | Sinus day_of_week (encoding siklikal). |
+| `dow_cos` | Feature (X) | `float64` | 0 | -0.90 s.d. 1.00 | Kosinus day_of_week (encoding siklikal). |
+| `month_sin` | Feature (X) | `float64` | 0 | -1.00 s.d. 1.00 | Sinus month (encoding siklikal). |
+| `month_cos` | Feature (X) | `float64` | 0 | -1.00 s.d. 1.00 | Kosinus month (encoding siklikal). |
+| `active_espresso_unit_cost` | Feature (X) | `float64` | 0 | 220.00 s.d. 233.20 | Harga aktif ING01 secara kausal (`<= t-1`; generalisasi drift inflasi). |
+| `active_creamy_milk_unit_cost` | Feature (X) | `float64` | 0 | 24.00 s.d. 25.20 | Harga aktif ING03 secara kausal (`<= t-1`; generalisasi drift inflasi). |
+| `lag_1d_orders` | Feature (X) | `float64` | 1 | 41.00 s.d. 107.00 | Order `t-1`; null di hari pertama. |
+| `lag_7d_orders` | Feature (X) | `float64` | 7 | 41.00 s.d. 107.00 | Order `t-7`; null di 7 hari pertama. |
+| `lag_14d_orders` | Feature (X) | `float64` | 14 | 41.00 s.d. 107.00 | Order `t-14` (justifikasi ACF); null di 14 hari pertama. |
+| `rolling_7d_orders` | Feature (X) | `float64` | 7 | 57.14 s.d. 83.43 | Rata-rata order 7 hari *shifted* `[t-7..t-1]`; null di 7 hari pertama. |
+| `rolling_7d_std_orders` | Feature (X) | `float64` | 7 | 6.02 s.d. 25.62 | Standar deviasi order 7 hari *shifted* `[t-7..t-1]`; null di 7 hari pertama. |
+| `rolling_14d_orders` | Feature (X) | `float64` | 14 | 58.14 s.d. 74.57 | Rata-rata order 14 hari *shifted* `[t-14..t-1]`; null di 14 hari pertama. |
+| `lag_1d_hpp_aktual` | Feature (X) | `float64` | 1 | 626,541.60 s.d. 1,995,697.10 | HPP aktual `t-1` (Rupiah); null di hari pertama. |
+| `lag_7d_hpp_aktual` | Feature (X) | `float64` | 7 | 626,541.60 s.d. 1,995,697.10 | HPP aktual `t-7` (Rupiah); null di 7 hari pertama. |
+| `rolling_7d_hpp_aktual` | Feature (X) | `float64` | 7 | 893,771.99 s.d. 1,440,807.11 | Rata-rata HPP aktual 7 hari *shifted* `[t-7..t-1]`; null di 7 hari pertama. |
+| `rolling_7d_shrinkage_pct` | Feature (X) | `float64` | 7 | 1.57 s.d. 5.76 | Rasio shrinkage 7 hari *shifted* `[t-7..t-1]` (%); null di 7 hari pertama. |
+| `dataset_split` | Split | `object` | 0 | train, val, test | Pembagian temporal: train (Jan-Sep), val (Okt-Nov), test (Des). |
+
+## 10. `daily_ingredient_demand_features.csv`
+
+Panel harian penuh (`365 hari × 10 bahan baku = 3.650 baris`) untuk *forecasting* pemakaian bahan baku & optimasi *Reorder Point (ROP)* berbasis `supplier_lead_time_days` (produsen: `03_ml_data_understanding_prep.ipynb`).
+
+| Kolom | Peran ML | Tipe | Null | Rentang / Nilai | Keterangan |
+| --- | --- | --- | ---: | --- | --- |
+| `date` (PK komposit) | Key | `object` | 0 | Contoh: 2025-01-01 .. 2025-12-31 | Tanggal operasional (grid lengkap tanpa loncat hari). |
+| `ingredient_id` (PK komposit, FK) | Key / Cat X | `object` | 0 | Contoh: ING01 .. ING10 | ID bahan baku. |
+| `ingredient_name` | Metadata | `object` | 0 | Contoh: Espresso Blend Beska .. Botol 500ml | Nama bahan baku atau kemasan. |
+| `unit` | Metadata | `object` | 0 | gram, ml, pcs | Satuan baku bahan. |
+| `shelf_life_days` | Feature (X) | `int64` | 0 | 14 s.d. 365 | Umur simpan sejak diterima (hari). |
+| `reorder_point` | Feature (X) | `float64` | 0 | 50.00 s.d. 32,600.00 | Ambang minimum pesan ulang (ROP) eksisting. |
+| `supplier_lead_time_days` | Feature (X) | `int64` | 0 | 2 s.d. 5 | Waktu tunggu pemasok `L` (hari). |
+| `usage_qty` | Target / Actual (y) | `float64` | 0 | 0.00 s.d. 16,440.00 | Total pemakaian teoritis (`|DEDUCT|`) pada hari `t` (0 pada 3 hari ING10). |
+| `waste_qty` | Actual (t) | `float64` | 0 | 0.00 s.d. 3,000.00 | Total limbah (`|WASTE|`) pada hari `t`. |
+| `opname_diff_qty` | Actual (t) | `float64` | 0 | 0.00 s.d. 2,681.60 | Total selisih opname (`|OPNAME_DIFF|`) pada hari `t`. |
+| `total_outflow_qty` | Actual (t) | `float64` | 0 | 0.00 s.d. 16,440.00 | `usage_qty + waste_qty + opname_diff_qty` hari `t`. |
+| `usage_cost` | Actual (t) | `float64` | 0 | 0.00 s.d. 1,075,984.80 | Biaya pemakaian `DEDUCT` hari `t` (Rupiah). |
+| `target_next_1d_usage_qty` | Target Horizon (y) | `float64` | 10 | 0.00 s.d. 16,440.00 | Pemakaian bahan pada hari `t+1`; null di `2025-12-31` (10 SKU). |
+| `target_lead_time_usage_qty` | Target Horizon (y) | `float64` | 31 | 9.00 s.d. 31,500.00 | Total pemakaian `[t+1..t+L]` sesuai `supplier_lead_time_days`; null di `L` hari terakhir tiap SKU. |
+| `unit_cost_active` | Feature (X) | `float64` | 0 | 19.00 s.d. 1,500.00 | Harga satuan aktif kausal (`<= t-1`) per bahan baku (Rupiah). |
+| `day_of_week` | Feature (X) | `int64` | 0 | 0 s.d. 6 | 0 = Senin, 6 = Minggu. |
+| `month` | Feature (X) | `int64` | 0 | 1 s.d. 12 | 1 = Januari, 12 = Desember. |
+| `is_weekend` | Feature (X) | `int64` | 0 | 0 s.d. 1 | 1 untuk Jumat-Minggu. |
+| `is_payday` | Feature (X) | `int64` | 0 | 0 s.d. 1 | 1 pada tanggal gajian (25 s.d. 5). |
+| `is_h2_inflation` | Feature (X) | `int64` | 0 | 0 s.d. 1 | 1 untuk Juli-Desember (rezim inflasi H2). |
+| `dow_sin` | Feature (X) | `float64` | 0 | -0.97 s.d. 0.97 | Sinus day_of_week. |
+| `dow_cos` | Feature (X) | `float64` | 0 | -0.90 s.d. 1.00 | Kosinus day_of_week. |
+| `month_sin` | Feature (X) | `float64` | 0 | -1.00 s.d. 1.00 | Sinus month. |
+| `month_cos` | Feature (X) | `float64` | 0 | -1.00 s.d. 1.00 | Kosinus month. |
+| `lag_1d_usage_qty` | Feature (X) | `float64` | 10 | 0.00 s.d. 16,440.00 | Pemakaian bahan `t-1`; null di hari pertama (10 SKU). |
+| `lag_7d_usage_qty` | Feature (X) | `float64` | 70 | 0.00 s.d. 16,440.00 | Pemakaian bahan `t-7`; null di 7 hari pertama per SKU. |
+| `lag_14d_usage_qty` | Feature (X) | `float64` | 140 | 0.00 s.d. 16,440.00 | Pemakaian bahan `t-14`; null di 14 hari pertama per SKU. |
+| `rolling_7d_usage_mean` | Feature (X) | `float64` | 70 | 6.57 s.d. 10,362.86 | Rata-rata pemakaian 7 hari *shifted* `[t-7..t-1]`; null di 7 hari pertama per SKU. |
+| `rolling_7d_usage_std` | Feature (X) | `float64` | 70 | 2.38 s.d. 5,299.02 | Standar deviasi pemakaian 7 hari *shifted* `[t-7..t-1]`; null di 7 hari pertama per SKU. |
+| `rolling_14d_usage_mean` | Feature (X) | `float64` | 140 | 7.29 s.d. 9,582.86 | Rata-rata pemakaian 14 hari *shifted* `[t-14..t-1]`; null di 14 hari pertama per SKU. |
+| `rolling_7d_waste_qty` | Feature (X) | `float64` | 70 | 0.00 s.d. 8,500.00 | Total limbah 7 hari *shifted* `[t-7..t-1]`; null di 7 hari pertama per SKU. |
+| `days_since_last_restock` | Feature (X) | `float64` | 26 | 1.00 s.d. 7.00 | Selisih hari dari `RESTOCK` terakhir yang tercatat `< t`; null sebelum restock pertama tiap SKU. |
+| `dataset_split` | Split | `object` | 0 | train, val, test | Pembagian temporal: train (Jan-Sep), val (Okt-Nov), test (Des). |
