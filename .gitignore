@@ -1,4 +1,3 @@
-<<<<<<< HEAD
 # See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
 
 # dependencies
@@ -33,6 +32,7 @@ yarn-error.log*
 
 # env files (can opt-in for committing if needed)
 .env*
+!.env.example
 
 # vercel
 .vercel
@@ -40,9 +40,9 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
-=======
+
+# data & notebooks
 data/*.csv
 data/processed/*.csv
 notebooks/archive/
 notebooks/*.ipynb_checkpoints
->>>>>>> 26fd37a7dd1d05f50a724690cdcd478063f5c47d
