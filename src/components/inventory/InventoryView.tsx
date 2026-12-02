@@ -68,7 +68,7 @@ export default function InventoryView() {
     setOpnameNotes('Sesuai hitungan fisik');
   };
 
-  const handleSaveOpname = (e: React.FormEvent) => {
+  const handleSaveOpname = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!opnameTarget) return;
 
@@ -78,11 +78,15 @@ export default function InventoryView() {
       return;
     }
 
-    performStockOpname(opnameTarget.id, count, opnameNotes, 'Barista Anas (PIC)');
-    setOpnameTarget(null);
+    try {
+      await performStockOpname(opnameTarget.id, count, opnameNotes, 'Barista Anas (PIC)');
+      setOpnameTarget(null);
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Gagal menyimpan stock opname.');
+    }
   };
 
-  const handleSaveRestock = (e: React.FormEvent) => {
+  const handleSaveRestock = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!restockTarget) return;
 
@@ -92,28 +96,36 @@ export default function InventoryView() {
       return;
     }
 
-    restockIngredient(restockTarget.id, amount);
-    setRestockTarget(null);
-    setRestockAmount('');
+    try {
+      await restockIngredient(restockTarget.id, amount);
+      setRestockTarget(null);
+      setRestockAmount('');
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Gagal melakukan restock.');
+    }
   };
 
-  const handleCreateIngredient = (e: React.FormEvent) => {
+  const handleCreateIngredient = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newIngredient.name.trim()) return;
 
-    addIngredient({
-      ...newIngredient,
-      lastRestockDate: new Date().toISOString().split('T')[0],
-    });
-    setIsAddModalOpen(false);
-    setNewIngredient({
-      name: '',
-      category: 'coffee',
-      stock: 0,
-      unit: 'gr',
-      minStock: 0,
-      costPerUnit: 0,
-    });
+    try {
+      await addIngredient({
+        ...newIngredient,
+        lastRestockDate: new Date().toISOString().split('T')[0],
+      });
+      setIsAddModalOpen(false);
+      setNewIngredient({
+        name: '',
+        category: 'coffee',
+        stock: 0,
+        unit: 'gr',
+        minStock: 0,
+        costPerUnit: 0,
+      });
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Gagal menambah bahan baku.');
+    }
   };
 
   const opnamePhysicalNum = parseFloat(physicalCount);

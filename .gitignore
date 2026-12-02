@@ -41,8 +41,13 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
+# prisma generated client
+/src/generated/prisma
+
 # data & notebooks
 data/*.csv
 data/processed/*.csv
 notebooks/archive/
 notebooks/*.ipynb_checkpoints
+
+/src/generated/prisma

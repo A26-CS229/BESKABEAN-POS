@@ -20,14 +20,25 @@ export default function DashboardView() {
   const {
     ingredients,
     orders,
+    dashboardStats,
     lowStockAlerts,
     getAIForecasts,
     setActiveTab,
   } = useApp();
 
-  // Metrics calculations
-  const totalRevenue = orders.reduce((sum, ord) => sum + ord.totalAmount, 0);
-  const totalHPP = orders.reduce((sum, ord) => sum + ord.totalHPP, 0);
+  // Metrics calculations from full PostgreSQL dataset aggregates
+  const totalRevenue =
+    dashboardStats.totalRevenue > 0
+      ? dashboardStats.totalRevenue
+      : orders.reduce((sum, ord) => sum + ord.totalAmount, 0);
+  const totalHPP =
+    dashboardStats.totalHPP > 0
+      ? dashboardStats.totalHPP
+      : orders.reduce((sum, ord) => sum + ord.totalHPP, 0);
+  const totalOrdersCount =
+    dashboardStats.completedOrdersCount > 0
+      ? dashboardStats.completedOrdersCount
+      : orders.length;
   const grossProfit = totalRevenue - totalHPP;
   const grossMarginPct = totalRevenue > 0 ? ((grossProfit / totalRevenue) * 100).toFixed(1) : '0';
 
@@ -118,7 +129,7 @@ export default function DashboardView() {
               Rp {totalRevenue.toLocaleString('id-ID')}
             </h3>
             <p className="mt-1 text-xs text-emerald-700 font-medium">
-              {orders.length} Transaksi Tercatat
+              {totalOrdersCount.toLocaleString('id-ID')} Transaksi Tercatat
             </p>
           </div>
         </div>

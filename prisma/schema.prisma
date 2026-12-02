@@ -1,0 +1,185 @@
+// Prisma schema for BESKABEAN-POS (PostgreSQL on Supabase)
+// Follows the BeskaBean Coffee Roastery POS Production ERD + UI support fields.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum IngredientUnit {
+  GRAM @map("gram")
+  ML   @map("ml")
+  PCS  @map("pcs")
+
+  @@map("ingredient_unit")
+}
+
+enum OrderStatus {
+  PENDING
+  PAID_RESERVED
+  PROCESSING
+  COMPLETED
+  CANCELLED
+
+  @@map("order_status")
+}
+
+enum OrderChannel {
+  DINE_IN         @map("Dine-in")
+  TAKEAWAY        @map("Takeaway")
+  ONLINE_DELIVERY @map("Online Delivery")
+
+  @@map("order_channel")
+}
+
+enum StockMutationType {
+  WASTE
+  RESERVE
+  DEDUCT
+  RELEASE_RESERVE
+  RESTOCK
+  OPNAME_DIFF
+
+  @@map("stock_mutation_type")
+}
+
+enum IngredientCategory {
+  COFFEE    @map("coffee")
+  DAIRY     @map("dairy")
+  SWEETENER @map("sweetener")
+  FLAVOR    @map("flavor")
+  PACKAGING @map("packaging")
+  OTHER     @map("other")
+}
+
+enum PaymentMethod {
+  CASH     @map("cash")
+  QRIS     @map("qris")
+  TRANSFER @map("transfer")
+}
+
+model Menu {
+  id          String   @id @map("menu_id") @db.VarChar(10)
+  name        String   @unique @map("menu_name") @db.VarChar(100)
+  unitPrice   Decimal  @map("unit_price") @db.Decimal(12, 2)
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt   DateTime @updatedAt @map("updated_at") @db.Timestamptz
+  // UI support columns
+  category    String   @default("Signature Coffee") @db.VarChar(50)
+  description String?
+  imageUrl    String?  @map("image_url")
+
+  recipes    Recipe[]
+  orderItems OrderItem[]
+
+  @@map("menus")
+}
+
+model Ingredient {
+  id                   String             @id @map("ingredient_id") @db.VarChar(10)
+  name                 String             @unique @map("ingredient_name") @db.VarChar(100)
+  unit                 IngredientUnit
+  unitCost             Decimal            @map("unit_cost") @db.Decimal(12, 2)
+  shelfLifeDays        Int                @default(30) @map("shelf_life_days") @db.SmallInt
+  physicalStock        Decimal            @default(0) @map("physical_stock") @db.Decimal(14, 3)
+  reservedStock        Decimal            @default(0) @map("reserved_stock") @db.Decimal(14, 3)
+  reorderPoint         Decimal            @default(0) @map("reorder_point") @db.Decimal(14, 3)
+  supplierLeadTimeDays Int                @default(3) @map("supplier_lead_time_days") @db.SmallInt
+  createdAt            DateTime           @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt            DateTime           @updatedAt @map("updated_at") @db.Timestamptz
+  // UI support columns
+  category             IngredientCategory @default(OTHER)
+  lastRestockDate      DateTime?          @map("last_restock_date") @db.Timestamptz
+
+  recipes       Recipe[]
+  inventoryLogs InventoryLog[]
+
+  @@map("ingredients")
+}
+
+model Recipe {
+  id           String         @id @map("recipe_id") @db.VarChar(10)
+  menuId       String         @map("menu_id") @db.VarChar(10)
+  ingredientId String         @map("ingredient_id") @db.VarChar(10)
+  qtyRequired  Decimal        @map("qty_required") @db.Decimal(12, 3)
+  unit         IngredientUnit
+
+  menu       Menu       @relation(fields: [menuId], references: [id], onDelete: Cascade)
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+
+  @@unique([menuId, ingredientId])
+  @@index([menuId])
+  @@index([ingredientId])
+  @@map("recipes")
+}
+
+model Order {
+  id             String        @id @map("order_id") @db.VarChar(20)
+  createdAt      DateTime      @default(now()) @map("created_at") @db.Timestamptz
+  paidAt         DateTime?     @map("paid_at") @db.Timestamptz
+  processedAt    DateTime?     @map("processed_at") @db.Timestamptz
+  completedAt    DateTime?     @map("completed_at") @db.Timestamptz
+  status         OrderStatus   @default(COMPLETED)
+  orderChannel   OrderChannel  @default(DINE_IN) @map("order_channel")
+  discountAmount Decimal       @default(0) @map("discount_amount") @db.Decimal(12, 2)
+  // UI support columns
+  paymentMethod  PaymentMethod @default(CASH) @map("payment_method")
+  cashierName    String?       @map("cashier_name")
+  totalAmount    Decimal       @default(0) @map("total_amount") @db.Decimal(14, 2)
+  totalHpp       Decimal       @default(0) @map("total_hpp") @db.Decimal(14, 2)
+  notes          String?
+
+  items         OrderItem[]
+  inventoryLogs InventoryLog[]
+
+  @@index([createdAt])
+  @@index([status])
+  @@map("orders")
+}
+
+model OrderItem {
+  id         String  @id @map("item_id") @db.VarChar(20)
+  orderId    String  @map("order_id") @db.VarChar(20)
+  menuId     String  @map("menu_id") @db.VarChar(10)
+  qty        Int
+  unitPrice  Decimal @map("unit_price") @db.Decimal(12, 2)
+  subtotal   Decimal @db.Decimal(14, 2)
+  // UI support columns
+  menuName   String  @map("menu_name") @db.VarChar(100)
+  hppPerUnit Decimal @default(0) @map("hpp_per_unit") @db.Decimal(12, 2)
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menu  Menu  @relation(fields: [menuId], references: [id], onDelete: Restrict)
+
+  @@index([orderId])
+  @@index([menuId])
+  @@map("order_items")
+}
+
+model InventoryLog {
+  id               String            @id @map("log_id") @db.VarChar(20)
+  ingredientId     String            @map("ingredient_id") @db.VarChar(10)
+  mutationType     StockMutationType @map("mutation_type")
+  qtyChange        Decimal           @map("qty_change") @db.Decimal(14, 3)
+  unitCostRecorded Decimal           @map("unit_cost_recorded") @db.Decimal(12, 2)
+  referenceOrderId String?           @map("reference_order_id") @db.VarChar(20)
+  notes            String?           @db.Text
+  createdAt        DateTime          @default(now()) @map("timestamp") @db.Timestamptz
+  // UI support columns (stock opname snapshot)
+  systemStock      Decimal?          @map("system_stock") @db.Decimal(14, 3)
+  physicalStock    Decimal?          @map("physical_stock") @db.Decimal(14, 3)
+  performedBy      String?           @map("performed_by")
+
+  ingredient     Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
+  referenceOrder Order?     @relation(fields: [referenceOrderId], references: [id], onDelete: SetNull)
+
+  @@index([ingredientId])
+  @@index([referenceOrderId])
+  @@index([createdAt])
+  @@map("inventory_logs")
+}

@@ -131,7 +131,7 @@ export default function Navbar() {
         <button
           onClick={() => {
             if (confirm('Kembalikan seluruh data simulasi ke setelan awal default BeskaBean?')) {
-              resetToDefaultData();
+              void resetToDefaultData();
             }
           }}
           title="Reset Data Simulasi"

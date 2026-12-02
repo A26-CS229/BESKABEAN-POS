@@ -21,7 +21,11 @@ export default function RecipesView() {
     updateMenuItem,
   } = useApp();
 
-  const [selectedMenu, setSelectedMenu] = useState<MenuItem | null>(menuItems[0] || null);
+  const [selectedMenu, setSelectedMenu] = useState<MenuItem | null>(null);
+  const activeMenu =
+    (selectedMenu ? menuItems.find((m) => m.id === selectedMenu.id) : null) ??
+    menuItems[0] ??
+    null;
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
   const [isAddMenuModalOpen, setIsAddMenuModalOpen] = useState(false);
 
@@ -54,25 +58,35 @@ export default function RecipesView() {
   };
 
   const handleOpenAdd = () => {
+    const defaultBeanId = ingredients[0]?.id ?? '';
+    const defaultCupId =
+      ingredients.find((i) => i.category === 'packaging')?.id ??
+      ingredients[0]?.id ??
+      '';
     setEditingRecipe({
       name: '',
       category: 'Signature Coffee',
       price: 20000,
       description: '',
-      recipe: [
-        { ingredientId: ingredients[0]?.id || 'ing-1', amount: 18 },
-        { ingredientId: ingredients[6]?.id || 'ing-7', amount: 1 },
-      ],
+      recipe: defaultBeanId
+        ? [
+            { ingredientId: defaultBeanId, amount: 18 },
+            ...(defaultCupId && defaultCupId !== defaultBeanId
+              ? [{ ingredientId: defaultCupId, amount: 1 }]
+              : []),
+          ]
+        : [],
     });
     setIsAddMenuModalOpen(true);
   };
 
   const handleAddRecipeIngredient = () => {
+    if (!ingredients[0]?.id) return;
     setEditingRecipe((prev) => ({
       ...prev,
       recipe: [
         ...prev.recipe,
-        { ingredientId: ingredients[0]?.id || 'ing-1', amount: 10 },
+        { ingredientId: ingredients[0].id, amount: 10 },
       ],
     }));
   };
@@ -98,39 +112,43 @@ export default function RecipesView() {
     }));
   };
 
-  const handleSaveMenu = (e: React.FormEvent) => {
+  const handleSaveMenu = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!editingRecipe.name.trim()) return;
 
-    if (editingRecipe.id) {
-      updateMenuItem(editingRecipe.id, {
-        name: editingRecipe.name,
-        category: editingRecipe.category,
-        price: editingRecipe.price,
-        description: editingRecipe.description,
-        recipe: editingRecipe.recipe,
-      });
-      const updated = menuItems.find((m) => m.id === editingRecipe.id);
-      if (updated) setSelectedMenu({ ...updated, ...editingRecipe });
-      setIsEditModalOpen(false);
-    } else {
-      addMenuItem({
-        name: editingRecipe.name,
-        category: editingRecipe.category,
-        price: editingRecipe.price,
-        description: editingRecipe.description,
-        recipe: editingRecipe.recipe,
-        available: true,
-      });
-      setIsAddMenuModalOpen(false);
+    try {
+      if (editingRecipe.id) {
+        await updateMenuItem(editingRecipe.id, {
+          name: editingRecipe.name,
+          category: editingRecipe.category,
+          price: editingRecipe.price,
+          description: editingRecipe.description,
+          recipe: editingRecipe.recipe,
+        });
+        const updated = menuItems.find((m) => m.id === editingRecipe.id);
+        if (updated) setSelectedMenu({ ...updated, ...editingRecipe });
+        setIsEditModalOpen(false);
+      } else {
+        await addMenuItem({
+          name: editingRecipe.name,
+          category: editingRecipe.category,
+          price: editingRecipe.price,
+          description: editingRecipe.description,
+          recipe: editingRecipe.recipe,
+          available: true,
+        });
+        setIsAddMenuModalOpen(false);
+      }
+    } catch (err) {
+      alert(err instanceof Error ? err.message : 'Gagal menyimpan menu.');
     }
   };
 
-  const activeHPP = selectedMenu ? calculateMenuHPP(selectedMenu.recipe) : 0;
-  const activeMargin = selectedMenu ? selectedMenu.price - activeHPP : 0;
+  const activeHPP = activeMenu ? calculateMenuHPP(activeMenu.recipe) : 0;
+  const activeMargin = activeMenu ? activeMenu.price - activeHPP : 0;
   const activeMarginPct =
-    selectedMenu && selectedMenu.price > 0
-      ? ((activeMargin / selectedMenu.price) * 100).toFixed(1)
+    activeMenu && activeMenu.price > 0
+      ? ((activeMargin / activeMenu.price) * 100).toFixed(1)
       : '0';
 
   return (
@@ -163,7 +181,7 @@ export default function RecipesView() {
           </h3>
           <div className="space-y-2">
             {menuItems.map((menu) => {
-              const isSelected = selectedMenu?.id === menu.id;
+              const isSelected = activeMenu?.id === menu.id;
               const hpp = calculateMenuHPP(menu.recipe);
               const margin = menu.price - hpp;
               const marginPct = ((margin / menu.price) * 100).toFixed(0);
@@ -205,22 +223,22 @@ export default function RecipesView() {
         </div>
 
         {/* Right: Detailed BOM & HPP Calculation Inspector */}
-        {selectedMenu && (
+        {activeMenu && (
           <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
               <div>
                 <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold text-slate-700 uppercase">
-                  {selectedMenu.category}
+                  {activeMenu.category}
                 </span>
                 <h3 className="text-xl font-bold text-slate-900 mt-1">
-                  {selectedMenu.name}
+                  {activeMenu.name}
                 </h3>
-                <p className="text-xs text-slate-500 mt-0.5">{selectedMenu.description}</p>
+                <p className="text-xs text-slate-500 mt-0.5">{activeMenu.description}</p>
               </div>
 
               <div className="flex items-center gap-2">
                 <button
-                  onClick={() => handleOpenEdit(selectedMenu)}
+                  onClick={() => handleOpenEdit(activeMenu)}
                   className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
                 >
                   <Edit3 className="h-3.5 w-3.5 text-slate-500" />
@@ -236,7 +254,7 @@ export default function RecipesView() {
                   Harga Jual
                 </span>
                 <p className="text-xl font-bold text-slate-900 mt-0.5">
-                  Rp {selectedMenu.price.toLocaleString('id-ID')}
+                  Rp {activeMenu.price.toLocaleString('id-ID')}
                 </p>
                 <p className="text-[11px] text-slate-400">Harga konsumen</p>
               </div>
@@ -273,7 +291,7 @@ export default function RecipesView() {
                   <span>Komposisi Bill of Materials (BOM) per Cup</span>
                 </h4>
                 <span className="text-xs text-slate-400">
-                  {selectedMenu.recipe.length} Bahan Terhubung
+                  {activeMenu.recipe.length} Bahan Terhubung
                 </span>
               </div>
 
@@ -289,7 +307,7 @@ export default function RecipesView() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {selectedMenu.recipe.map((r) => {
+                    {activeMenu.recipe.map((r) => {
                       const ing = ingredients.find((i) => i.id === r.ingredientId);
                       const cost = ing ? ing.costPerUnit * r.amount : 0;
                       const costSharePct = activeHPP > 0 ? ((cost / activeHPP) * 100).toFixed(0) : '0';
@@ -330,7 +348,7 @@ export default function RecipesView() {
             <div className="rounded-xl bg-slate-50 border border-slate-200 p-3.5 text-xs text-slate-600 flex items-start gap-2">
               <Info className="h-4 w-4 text-slate-500 shrink-0 mt-0.5" />
               <p className="leading-relaxed">
-                Ketika kasir menginput <strong>{selectedMenu.name}</strong>, sistem otomatis memotong stok sesuai takaran di atas tanpa perlu hitungan manual di spreadsheet.
+                Ketika kasir menginput <strong>{activeMenu.name}</strong>, sistem otomatis memotong stok sesuai takaran di atas tanpa perlu hitungan manual di spreadsheet.
               </p>
             </div>
           </div>

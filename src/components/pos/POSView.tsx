@@ -78,6 +78,7 @@ export default function POSView() {
     message?: string;
   } | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [isSubmitting, setIsSubmitting] = useState<boolean>(false);
 
   const categories = [
     { id: 'All', label: 'All Items' },
@@ -128,15 +129,21 @@ export default function POSView() {
     }
   }
 
-  const handleCheckout = () => {
+  const handleCheckout = async () => {
+    if (isSubmitting) return;
     setErrorMessage(null);
-    const res = checkout(paymentMethod, cashierName);
-    if (res.success && res.order) {
-      setCheckoutResult({ order: res.order, message: res.message });
-      setCustomerName('');
-      setCashGiven(0);
-    } else {
-      setErrorMessage(res.message);
+    setIsSubmitting(true);
+    try {
+      const res = await checkout(paymentMethod, cashierName, orderType);
+      if (res.success && res.order) {
+        setCheckoutResult({ order: res.order, message: res.message });
+        setCustomerName('');
+        setCashGiven(0);
+      } else {
+        setErrorMessage(res.message);
+      }
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
@@ -494,9 +501,14 @@ export default function POSView() {
                   </button>
                   <button
                     onClick={handleCheckout}
-                    className="w-2/3 py-2.5 rounded-xl bg-slate-900 text-white font-semibold text-xs hover:bg-slate-800 transition shadow-xs flex items-center justify-center gap-1.5"
+                    disabled={isSubmitting}
+                    className="w-2/3 py-2.5 rounded-xl bg-slate-900 text-white font-semibold text-xs hover:bg-slate-800 disabled:opacity-60 transition shadow-xs flex items-center justify-center gap-1.5"
                   >
-                    <span>Charge Rp {totalAmount.toLocaleString('id-ID')}</span>
+                    <span>
+                      {isSubmitting
+                        ? 'Menyimpan...'
+                        : `Charge Rp ${totalAmount.toLocaleString('id-ID')}`}
+                    </span>
                   </button>
                 </div>
               </div>
