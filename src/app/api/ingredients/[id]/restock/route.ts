@@ -20,6 +20,7 @@ export async function POST(
     }
 
     const updated = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT ingredient_id FROM ingredients WHERE ingredient_id = ${id} FOR UPDATE`;
       const existing = await tx.ingredient.findUnique({ where: { id } });
       if (!existing) {
         return null;

@@ -2,26 +2,19 @@
 
 import React, { useState } from 'react';
 import { useApp } from '@/context/AppContext';
-import { MenuItem, Order } from '@/types';
+import type { Order } from '@/types';
 import {
-  ShoppingCart,
   Plus,
   Minus,
   Trash2,
   CheckCircle2,
   AlertCircle,
-  CreditCard,
-  QrCode,
-  Banknote,
-  Receipt,
   Sparkles,
   Search,
-  User,
   Coffee,
   ChevronDown,
   ChevronUp,
   Image as ImageIcon,
-  Check,
 } from 'lucide-react';
 
 function MenuThumbnail({ name, src }: { name: string; src?: string }) {
@@ -280,7 +273,7 @@ export default function POSView() {
 
               <select
                 value={orderType}
-                onChange={(e) => setOrderType(e.target.value as any)}
+                onChange={(e) => setOrderType(e.target.value as 'Dine In' | 'Take Away')}
                 className="text-[11px] font-medium text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-2 py-1 focus:outline-none"
               >
                 <option value="Dine In">Dine In</option>

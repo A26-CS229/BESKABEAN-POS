@@ -2,9 +2,8 @@
 
 import React, { useState } from 'react';
 import { useApp } from '@/context/AppContext';
-import { MenuItem, RecipeItem } from '@/types';
+import type { MenuItem, RecipeItem } from '@/types';
 import {
-  ScrollText,
   Plus,
   Trash2,
   Edit3,
@@ -397,7 +396,7 @@ export default function RecipesView() {
                     onChange={(e) =>
                       setEditingRecipe({
                         ...editingRecipe,
-                        category: e.target.value as any,
+                        category: e.target.value as MenuItem['category'],
                       })
                     }
                     className="w-full mt-1 rounded-xl border border-slate-300 p-2 focus:border-slate-800 focus:outline-none"

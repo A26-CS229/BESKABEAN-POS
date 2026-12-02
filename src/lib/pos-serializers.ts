@@ -19,24 +19,22 @@ import type {
   StockOpnameRecord,
 } from "@/types";
 
-function shortTimeToken(): string {
-  return Date.now().toString(36).slice(-5).toUpperCase();
-}
-
 function randomToken(len: number): string {
-  return Math.random().toString(36).slice(2, 2 + len).toUpperCase().padEnd(len, "0");
+  const bytes = new Uint8Array(len);
+  crypto.getRandomValues(bytes);
+  return Array.from(bytes, (byte) => (byte % 36).toString(36).toUpperCase()).join("");
 }
 
 /** Max 10 chars for varchar(10) columns (menu_id, ingredient_id, recipe_id). */
 export function createShortId10(prefix: "MN" | "ING" | "RCP", seq = 0): string {
   const seqChar = (seq % 36).toString(36).toUpperCase();
-  return `${prefix}${shortTimeToken()}${seqChar}${randomToken(1)}`.slice(0, 10);
+  return `${prefix}${Date.now().toString(36).toUpperCase().slice(-4)}${seqChar}${randomToken(2)}`;
 }
 
 /** Max 20 chars for varchar(20) columns (order_id, item_id, log_id). */
 export function createShortId20(prefix: "ORD" | "ITM" | "LOG" | "OPN", seq = 0): string {
   const seqStr = (seq % 1296).toString(36).toUpperCase().padStart(2, "0");
-  return `${prefix}-${Date.now().toString(36).toUpperCase()}${seqStr}${randomToken(3)}`.slice(
+  return `${prefix}-${Date.now().toString(36).toUpperCase()}${seqStr}${randomToken(7)}`.slice(
     0,
     20
   );

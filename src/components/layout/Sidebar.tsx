@@ -9,7 +9,6 @@ import {
   ScrollText,
   TrendingUp,
   MessageSquare,
-  Sparkles,
   ShieldCheck,
 } from 'lucide-react';
 

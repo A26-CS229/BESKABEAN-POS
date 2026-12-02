@@ -32,15 +32,21 @@ export async function POST(req: Request) {
       );
     }
 
-    const sanitizedItems = body.items.filter(
-      (i) => typeof i.menuItemId === "string" && Number.isInteger(i.quantity) && i.quantity > 0
+    const hasInvalidItem = body.items.some(
+      (item) =>
+        !item ||
+        typeof item.menuItemId !== "string" ||
+        item.menuItemId.trim() === "" ||
+        !Number.isSafeInteger(item.quantity) ||
+        item.quantity <= 0
     );
-    if (sanitizedItems.length === 0) {
+    if (hasInvalidItem) {
       return NextResponse.json(
         { error: "Item pesanan tidak valid." },
         { status: 400 }
       );
     }
+    const sanitizedItems = body.items;
 
     const paymentMethod = toPrismaPaymentMethod(body.paymentMethod ?? "cash");
     const orderChannel =
@@ -50,7 +56,7 @@ export async function POST(req: Request) {
     const result = await prisma.$transaction(async (tx) => {
       const menuIds = [...new Set(sanitizedItems.map((i) => i.menuItemId))];
       const menus = await tx.menu.findMany({
-        where: { id: { in: menuIds } },
+        where: { id: { in: menuIds }, isActive: true },
         include: { recipes: true },
       });
       const menuMap = new Map(menus.map((m) => [m.id, m]));
@@ -59,7 +65,15 @@ export async function POST(req: Request) {
       for (const item of sanitizedItems) {
         const menu = menuMap.get(item.menuItemId);
         if (!menu) {
-          throw new Error(`MENU_NOT_FOUND:${item.menuItemId}`);
+          const exists = await tx.menu.findUnique({
+            where: { id: item.menuItemId },
+            select: { id: true },
+          });
+          throw new Error(
+            exists
+              ? `MENU_UNAVAILABLE:${item.menuItemId}`
+              : `MENU_NOT_FOUND:${item.menuItemId}`
+          );
         }
         for (const r of menu.recipes) {
           const needed = Number(r.qtyRequired) * item.quantity;
@@ -70,8 +84,20 @@ export async function POST(req: Request) {
       const ingredientIds = [...requiredUsage.keys()];
       const ingredients = await tx.ingredient.findMany({
         where: { id: { in: ingredientIds } },
+        orderBy: { id: "asc" },
       });
       const ingredientMap = new Map(ingredients.map((i) => [i.id, i]));
+
+      // Lock stock rows in a stable order so simultaneous checkouts cannot oversell.
+      for (const ingredient of ingredients) {
+        await tx.$queryRaw`SELECT ingredient_id FROM ingredients WHERE ingredient_id = ${ingredient.id} FOR UPDATE`;
+      }
+      const lockedIngredients = await tx.ingredient.findMany({
+        where: { id: { in: ingredientIds } },
+      });
+      for (const ingredient of lockedIngredients) {
+        ingredientMap.set(ingredient.id, ingredient);
+      }
 
       for (const [ingId, needed] of requiredUsage.entries()) {
         const ing = ingredientMap.get(ingId);
@@ -140,7 +166,7 @@ export async function POST(req: Request) {
       let logSeq = 0;
       for (const [ingId, needed] of requiredUsage.entries()) {
         const ing = ingredientMap.get(ingId)!;
-        const nextStock = Number(Math.max(0, Number(ing.physicalStock) - needed).toFixed(3));
+        const nextStock = Number((Number(ing.physicalStock) - needed).toFixed(3));
         await tx.ingredient.update({
           where: { id: ingId },
           data: { physicalStock: nextStock },
@@ -182,6 +208,12 @@ export async function POST(req: Request) {
       return NextResponse.json(
         { success: false, error: message.replace("INSUFFICIENT_STOCK:", "") },
         { status: 400 }
+      );
+    }
+    if (message.startsWith("MENU_UNAVAILABLE:")) {
+      return NextResponse.json(
+        { success: false, error: "Menu ini sedang tidak tersedia." },
+        { status: 409 }
       );
     }
     if (message.startsWith("MENU_NOT_FOUND:") || message.startsWith("ING_NOT_FOUND:")) {

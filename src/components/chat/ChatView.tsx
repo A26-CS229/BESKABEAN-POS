@@ -28,6 +28,7 @@ export default function ChatView() {
   const [isLoading, setIsLoading] = useState(false);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const nextMessageId = useRef(2);
 
   const scrollToBottom = () => {
     messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
@@ -49,7 +50,7 @@ export default function ChatView() {
     if (!text.trim() || isLoading) return;
 
     const userMsg: ChatMessage = {
-      id: `msg-${Date.now()}`,
+      id: `msg-${nextMessageId.current++}`,
       sender: 'user',
       text,
       timestamp: new Date().toLocaleTimeString('id-ID', {
@@ -78,7 +79,7 @@ export default function ChatView() {
       const data = await res.json();
 
       const aiMsg: ChatMessage = {
-        id: `msg-${Date.now() + 1}`,
+        id: `msg-${nextMessageId.current++}`,
         sender: 'assistant',
         text: data.reply || data.error || 'Maaf, terjadi kendala saat merespon.',
         timestamp: new Date().toLocaleTimeString('id-ID', {
@@ -88,11 +89,11 @@ export default function ChatView() {
       };
 
       setMessages((prev) => [...prev, aiMsg]);
-    } catch (err) {
+    } catch {
       setMessages((prev) => [
         ...prev,
         {
-          id: `msg-${Date.now() + 1}`,
+          id: `msg-${nextMessageId.current++}`,
           sender: 'assistant',
           text: 'Maaf, gagal menghubungi server asisten AI. Silakan coba lagi.',
           timestamp: 'Gagal',

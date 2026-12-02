@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useState, ReactNode } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
 import {
   Ingredient,
   MenuItem,
@@ -101,6 +101,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const refreshPosData = useCallback(async () => {
+    setIsLoading(true);
     try {
       const res = await fetch('/api/pos/bootstrap', { cache: 'no-store' });
       const data = await res.json();

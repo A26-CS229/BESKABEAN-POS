@@ -4,7 +4,6 @@ import React from 'react';
 import { useApp } from '@/context/AppContext';
 import {
   TrendingUp,
-  AlertTriangle,
   Receipt,
   Boxes,
   ShieldAlert,
@@ -13,7 +12,6 @@ import {
   ShoppingCart,
   ClipboardCheck,
   ArrowRight,
-  ShieldCheck,
 } from 'lucide-react';
 
 export default function DashboardView() {

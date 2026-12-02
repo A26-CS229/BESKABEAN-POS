@@ -11,9 +11,16 @@ function createPrismaClient() {
     throw new Error("DATABASE_URL environment variable is not set.");
   }
 
+  const configuredPoolMax = Number(process.env.PRISMA_POOL_MAX ?? 1);
+  const poolMax = Number.isInteger(configuredPoolMax) && configuredPoolMax > 0
+    ? configuredPoolMax
+    : 1;
+
   const adapter = new PrismaPg({
     connectionString,
-    max: 10,
+    // Each serverless instance owns its own pool; keep the per-instance limit small.
+    max: poolMax,
+    connectionTimeoutMillis: 5_000,
   });
 
   return new PrismaClient({
