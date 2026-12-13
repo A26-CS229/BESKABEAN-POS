@@ -32,8 +32,7 @@ yarn-error.log*
 
 # local environment files and secrets
 .env*
-.env.local
-.env.example
+!.env.example
 
 # vercel
 .vercel
@@ -47,8 +46,8 @@ next-env.d.ts
 
 # data & notebooks
 data/*.csv
+data/*.zip
 data/processed/*.csv
+data/processed/*.zip
 notebooks/archive/
-notebooks/*.ipynb_checkpoints
-
-/src/generated/prisma
+.ipynb_checkpoints/

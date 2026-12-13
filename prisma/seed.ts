@@ -115,11 +115,28 @@ async function insertInBatches<T>(
   label: string,
   items: T[],
   batchSize: number,
-  insertFn: (batch: T[]) => Promise<unknown>
+  insertFn: (batch: T[]) => Promise<unknown>,
+  maxRetries = 3
 ) {
   for (let i = 0; i < items.length; i += batchSize) {
     const batch = items.slice(i, i + batchSize);
-    await insertFn(batch);
+    for (let attempt = 1; attempt <= maxRetries; attempt++) {
+      try {
+        await insertFn(batch);
+        break;
+      } catch (err) {
+        const code = (err as { code?: string })?.code;
+        const isRetryable = code === "P2034" || code === "P1017";
+        if (!isRetryable || attempt === maxRetries) {
+          throw err;
+        }
+        const delayMs = attempt * 1000;
+        console.warn(
+          `  ${label}: retry batch at offset ${i} (attempt ${attempt}/${maxRetries}, code=${code}) after ${delayMs}ms...`
+        );
+        await new Promise((resolve) => setTimeout(resolve, delayMs));
+      }
+    }
     const done = Math.min(i + batch.length, items.length);
     if (done === items.length || done % (batchSize * 10) === 0) {
       console.log(`  ${label}: ${done}/${items.length}`);
@@ -369,10 +386,12 @@ async function main() {
       };
     });
 
-    await insertInBatches("orders", ordersData, 3000, (batch) =>
+    // Keep batchSize * columns well below PostgreSQL/Prisma 32,767 bind-parameter split limit
+    // so Prisma does not split createMany into concurrent queries inside one PgTransaction.
+    await insertInBatches("orders", ordersData, 1500, (batch) =>
       prisma.order.createMany({ data: batch, skipDuplicates: true })
     );
-    await insertInBatches("order_items", orderItemsData, 4500, (batch) =>
+    await insertInBatches("order_items", orderItemsData, 2500, (batch) =>
       prisma.orderItem.createMany({ data: batch, skipDuplicates: true })
     );
 
@@ -468,7 +487,7 @@ async function main() {
       };
     });
 
-    await insertInBatches("inventory_logs", logsData, 5000, (batch) =>
+    await insertInBatches("inventory_logs", logsData, 1500, (batch) =>
       prisma.inventoryLog.createMany({ data: batch, skipDuplicates: true })
     );
 
