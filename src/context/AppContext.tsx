@@ -8,6 +8,7 @@ import {
   StockOpnameRecord,
   CartItem,
   AIForecastItem,
+  HybridForecastResponse,
   RecipeItem,
 } from '@/types';
 import { BASELINE_DAILY_USAGE_BY_INGREDIENT } from '@/lib/pos-baseline';
@@ -25,6 +26,8 @@ interface AppContextType {
   orders: Order[];
   opnameRecords: StockOpnameRecord[];
   dashboardStats: DashboardStats;
+  hybridForecast: HybridForecastResponse | null;
+  isForecastLoading: boolean;
   cart: CartItem[];
   activeTab: string;
   lowStockAlerts: Ingredient[];
@@ -32,6 +35,7 @@ interface AppContextType {
   dbError: string | null;
   setActiveTab: (tab: string) => void;
   refreshPosData: () => Promise<void>;
+  refreshForecast: () => Promise<void>;
   addToCart: (menuItem: MenuItem) => void;
   removeFromCart: (menuItemId: string) => void;
   updateCartQuantity: (menuItemId: string, delta: number) => void;
@@ -73,6 +77,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [orders, setOrders] = useState<Order[]>([]);
   const [opnameRecords, setOpnameRecords] = useState<StockOpnameRecord[]>([]);
   const [dashboardStats, setDashboardStats] = useState<DashboardStats>(EMPTY_STATS);
+  const [hybridForecast, setHybridForecast] = useState<HybridForecastResponse | null>(null);
+  const [isForecastLoading, setIsForecastLoading] = useState<boolean>(false);
   const [dailyUsageByIngredient, setDailyUsageByIngredient] = useState<Record<string, number>>(
     BASELINE_DAILY_USAGE_BY_INGREDIENT
   );
@@ -100,6 +106,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const refreshForecast = useCallback(async () => {
+    setIsForecastLoading(true);
+    try {
+      const res = await fetch('/api/ai/forecast', { cache: 'no-store' });
+      if (res.ok) {
+        const data = (await res.json()) as HybridForecastResponse;
+        setHybridForecast(data);
+      }
+    } catch (err) {
+      console.warn('Failed to fetch Hybrid AI forecast:', err);
+    } finally {
+      setIsForecastLoading(false);
+    }
+  }, []);
+
   const refreshPosData = useCallback(async () => {
     setIsLoading(true);
     try {
@@ -109,6 +130,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         throw new Error(data.error || 'Gagal memuat data POS dari database.');
       }
       applyBootstrapPayload(data);
+      void refreshForecast();
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Gagal terhubung ke database.';
       setDbError(msg);
@@ -116,7 +138,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     } finally {
       setIsLoading(false);
     }
-  }, [applyBootstrapPayload]);
+  }, [applyBootstrapPayload, refreshForecast]);
 
   useEffect(() => {
     let active = true;
@@ -129,13 +151,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
         return data;
       })
       .then((data) => {
-        if (active) applyBootstrapPayload(data);
+        if (active) {
+          applyBootstrapPayload(data);
+          void refreshForecast();
+        }
       })
       .catch((err) => {
         if (!active) return;
         const msg = err instanceof Error ? err.message : 'Gagal terhubung ke database.';
         setDbError(msg);
         console.error('Failed to bootstrap POS data:', err);
+        void refreshForecast();
       })
       .finally(() => {
         if (active) setIsLoading(false);
@@ -143,7 +169,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => {
       active = false;
     };
-  }, [applyBootstrapPayload]);
+  }, [applyBootstrapPayload, refreshForecast]);
 
   // Compute low stock items
   const lowStockAlerts = ingredients.filter((ing) => ing.stock <= ing.minStock);
@@ -236,6 +262,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }));
       }
       clearCart();
+      void refreshForecast();
 
       return {
         success: true,
@@ -275,6 +302,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (data.opnameRecord) {
       setOpnameRecords((prev) => [data.opnameRecord, ...prev]);
     }
+    void refreshForecast();
   };
 
   // Ingredient Management
@@ -291,6 +319,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (body.ingredient) {
       setIngredients((prev) => [...prev, body.ingredient]);
     }
+    void refreshForecast();
   };
 
   const updateIngredient = async (id: string, data: Partial<Ingredient>) => {
@@ -308,6 +337,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         prev.map((i) => (i.id === id ? body.ingredient : i))
       );
     }
+    void refreshForecast();
   };
 
   const restockIngredient = async (id: string, additionalQty: number) => {
@@ -325,6 +355,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         prev.map((i) => (i.id === id ? body.ingredient : i))
       );
     }
+    void refreshForecast();
   };
 
   // Menu Item Management
@@ -369,34 +400,70 @@ export function AppProvider({ children }: { children: ReactNode }) {
     setMenuItems((prev) => prev.filter((m) => m.id !== id));
   };
 
-  // AI Forecasting based on real daily consumption rates from PostgreSQL
+  // AI Forecasting powered by Hybrid Model (/api/ai/forecast) with graceful fallback
   const getAIForecasts = (): AIForecastItem[] => {
+    if (hybridForecast && hybridForecast.items.length > 0) {
+      return hybridForecast.items;
+    }
     return ingredients.map((ing) => {
       const avgDaily =
         dailyUsageByIngredient[ing.id] || Math.max(10, Math.round(ing.minStock / 5));
-      const daysLeft = Math.max(0, Number((ing.stock / avgDaily).toFixed(1)));
+      const available = ing.availableStock ?? ing.stock;
+      const daysLeft = Math.max(0, Number((available / avgDaily).toFixed(1)));
 
-      let urgency: 'safe' | 'warning' | 'critical' = 'safe';
-      if (daysLeft <= 2.5 || ing.stock <= ing.minStock) {
+      let urgency: 'safe' | 'warning' | 'critical' | 'emergency' = 'safe';
+      if (available <= ing.minStock * 0.65 || daysLeft <= 2) {
+        urgency = 'emergency';
+      } else if (daysLeft <= 3 || available <= ing.minStock) {
         urgency = 'critical';
       } else if (daysLeft <= 5) {
         urgency = 'warning';
       }
 
-      const targetDays = 14;
+      const targetDays = ing.category === 'dairy' ? 6 : 10;
       const targetQuantity = avgDaily * targetDays + ing.minStock;
-      const recommendedQty = Math.max(0, Math.ceil(targetQuantity - ing.stock));
+      const recommendedQty = urgency === 'safe' ? 0 : Math.max(0, Math.ceil(targetQuantity - available));
 
       return {
         ingredientId: ing.id,
         ingredientName: ing.name,
+        category: ing.category,
         currentStock: ing.stock,
+        reservedStock: ing.reservedStock ?? 0,
+        availableStock: available,
         unit: ing.unit,
         avgDailyUsage: avgDaily,
+        predNext1dP50: avgDaily,
+        predLeadTimeP50: Number((avgDaily * 3).toFixed(1)),
+        predLeadTimeP90: Number((avgDaily * 3.6).toFixed(1)),
+        staticRop: ing.minStock,
+        dynamicRop: Number((avgDaily * 3.6).toFixed(1)),
+        dynamicSafetyStock: Number((avgDaily * 0.6).toFixed(1)),
+        shelfLifeDays: ing.category === 'dairy' ? 14 : 60,
+        supplierLeadTimeDays: 3,
         daysUntilDepleted: daysLeft,
         recommendedRestockQty: recommendedQty,
+        moq: 100,
+        orderStep: 50,
+        unitCost: ing.costPerUnit,
+        estimatedPoCostRp: Math.round(recommendedQty * ing.costPerUnit),
+        estimatedOverstockSavingsRp: Math.round(recommendedQty * 0.35 * ing.costPerUnit),
+        supplierId: 'SUP_FALLBACK',
+        supplierName: 'Roastery Pusat / Umum',
+        deliverySchedule: 'Senin & Kamis 07:15 WIB',
+        poScheduleAction:
+          urgency === 'emergency'
+            ? 'Emergency Restock Segera'
+            : urgency === 'critical'
+            ? 'Masuk PO Rutin Terdekat'
+            : urgency === 'warning'
+            ? 'Jadwalkan PO Rutin'
+            : 'Stok Aman',
+        shelfLifeCapped: false,
+        overstockRiskNote: null,
+        skuTestWapePct: null,
         urgency,
-        confidenceScore: 0.92,
+        confidenceScore: 0.9,
       };
     });
   };
@@ -419,6 +486,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
         orders,
         opnameRecords,
         dashboardStats,
+        hybridForecast,
+        isForecastLoading,
         cart,
         activeTab,
         lowStockAlerts,
@@ -426,6 +495,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         dbError,
         setActiveTab,
         refreshPosData,
+        refreshForecast,
         addToCart,
         removeFromCart,
         updateCartQuantity,

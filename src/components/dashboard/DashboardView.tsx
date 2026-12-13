@@ -41,7 +41,7 @@ export default function DashboardView() {
   const grossMarginPct = totalRevenue > 0 ? ((grossProfit / totalRevenue) * 100).toFixed(1) : '0';
 
   const forecasts = getAIForecasts();
-  const criticalItems = forecasts.filter((f) => f.urgency === 'critical');
+  const criticalItems = forecasts.filter((f) => f.urgency === 'critical' || f.urgency === 'emergency');
 
   return (
     <div className="space-y-6">

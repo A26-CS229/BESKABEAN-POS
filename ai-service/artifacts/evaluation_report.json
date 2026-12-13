@@ -1,0 +1,832 @@
+{
+  "model_version": "hybrid-replenishment-20261213-134910",
+  "trained_at": "2026-12-13T13:49:10+07:00",
+  "data_source": "csv",
+  "source_detail": "Local CSV (processed) — Mode CSV lokal dipilih secara eksplisit",
+  "unified_table": {
+    "status": "PASS",
+    "rows": 3650,
+    "unique_dates": 365,
+    "unique_ingredients": 10,
+    "columns": 67,
+    "splits": {
+      "train": 2730,
+      "val": 610,
+      "test": 310
+    }
+  },
+  "quality_gate": {
+    "passed": true,
+    "promoted": true,
+    "hybrid_next_1d_wape_pct": 17.74,
+    "naive_next_1d_wape_pct": 37.51,
+    "hybrid_lead_time_wape_pct": 12.02,
+    "naive_lead_time_wape_pct": 21.0
+  },
+  "horizons": {
+    "next_1d": {
+      "horizon": "next_1d",
+      "target_col": "target_next_1d_usage_qty",
+      "blend_weights_xgb": {
+        "ING01": 0.15,
+        "ING02": 0.15,
+        "ING03": 0.3,
+        "ING04": 0.22,
+        "ING05": 0.15,
+        "ING06": 0.22,
+        "ING07": 0.15,
+        "ING08": 0.18,
+        "ING09": 0.15,
+        "ING10": 0.15
+      },
+      "top_xgb_features": [
+        {
+          "feature": "next_1d_is_weekend",
+          "importance": 0.2367
+        },
+        {
+          "feature": "next_1d_day_of_week",
+          "importance": 0.1583
+        },
+        {
+          "feature": "supplier_lead_time_days",
+          "importance": 0.0291
+        },
+        {
+          "feature": "next_1d_is_payday",
+          "importance": 0.0243
+        },
+        {
+          "feature": "rolling_14d_usage_mean",
+          "importance": 0.0222
+        },
+        {
+          "feature": "future_lt_payday_days",
+          "importance": 0.0221
+        },
+        {
+          "feature": "moq",
+          "importance": 0.0195
+        },
+        {
+          "feature": "dow_cos",
+          "importance": 0.0186
+        },
+        {
+          "feature": "rolling_7d_usage_std",
+          "importance": 0.0178
+        },
+        {
+          "feature": "future_lt_payday_share",
+          "importance": 0.0176
+        }
+      ],
+      "splits": {
+        "val": {
+          "samples": 610,
+          "seasonal_naive": {
+            "mae": 640.639,
+            "rmse": 1465.336,
+            "wape_pct": 31.0
+          },
+          "statistical_ts": {
+            "mae": 313.857,
+            "rmse": 711.62,
+            "wape_pct": 15.19
+          },
+          "global_xgboost": {
+            "mae": 345.405,
+            "rmse": 764.426,
+            "wape_pct": 16.71
+          },
+          "hybrid_ensemble": {
+            "mae": 313.357,
+            "rmse": 710.626,
+            "wape_pct": 15.16,
+            "pinball_p90": 71.95,
+            "p90_coverage_pct": 92.13
+          }
+        },
+        "test": {
+          "samples": 300,
+          "seasonal_naive": {
+            "mae": 749.513,
+            "rmse": 1610.109,
+            "wape_pct": 37.51
+          },
+          "statistical_ts": {
+            "mae": 351.221,
+            "rmse": 788.289,
+            "wape_pct": 17.58
+          },
+          "global_xgboost": {
+            "mae": 363.516,
+            "rmse": 789.116,
+            "wape_pct": 18.19
+          },
+          "hybrid_ensemble": {
+            "mae": 354.39,
+            "rmse": 785.922,
+            "wape_pct": 17.74,
+            "pinball_p90": 94.271,
+            "p90_coverage_pct": 88.33
+          }
+        }
+      },
+      "per_ingredient_test": [
+        {
+          "ingredient_id": "ING01",
+          "ingredient_name": "Espresso Blend Beska",
+          "category": "coffee",
+          "xgb_weight": 0.15,
+          "ts_weight": 0.85,
+          "seasonal_naive": {
+            "mae": 855.4,
+            "rmse": 1004.619,
+            "wape_pct": 33.56
+          },
+          "statistical_ts": {
+            "mae": 383.132,
+            "rmse": 461.212,
+            "wape_pct": 15.03
+          },
+          "global_xgboost": {
+            "mae": 372.558,
+            "rmse": 460.33,
+            "wape_pct": 14.61
+          },
+          "hybrid_ensemble": {
+            "mae": 380.703,
+            "rmse": 460.072,
+            "wape_pct": 14.93,
+            "pinball_p90": 96.329,
+            "p90_coverage_pct": 83.33
+          }
+        },
+        {
+          "ingredient_id": "ING02",
+          "ingredient_name": "Susu UHT",
+          "category": "dairy",
+          "xgb_weight": 0.15,
+          "ts_weight": 0.85,
+          "seasonal_naive": {
+            "mae": 3304.0,
+            "rmse": 3999.89,
+            "wape_pct": 42.38
+          },
+          "statistical_ts": {
+            "mae": 1428.769,
+            "rmse": 1882.833,
+            "wape_pct": 18.33
+          },
+          "global_xgboost": {
+            "mae": 1372.567,
+            "rmse": 1756.059,
+            "wape_pct": 17.61
+          },
+          "hybrid_ensemble": {
+            "mae": 1419.098,
+            "rmse": 1846.331,
+            "wape_pct": 18.2,
+            "pinball_p90": 393.231,
+            "p90_coverage_pct": 90.0
+          }
+        },
+        {
+          "ingredient_id": "ING03",
+          "ingredient_name": "Susu Creamy",
+          "category": "dairy",
+          "xgb_weight": 0.3,
+          "ts_weight": 0.7,
+          "seasonal_naive": {
+            "mae": 2390.667,
+            "rmse": 2906.794,
+            "wape_pct": 32.89
+          },
+          "statistical_ts": {
+            "mae": 1167.541,
+            "rmse": 1522.276,
+            "wape_pct": 16.06
+          },
+          "global_xgboost": {
+            "mae": 1351.357,
+            "rmse": 1673.297,
+            "wape_pct": 18.59
+          },
+          "hybrid_ensemble": {
+            "mae": 1213.12,
+            "rmse": 1555.413,
+            "wape_pct": 16.69,
+            "pinball_p90": 314.794,
+            "p90_coverage_pct": 93.33
+          }
+        },
+        {
+          "ingredient_id": "ING04",
+          "ingredient_name": "Gula Aren Cair",
+          "category": "sweetener",
+          "xgb_weight": 0.22,
+          "ts_weight": 0.78,
+          "seasonal_naive": {
+            "mae": 178.0,
+            "rmse": 225.655,
+            "wape_pct": 28.59
+          },
+          "statistical_ts": {
+            "mae": 112.649,
+            "rmse": 143.531,
+            "wape_pct": 18.09
+          },
+          "global_xgboost": {
+            "mae": 120.688,
+            "rmse": 153.928,
+            "wape_pct": 19.38
+          },
+          "hybrid_ensemble": {
+            "mae": 113.719,
+            "rmse": 144.98,
+            "wape_pct": 18.26,
+            "pinball_p90": 29.234,
+            "p90_coverage_pct": 90.0
+          }
+        },
+        {
+          "ingredient_id": "ING05",
+          "ingredient_name": "SKM",
+          "category": "dairy",
+          "xgb_weight": 0.15,
+          "ts_weight": 0.85,
+          "seasonal_naive": {
+            "mae": 524.5,
+            "rmse": 623.495,
+            "wape_pct": 47.23
+          },
+          "statistical_ts": {
+            "mae": 253.623,
+            "rmse": 318.288,
+            "wape_pct": 22.84
+          },
+          "global_xgboost": {
+            "mae": 243.13,
+            "rmse": 299.243,
+            "wape_pct": 21.89
+          },
+          "hybrid_ensemble": {
+            "mae": 250.655,
+            "rmse": 314.089,
+            "wape_pct": 22.57,
+            "pinball_p90": 62.099,
+            "p90_coverage_pct": 86.67
+          }
+        },
+        {
+          "ingredient_id": "ING06",
+          "ingredient_name": "Sirup Bolu Kojo",
+          "category": "flavor",
+          "xgb_weight": 0.22,
+          "ts_weight": 0.78,
+          "seasonal_naive": {
+            "mae": 95.0,
+            "rmse": 119.896,
+            "wape_pct": 38.26
+          },
+          "statistical_ts": {
+            "mae": 71.632,
+            "rmse": 101.167,
+            "wape_pct": 28.84
+          },
+          "global_xgboost": {
+            "mae": 74.287,
+            "rmse": 104.045,
+            "wape_pct": 29.91
+          },
+          "hybrid_ensemble": {
+            "mae": 71.368,
+            "rmse": 101.568,
+            "wape_pct": 28.74,
+            "pinball_p90": 21.974,
+            "p90_coverage_pct": 83.33
+          }
+        },
+        {
+          "ingredient_id": "ING07",
+          "ingredient_name": "Bubuk Keju",
+          "category": "dairy",
+          "xgb_weight": 0.15,
+          "ts_weight": 0.85,
+          "seasonal_naive": {
+            "mae": 76.5,
+            "rmse": 95.381,
+            "wape_pct": 43.1
+          },
+          "statistical_ts": {
+            "mae": 55.389,
+            "rmse": 75.909,
+            "wape_pct": 31.21
+          },
+          "global_xgboost": {
+            "mae": 58.903,
+            "rmse": 79.462,
+            "wape_pct": 33.18
+          },
+          "hybrid_ensemble": {
+            "mae": 55.909,
+            "rmse": 76.383,
+            "wape_pct": 31.5,
+            "pinball_p90": 15.605,
+            "p90_coverage_pct": 80.0
+          }
+        },
+        {
+          "ingredient_id": "ING08",
+          "ingredient_name": "Bubuk Matcha",
+          "category": "other",
+          "xgb_weight": 0.18,
+          "ts_weight": 0.82,
+          "seasonal_naive": {
+            "mae": 33.333,
+            "rmse": 44.796,
+            "wape_pct": 43.29
+          },
+          "statistical_ts": {
+            "mae": 20.174,
+            "rmse": 25.407,
+            "wape_pct": 26.2
+          },
+          "global_xgboost": {
+            "mae": 21.784,
+            "rmse": 26.597,
+            "wape_pct": 28.29
+          },
+          "hybrid_ensemble": {
+            "mae": 20.12,
+            "rmse": 25.445,
+            "wape_pct": 26.13,
+            "pinball_p90": 5.076,
+            "p90_coverage_pct": 93.33
+          }
+        },
+        {
+          "ingredient_id": "ING09",
+          "ingredient_name": "Cup 14oz",
+          "category": "packaging",
+          "xgb_weight": 0.15,
+          "ts_weight": 0.85,
+          "seasonal_naive": {
+            "mae": 30.067,
+            "rmse": 37.722,
+            "wape_pct": 24.92
+          },
+          "statistical_ts": {
+            "mae": 15.154,
+            "rmse": 17.814,
+            "wape_pct": 12.56
+          },
+          "global_xgboost": {
+            "mae": 16.454,
+            "rmse": 19.043,
+            "wape_pct": 13.64
+          },
+          "hybrid_ensemble": {
+            "mae": 15.203,
+            "rmse": 17.935,
+            "wape_pct": 12.6,
+            "pinball_p90": 3.348,
+            "p90_coverage_pct": 93.33
+          }
+        },
+        {
+          "ingredient_id": "ING10",
+          "ingredient_name": "Botol 500ml",
+          "category": "packaging",
+          "xgb_weight": 0.15,
+          "ts_weight": 0.85,
+          "seasonal_naive": {
+            "mae": 7.667,
+            "rmse": 9.91,
+            "wape_pct": 79.31
+          },
+          "statistical_ts": {
+            "mae": 4.146,
+            "rmse": 5.343,
+            "wape_pct": 42.89
+          },
+          "global_xgboost": {
+            "mae": 3.43,
+            "rmse": 4.732,
+            "wape_pct": 35.48
+          },
+          "hybrid_ensemble": {
+            "mae": 4.003,
+            "rmse": 5.201,
+            "wape_pct": 41.41,
+            "pinball_p90": 1.026,
+            "p90_coverage_pct": 90.0
+          }
+        }
+      ]
+    },
+    "lead_time": {
+      "horizon": "lead_time",
+      "target_col": "target_lead_time_usage_qty",
+      "blend_weights_xgb": {
+        "ING01": 0.22,
+        "ING02": 0.2,
+        "ING03": 0.22,
+        "ING04": 0.15,
+        "ING05": 0.15,
+        "ING06": 0.15,
+        "ING07": 0.15,
+        "ING08": 0.27,
+        "ING09": 0.15,
+        "ING10": 0.15
+      },
+      "top_xgb_features": [
+        {
+          "feature": "future_lt_weekend_days",
+          "importance": 0.0913
+        },
+        {
+          "feature": "future_lt_weekend_share",
+          "importance": 0.0872
+        },
+        {
+          "feature": "future_lt_payday_days",
+          "importance": 0.0452
+        },
+        {
+          "feature": "future_lt_payday_share",
+          "importance": 0.0432
+        },
+        {
+          "feature": "day_of_week",
+          "importance": 0.0357
+        },
+        {
+          "feature": "shelf_life_days",
+          "importance": 0.0319
+        },
+        {
+          "feature": "dow_cos",
+          "importance": 0.0255
+        },
+        {
+          "feature": "next_1d_is_payday",
+          "importance": 0.0252
+        },
+        {
+          "feature": "ingredient_id_ING02",
+          "importance": 0.0247
+        },
+        {
+          "feature": "rolling_14d_usage_mean",
+          "importance": 0.0239
+        }
+      ],
+      "splits": {
+        "val": {
+          "samples": 610,
+          "seasonal_naive": {
+            "mae": 993.933,
+            "rmse": 2059.827,
+            "wape_pct": 21.76
+          },
+          "statistical_ts": {
+            "mae": 494.499,
+            "rmse": 1055.039,
+            "wape_pct": 10.82
+          },
+          "global_xgboost": {
+            "mae": 528.369,
+            "rmse": 1138.62,
+            "wape_pct": 11.57
+          },
+          "hybrid_ensemble": {
+            "mae": 490.198,
+            "rmse": 1050.662,
+            "wape_pct": 10.73,
+            "pinball_p90": 118.289,
+            "p90_coverage_pct": 92.79
+          }
+        },
+        "test": {
+          "samples": 279,
+          "seasonal_naive": {
+            "mae": 960.31,
+            "rmse": 1860.051,
+            "wape_pct": 21.0
+          },
+          "statistical_ts": {
+            "mae": 555.959,
+            "rmse": 1163.638,
+            "wape_pct": 12.16
+          },
+          "global_xgboost": {
+            "mae": 553.281,
+            "rmse": 1146.386,
+            "wape_pct": 12.1
+          },
+          "hybrid_ensemble": {
+            "mae": 549.615,
+            "rmse": 1143.472,
+            "wape_pct": 12.02,
+            "pinball_p90": 124.892,
+            "p90_coverage_pct": 90.32
+          }
+        }
+      },
+      "per_ingredient_test": [
+        {
+          "ingredient_id": "ING01",
+          "ingredient_name": "Espresso Blend Beska",
+          "category": "coffee",
+          "xgb_weight": 0.22,
+          "ts_weight": 0.78,
+          "seasonal_naive": {
+            "mae": 1321.224,
+            "rmse": 1525.839,
+            "wape_pct": 17.19
+          },
+          "statistical_ts": {
+            "mae": 633.096,
+            "rmse": 772.418,
+            "wape_pct": 8.24
+          },
+          "global_xgboost": {
+            "mae": 588.278,
+            "rmse": 689.709,
+            "wape_pct": 7.65
+          },
+          "hybrid_ensemble": {
+            "mae": 623.236,
+            "rmse": 748.609,
+            "wape_pct": 8.11,
+            "pinball_p90": 135.532,
+            "p90_coverage_pct": 96.43
+          }
+        },
+        {
+          "ingredient_id": "ING02",
+          "ingredient_name": "Susu UHT",
+          "category": "dairy",
+          "xgb_weight": 0.2,
+          "ts_weight": 0.8,
+          "seasonal_naive": {
+            "mae": 4107.192,
+            "rmse": 4547.304,
+            "wape_pct": 26.13
+          },
+          "statistical_ts": {
+            "mae": 1994.992,
+            "rmse": 2605.129,
+            "wape_pct": 12.69
+          },
+          "global_xgboost": {
+            "mae": 1896.694,
+            "rmse": 2320.999,
+            "wape_pct": 12.07
+          },
+          "hybrid_ensemble": {
+            "mae": 1951.773,
+            "rmse": 2495.486,
+            "wape_pct": 12.42,
+            "pinball_p90": 444.054,
+            "p90_coverage_pct": 96.55
+          }
+        },
+        {
+          "ingredient_id": "ING03",
+          "ingredient_name": "Susu Creamy",
+          "category": "dairy",
+          "xgb_weight": 0.22,
+          "ts_weight": 0.78,
+          "seasonal_naive": {
+            "mae": 2584.581,
+            "rmse": 3115.79,
+            "wape_pct": 17.81
+          },
+          "statistical_ts": {
+            "mae": 1831.428,
+            "rmse": 2305.489,
+            "wape_pct": 12.62
+          },
+          "global_xgboost": {
+            "mae": 2002.806,
+            "rmse": 2550.13,
+            "wape_pct": 13.8
+          },
+          "hybrid_ensemble": {
+            "mae": 1838.641,
+            "rmse": 2339.83,
+            "wape_pct": 12.67,
+            "pinball_p90": 435.954,
+            "p90_coverage_pct": 82.76
+          }
+        },
+        {
+          "ingredient_id": "ING04",
+          "ingredient_name": "Gula Aren Cair",
+          "category": "sweetener",
+          "xgb_weight": 0.15,
+          "ts_weight": 0.85,
+          "seasonal_naive": {
+            "mae": 341.327,
+            "rmse": 409.226,
+            "wape_pct": 18.3
+          },
+          "statistical_ts": {
+            "mae": 214.287,
+            "rmse": 266.674,
+            "wape_pct": 11.49
+          },
+          "global_xgboost": {
+            "mae": 215.7,
+            "rmse": 270.373,
+            "wape_pct": 11.57
+          },
+          "hybrid_ensemble": {
+            "mae": 211.306,
+            "rmse": 265.053,
+            "wape_pct": 11.33,
+            "pinball_p90": 45.61,
+            "p90_coverage_pct": 82.14
+          }
+        },
+        {
+          "ingredient_id": "ING05",
+          "ingredient_name": "SKM",
+          "category": "dairy",
+          "xgb_weight": 0.15,
+          "ts_weight": 0.85,
+          "seasonal_naive": {
+            "mae": 576.355,
+            "rmse": 657.171,
+            "wape_pct": 25.82
+          },
+          "statistical_ts": {
+            "mae": 367.392,
+            "rmse": 465.049,
+            "wape_pct": 16.46
+          },
+          "global_xgboost": {
+            "mae": 320.239,
+            "rmse": 404.97,
+            "wape_pct": 14.34
+          },
+          "hybrid_ensemble": {
+            "mae": 359.134,
+            "rmse": 453.062,
+            "wape_pct": 16.09,
+            "pinball_p90": 80.405,
+            "p90_coverage_pct": 96.55
+          }
+        },
+        {
+          "ingredient_id": "ING06",
+          "ingredient_name": "Sirup Bolu Kojo",
+          "category": "flavor",
+          "xgb_weight": 0.15,
+          "ts_weight": 0.85,
+          "seasonal_naive": {
+            "mae": 125.265,
+            "rmse": 161.938,
+            "wape_pct": 12.58
+          },
+          "statistical_ts": {
+            "mae": 139.157,
+            "rmse": 181.066,
+            "wape_pct": 13.98
+          },
+          "global_xgboost": {
+            "mae": 143.497,
+            "rmse": 180.871,
+            "wape_pct": 14.42
+          },
+          "hybrid_ensemble": {
+            "mae": 139.165,
+            "rmse": 180.701,
+            "wape_pct": 13.98,
+            "pinball_p90": 33.197,
+            "p90_coverage_pct": 77.78
+          }
+        },
+        {
+          "ingredient_id": "ING07",
+          "ingredient_name": "Bubuk Keju",
+          "category": "dairy",
+          "xgb_weight": 0.15,
+          "ts_weight": 0.85,
+          "seasonal_naive": {
+            "mae": 132.46,
+            "rmse": 155.203,
+            "wape_pct": 18.94
+          },
+          "statistical_ts": {
+            "mae": 155.022,
+            "rmse": 182.252,
+            "wape_pct": 22.16
+          },
+          "global_xgboost": {
+            "mae": 139.113,
+            "rmse": 167.462,
+            "wape_pct": 19.89
+          },
+          "hybrid_ensemble": {
+            "mae": 151.949,
+            "rmse": 179.574,
+            "wape_pct": 21.72,
+            "pinball_p90": 22.3,
+            "p90_coverage_pct": 77.78
+          }
+        },
+        {
+          "ingredient_id": "ING08",
+          "ingredient_name": "Bubuk Matcha",
+          "category": "other",
+          "xgb_weight": 0.27,
+          "ts_weight": 0.73,
+          "seasonal_naive": {
+            "mae": 72.308,
+            "rmse": 90.584,
+            "wape_pct": 18.36
+          },
+          "statistical_ts": {
+            "mae": 34.948,
+            "rmse": 42.436,
+            "wape_pct": 8.87
+          },
+          "global_xgboost": {
+            "mae": 39.131,
+            "rmse": 47.997,
+            "wape_pct": 9.94
+          },
+          "hybrid_ensemble": {
+            "mae": 34.055,
+            "rmse": 42.193,
+            "wape_pct": 8.65,
+            "pinball_p90": 8.713,
+            "p90_coverage_pct": 96.15
+          }
+        },
+        {
+          "ingredient_id": "ING09",
+          "ingredient_name": "Cup 14oz",
+          "category": "packaging",
+          "xgb_weight": 0.15,
+          "ts_weight": 0.85,
+          "seasonal_naive": {
+            "mae": 51.612,
+            "rmse": 60.992,
+            "wape_pct": 14.26
+          },
+          "statistical_ts": {
+            "mae": 24.886,
+            "rmse": 28.712,
+            "wape_pct": 6.88
+          },
+          "global_xgboost": {
+            "mae": 23.562,
+            "rmse": 28.03,
+            "wape_pct": 6.51
+          },
+          "hybrid_ensemble": {
+            "mae": 24.63,
+            "rmse": 28.339,
+            "wape_pct": 6.81,
+            "pinball_p90": 5.175,
+            "p90_coverage_pct": 100.0
+          }
+        },
+        {
+          "ingredient_id": "ING10",
+          "ingredient_name": "Botol 500ml",
+          "category": "packaging",
+          "xgb_weight": 0.15,
+          "ts_weight": 0.85,
+          "seasonal_naive": {
+            "mae": 11.276,
+            "rmse": 13.195,
+            "wape_pct": 37.45
+          },
+          "statistical_ts": {
+            "mae": 7.748,
+            "rmse": 9.794,
+            "wape_pct": 25.73
+          },
+          "global_xgboost": {
+            "mae": 6.216,
+            "rmse": 7.755,
+            "wape_pct": 20.65
+          },
+          "hybrid_ensemble": {
+            "mae": 7.264,
+            "rmse": 9.308,
+            "wape_pct": 24.13,
+            "pinball_p90": 1.828,
+            "p90_coverage_pct": 96.43
+          }
+        }
+      ]
+    }
+  }
+}
