@@ -1,0 +1,277 @@
+'use client';
+
+import React, { useEffect, useId, useRef, useState } from 'react';
+import { HelpCircle } from 'lucide-react';
+
+interface InfoTooltipProps {
+  label: string;
+  content: string;
+  align?: 'left' | 'right';
+  dark?: boolean;
+}
+
+export function InfoTooltip({
+  label,
+  content,
+  align = 'right',
+  dark = false,
+}: InfoTooltipProps) {
+  const [pinned, setPinned] = useState(false);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const popoverRef = useRef<HTMLDivElement | null>(null);
+  const tooltipId = useId();
+
+  const isOpen = pinned || hovered || focused;
+
+  useEffect(() => {
+    if (!isOpen) return;
+    const handlePointerDown = (e: MouseEvent) => {
+      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
+        setPinned(false);
+        setHovered(false);
+        setFocused(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setPinned(false);
+        setHovered(false);
+        setFocused(false);
+      }
+    };
+    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
+  }, [isOpen]);
+
+  useEffect(() => {
+    const el = popoverRef.current;
+    if (!isOpen || !el) return;
+    el.style.transform = '';
+    const rect = el.getBoundingClientRect();
+    const margin = 12;
+    let delta = 0;
+    if (rect.right > window.innerWidth - margin) {
+      delta = window.innerWidth - margin - rect.right;
+    } else if (rect.left < margin) {
+      delta = margin - rect.left;
+    }
+    if (delta !== 0) {
+      el.style.transform = `translateX(${Math.round(delta)}px)`;
+    }
+  }, [isOpen, align]);
+
+  const handleToggleClick = () => {
+    if (pinned) {
+      setPinned(false);
+      setHovered(false);
+      setFocused(false);
+    } else {
+      setPinned(true);
+    }
+  };
+
+  return (
+    <div
+      ref={containerRef}
+      className="relative inline-flex shrink-0"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => setHovered(false)}
+      onBlur={(e) => {
+        if (!containerRef.current?.contains(e.relatedTarget as Node)) {
+          setFocused(false);
+        }
+      }}
+    >
+      <button
+        type="button"
+        aria-label={label}
+        aria-expanded={isOpen}
+        aria-describedby={isOpen ? tooltipId : undefined}
+        onClick={handleToggleClick}
+        onFocus={() => setFocused(true)}
+        className={`group inline-flex min-h-[44px] min-w-[44px] h-11 w-11 cursor-pointer items-center justify-center rounded-xl transition motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 ${
+          dark
+            ? 'focus-visible:outline-amber-200'
+            : 'focus-visible:outline-stone-900'
+        }`}
+      >
+        <span
+          className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition motion-reduce:transition-none ${
+            dark
+              ? isOpen
+                ? 'border-amber-300 bg-stone-700 text-amber-200'
+                : 'border-stone-600 bg-stone-800 text-stone-200 group-hover:border-amber-300 group-hover:bg-stone-700 group-hover:text-amber-200'
+              : isOpen
+                ? 'border-amber-700 bg-amber-50 text-amber-900'
+                : 'border-stone-300 bg-stone-50 text-stone-700 group-hover:border-amber-700 group-hover:bg-amber-50 group-hover:text-amber-900'
+          }`}
+        >
+          <HelpCircle className="h-4 w-4" aria-hidden="true" />
+        </span>
+      </button>
+
+      {isOpen && (
+        <div
+          ref={popoverRef}
+          className={`absolute top-full z-40 pt-1.5 ${
+            align === 'right' ? 'right-0' : 'left-0'
+          }`}
+        >
+          <div
+            id={tooltipId}
+            role="tooltip"
+            className={`w-72 sm:w-80 max-w-[calc(100vw-2rem)] rounded-xl border p-4 text-sm leading-relaxed shadow-lg ${
+              dark
+                ? 'border-stone-600 bg-stone-800 text-stone-100'
+                : 'border-stone-300 bg-white text-stone-800'
+            }`}
+          >
+            {content}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export interface DonutSlice {
+  id: string;
+  label: string;
+  value: number;
+  sharePct: number;
+  color: string;
+  formattedValue: string;
+}
+
+interface DonutChartProps {
+  slices: DonutSlice[];
+  size?: number;
+  strokeWidth?: number;
+  centerPrimary: string;
+  centerSecondary: string;
+  ariaLabel: string;
+  activeId?: string | null;
+  onHoverChange?: (id: string | null) => void;
+  onSelectSlice?: (id: string) => void;
+  dark?: boolean;
+  compactCenter?: boolean;
+}
+
+export function DonutChart({
+  slices,
+  size = 200,
+  strokeWidth = 26,
+  centerPrimary,
+  centerSecondary,
+  ariaLabel,
+  activeId = null,
+  onHoverChange,
+  onSelectSlice,
+  dark = false,
+  compactCenter = false,
+}: DonutChartProps) {
+  const radius = (size - strokeWidth - 10) / 2;
+  const circumference = 2 * Math.PI * radius;
+  const total = slices.reduce((sum, s) => sum + Math.max(0, s.value), 0);
+  const nonZeroCount = slices.filter((s) => s.value > 0).length;
+  const isInteractive = Boolean(onSelectSlice || onHoverChange);
+
+  let cumulativeFraction = 0;
+
+  return (
+    <div
+      className="relative inline-flex items-center justify-center shrink-0"
+      style={{ width: size, height: size }}
+    >
+      <svg
+        width={size}
+        height={size}
+        viewBox={`0 0 ${size} ${size}`}
+        role={isInteractive ? 'group' : 'img'}
+        aria-label={ariaLabel}
+        className="-rotate-90 overflow-visible"
+      >
+        <circle
+          cx={size / 2}
+          cy={size / 2}
+          r={radius}
+          fill="none"
+          stroke={dark ? 'rgba(255,255,255,0.14)' : '#f5f5f4'}
+          strokeWidth={strokeWidth}
+        />
+
+        {total > 0 &&
+          slices.map((slice) => {
+            const fraction = Math.max(0, slice.value) / total;
+            if (fraction <= 0) return null;
+
+            const rawLen = fraction * circumference;
+            const gap = nonZeroCount > 1 ? 2.5 : 0;
+            const dashLen = Math.max(3, rawLen - gap);
+            const dashOffset = -cumulativeFraction * circumference;
+            cumulativeFraction += fraction;
+
+            const isActive = activeId === slice.id;
+            const isDimmed = activeId !== null && activeId !== slice.id;
+
+            return (
+              <circle
+                key={slice.id}
+                cx={size / 2}
+                cy={size / 2}
+                r={radius}
+                fill="none"
+                stroke={slice.color}
+                strokeWidth={isActive ? strokeWidth + 4 : strokeWidth}
+                strokeDasharray={`${dashLen} ${circumference}`}
+                strokeDashoffset={dashOffset}
+                strokeLinecap="butt"
+                tabIndex={isInteractive ? 0 : undefined}
+                role={onSelectSlice ? 'button' : isInteractive ? 'img' : undefined}
+                aria-label={`${slice.label}: ${slice.formattedValue} (${slice.sharePct.toFixed(1)}%)`}
+                className={`transition-all duration-200 motion-reduce:transition-none focus-visible:outline-2 ${
+                  dark ? 'focus-visible:outline-amber-200' : 'focus-visible:outline-stone-900'
+                } ${isInteractive ? 'cursor-pointer' : ''} ${
+                  isDimmed ? 'opacity-45' : 'opacity-100'
+                }`}
+                onMouseEnter={() => onHoverChange?.(slice.id)}
+                onMouseLeave={() => onHoverChange?.(null)}
+                onFocus={() => onHoverChange?.(slice.id)}
+                onBlur={() => onHoverChange?.(null)}
+                onClick={() => onSelectSlice?.(slice.id)}
+                onKeyDown={(e) => {
+                  if (onSelectSlice && (e.key === 'Enter' || e.key === ' ')) {
+                    e.preventDefault();
+                    onSelectSlice(slice.id);
+                  }
+                }}
+              />
+            );
+          })}
+      </svg>
+
+      <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center px-3">
+        <span
+          className={`font-bold tracking-tight tabular-nums leading-none ${
+            compactCenter ? 'text-xl' : 'text-2xl sm:text-3xl'
+          } ${dark ? 'text-white' : 'text-stone-900'}`}
+        >
+          {centerPrimary}
+        </span>
+        <span
+          className={`mt-1.5 font-semibold leading-snug ${
+            compactCenter ? 'text-xs max-w-[96px]' : 'text-xs sm:text-sm max-w-[136px]'
+          } truncate ${dark ? 'text-stone-200' : 'text-stone-700'}`}
+        >
+          {centerSecondary}
+        </span>
+      </div>
+    </div>
+  );
+}
