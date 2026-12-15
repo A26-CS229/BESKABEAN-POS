@@ -51,3 +51,8 @@ data/processed/*.csv
 data/processed/*.zip
 notebooks/archive/
 .ipynb_checkpoints/
+
+# python / ai-service caches
+__pycache__/
+*.py[cod]
+.pytest_cache/

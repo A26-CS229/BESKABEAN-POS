@@ -1,0 +1,166 @@
+{
+  "version": "1.0.0",
+  "updated_at": "2026-12-15T11:01:08.908Z",
+  "warehouse_rules": {
+    "routine_po_days": [
+      "Monday",
+      "Thursday"
+    ],
+    "routine_po_time_wib": "07:15",
+    "emergency_rop_ratio_threshold": 0.65,
+    "shrinkage_tolerance_pct": 2.5,
+    "shrinkage_high_alert_pct": 3.5,
+    "default_review_period_days": 4,
+    "dry_goods_review_period_days": 7,
+    "perishable_shelf_life_threshold_days": 30,
+    "max_shelf_life_coverage_ratio": 0.7,
+    "default_valuation_method": "moving_average",
+    "quantile_safety_alpha": 0.9
+  },
+  "suppliers": [
+    {
+      "supplier_id": "SUP01",
+      "supplier_name": "PT Nusantara Roaster Supply",
+      "category_focus": [
+        "coffee"
+      ],
+      "lead_time_days": 3,
+      "delivery_schedule": "Senin & Kamis 07:15 WIB (Emergency: Sabtu/Minggu)",
+      "contact_pic": "Divisi Roastery & Distribusi",
+      "contact_phone": "+62-811-7100-001",
+      "notes": "Pemasok utama Espresso Blend Beska; penyesuaian harga +6% sejak 1 Juli 2025 (Rp 220 -> Rp 233,20/g)."
+    },
+    {
+      "supplier_id": "SUP02",
+      "supplier_name": "CV Segar Dairy Mandiri",
+      "category_focus": [
+        "dairy"
+      ],
+      "lead_time_days": 2,
+      "delivery_schedule": "Senin & Kamis 07:15 WIB (Chiller Delivery 2-4C)",
+      "contact_pic": "Admin Cold-Chain Dairy",
+      "contact_phone": "+62-811-7100-002",
+      "notes": "Pemasok Susu UHT, Susu Creamy (+5% sejak 1 Juli 2025), dan SKM. Wajib rotasi FEFO ketat."
+    },
+    {
+      "supplier_id": "SUP03",
+      "supplier_name": "UD Aren & Sirup Lokal",
+      "category_focus": [
+        "sweetener",
+        "flavor"
+      ],
+      "lead_time_days": 3,
+      "delivery_schedule": "Senin & Kamis 07:15 WIB",
+      "contact_pic": "Tim Penjualan Sirup & Aren",
+      "contact_phone": "+62-811-7100-003",
+      "notes": "Pemasok Gula Aren Cair (lead time 3 hari) dan Sirup Bolu Kojo (lead time 4 hari)."
+    },
+    {
+      "supplier_id": "SUP04",
+      "supplier_name": "PT Flavora Powder Indonesia",
+      "category_focus": [
+        "dairy",
+        "other"
+      ],
+      "lead_time_days": 4,
+      "delivery_schedule": "Senin & Kamis 07:15 WIB",
+      "contact_pic": "Sales Powder Specialty",
+      "contact_phone": "+62-811-7100-004",
+      "notes": "Pemasok Bubuk Keju (4 hari) dan Bubuk Matcha (5 hari)."
+    },
+    {
+      "supplier_id": "SUP05",
+      "supplier_name": "CV Kemas Prima",
+      "category_focus": [
+        "packaging"
+      ],
+      "lead_time_days": 3,
+      "delivery_schedule": "Senin & Kamis 07:15 WIB",
+      "contact_pic": "Order Desk Packaging",
+      "contact_phone": "+62-811-7100-005",
+      "notes": "Pemasok Cup 14oz (MOQ 500 pcs) dan Botol 500ml (MOQ 100 pcs)."
+    }
+  ],
+  "ingredient_procurement": {
+    "ING01": {
+      "category": "coffee",
+      "supplier_id": "SUP01",
+      "moq": 5000,
+      "order_step": 1000,
+      "review_period_days": 7,
+      "max_coverage_days": 21
+    },
+    "ING02": {
+      "category": "dairy",
+      "supplier_id": "SUP02",
+      "moq": 24000,
+      "order_step": 12000,
+      "review_period_days": 4,
+      "max_coverage_days": 9
+    },
+    "ING03": {
+      "category": "dairy",
+      "supplier_id": "SUP02",
+      "moq": 24000,
+      "order_step": 12000,
+      "review_period_days": 4,
+      "max_coverage_days": 9
+    },
+    "ING04": {
+      "category": "sweetener",
+      "supplier_id": "SUP03",
+      "moq": 5000,
+      "order_step": 1000,
+      "review_period_days": 7,
+      "max_coverage_days": 30
+    },
+    "ING05": {
+      "category": "dairy",
+      "supplier_id": "SUP02",
+      "moq": 5000,
+      "order_step": 1000,
+      "review_period_days": 5,
+      "max_coverage_days": 18
+    },
+    "ING06": {
+      "category": "flavor",
+      "supplier_id": "SUP03",
+      "moq": 5000,
+      "order_step": 1000,
+      "review_period_days": 7,
+      "max_coverage_days": 35
+    },
+    "ING07": {
+      "category": "dairy",
+      "supplier_id": "SUP04",
+      "moq": 1000,
+      "order_step": 500,
+      "review_period_days": 7,
+      "max_coverage_days": 45
+    },
+    "ING08": {
+      "category": "other",
+      "supplier_id": "SUP04",
+      "moq": 1000,
+      "order_step": 500,
+      "review_period_days": 7,
+      "max_coverage_days": 45
+    },
+    "ING09": {
+      "category": "packaging",
+      "supplier_id": "SUP05",
+      "moq": 500,
+      "order_step": 500,
+      "review_period_days": 7,
+      "max_coverage_days": 30
+    },
+    "ING10": {
+      "category": "packaging",
+      "supplier_id": "SUP05",
+      "moq": 100,
+      "order_step": 50,
+      "review_period_days": 7,
+      "max_coverage_days": 30
+    }
+  }
+}
