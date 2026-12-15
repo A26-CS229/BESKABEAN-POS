@@ -6,7 +6,6 @@ import type {
   MenuItem,
   Order,
   RecipeItem,
-  StockOpnameRecord,
 } from '@/types';
 
 export type StockSeverity = 'emergency' | 'low' | 'safe';
@@ -99,51 +98,6 @@ export interface MenuProfitabilitySummary {
   categories: CategoryMarginRow[];
 }
 
-export interface OpnameIngredientSummary {
-  ingredientId: string;
-  ingredientName: string;
-  unit: StockOpnameRecord['unit'];
-  recordCount: number;
-  deficitCount: number;
-  matchCount: number;
-  surplusCount: number;
-  netDifference: number;
-  totalDeficitQty: number;
-  totalSurplusQty: number;
-  estimatedDeficitValue: number;
-  estimatedNetVarianceValue: number;
-  latestDate: string;
-}
-
-export interface OpnameMonthlyBucket {
-  monthKey: string; // YYYY-MM
-  label: string; // e.g. "Jan", "Feb"
-  fullLabel: string; // e.g. "Jan 2025"
-  recordCount: number;
-  deficitCount: number;
-  estimatedDeficitValue: number;
-  byIngredient: Array<{
-    ingredientId: string;
-    ingredientName: string;
-    unit: StockOpnameRecord['unit'];
-    deficitQty: number;
-    estimatedValue: number;
-  }>;
-}
-
-export interface OpnameSummary {
-  totalRecords: number;
-  deficitCount: number;
-  matchCount: number;
-  surplusCount: number;
-  dateRangeStart: string | null;
-  dateRangeEnd: string | null;
-  totalEstimatedDeficitValue: number;
-  byIngredient: OpnameIngredientSummary[];
-  monthlyTrend: OpnameMonthlyBucket[];
-  recentRecords: StockOpnameRecord[];
-}
-
 export interface PaymentMixItem {
   method: Order['paymentMethod'];
   label: string;
@@ -163,6 +117,165 @@ export interface RecentOrdersSummary {
   paymentMix: PaymentMixItem[];
 }
 
+export type AnalyticsPeriod = 'all' | '2025' | '2025-h2' | '2025-h1' | '2025-12';
+
+export type AnalyticsGranularity = 'month' | 'day';
+
+export type AnalyticsOrderChannel = 'Dine-in' | 'Takeaway' | 'Online Delivery';
+
+export type ShrinkageAlertLevel = 'normal' | 'medium' | 'high';
+
+export interface AnalyticsPeriodOption {
+  value: AnalyticsPeriod;
+  label: string;
+}
+
+export const ANALYTICS_PERIOD_OPTIONS: readonly AnalyticsPeriodOption[] = [
+  { value: 'all', label: 'Semua Data' },
+  { value: '2025', label: 'Tahun 2025' },
+  { value: '2025-h2', label: 'Jul - Des 2025' },
+  { value: '2025-h1', label: 'Jan - Jun 2025' },
+  { value: '2025-12', label: 'Des 2025' },
+] as const;
+
+export interface AnalyticsDateRange {
+  start: string | null;
+  end: string | null;
+}
+
+export interface AnalyticsSummary {
+  grossRevenue: number;
+  netRevenue: number;
+  discountTotal: number;
+  hppTeoritis: number;
+  grossProfit: number;
+  grossMarginPct: number;
+  platformCommission: number;
+  packagingExtraCost: number;
+  netProfit: number;
+  netMarginPct: number;
+  completedOrders: number;
+  totalOrders: number;
+  cancelledOrders: number;
+  avgOrderValue: number;
+}
+
+export interface AnalyticsPreviousComparison {
+  label: string;
+  netRevenueDeltaPct: number | null;
+  netProfitDeltaPct: number | null;
+  ordersDeltaPct: number | null;
+}
+
+export interface AnalyticsTimeSeriesPoint {
+  key: string;
+  label: string;
+  fullLabel: string;
+  netRevenue: number;
+  grossProfit: number;
+  netProfit: number;
+  hppTeoritis: number;
+  ordersCount: number;
+}
+
+export interface AnalyticsPeakHourPoint {
+  hour: number;
+  label: string;
+  ordersCount: number;
+  netRevenue: number;
+  avgOrdersPerActiveDay: number;
+}
+
+export interface AnalyticsDayOfWeekPoint {
+  dow: number;
+  label: string;
+  isWeekend: boolean;
+  ordersCount: number;
+  avgDailyOrders: number;
+  avgDailyRevenue: number;
+}
+
+export interface AnalyticsDayPatterns {
+  byDayOfWeek: AnalyticsDayOfWeekPoint[];
+  weekdayAvgOrders: number;
+  weekendAvgOrders: number;
+  weekendLiftPct: number;
+  normalDayAvgOrders: number;
+  paydayAvgOrders: number;
+  paydayLiftPct: number;
+  peakHourRangeLabel: string;
+}
+
+export interface AnalyticsChannelBreakdown {
+  channel: AnalyticsOrderChannel;
+  label: string;
+  ordersCount: number;
+  grossRevenue: number;
+  discountTotal: number;
+  netRevenue: number;
+  hppTeoritis: number;
+  platformCommission: number;
+  packagingExtraCost: number;
+  netProfit: number;
+  netMarginPct: number;
+  revenueSharePct: number;
+}
+
+export interface AnalyticsTopSellingMenuItem {
+  menuId: string;
+  menuName: string;
+  category: string;
+  qtySold: number;
+  grossRevenue: number;
+  estimatedHpp: number;
+  grossMarginPct: number;
+  revenueSharePct: number;
+}
+
+export interface AnalyticsTopSellingMenus {
+  totalMenusSold: number;
+  totalUnitsSold: number;
+  items: AnalyticsTopSellingMenuItem[];
+}
+
+export interface AnalyticsShrinkageIngredient {
+  ingredientId: string;
+  ingredientName: string;
+  wasteCost: number;
+  opnameDeficitCost: number;
+  totalShrinkageCost: number;
+  sharePct: number;
+  shrinkageRatePct: number;
+}
+
+export interface AnalyticsShrinkageSummary {
+  totalDeductCost: number;
+  totalWasteCost: number;
+  totalOpnameDeficitCost: number;
+  totalOpnameSurplusValue: number;
+  totalShrinkageCost: number;
+  shrinkageRatePct: number;
+  alertLevel: ShrinkageAlertLevel;
+  logCoverageStart: string | null;
+  logCoverageEnd: string | null;
+  topIngredients: AnalyticsShrinkageIngredient[];
+}
+
+export interface OwnerDashboardAnalytics {
+  period: AnalyticsPeriod;
+  periodLabel: string;
+  dateRange: AnalyticsDateRange;
+  granularity: AnalyticsGranularity;
+  summary: AnalyticsSummary;
+  previousComparison: AnalyticsPreviousComparison | null;
+  timeSeries: AnalyticsTimeSeriesPoint[];
+  peakHours: AnalyticsPeakHourPoint[];
+  dayPatterns: AnalyticsDayPatterns;
+  channels: AnalyticsChannelBreakdown[];
+  topSellingMenus: AnalyticsTopSellingMenus;
+  shrinkage: AnalyticsShrinkageSummary;
+}
+
 export const INGREDIENT_CATEGORY_LABELS: Record<IngredientCategory, string> = {
   coffee: 'Kopi',
   dairy: 'Dairy / Susu',
@@ -177,6 +290,58 @@ export const PAYMENT_METHOD_LABELS: Record<Order['paymentMethod'], string> = {
   cash: 'Tunai',
   transfer: 'Transfer',
 };
+
+const INDONESIAN_MONTHS_LONG = [
+  'Januari',
+  'Februari',
+  'Maret',
+  'April',
+  'Mei',
+  'Juni',
+  'Juli',
+  'Agustus',
+  'September',
+  'Oktober',
+  'November',
+  'Desember',
+] as const;
+
+export const INDONESIAN_MONTHS_SHORT = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'Mei',
+  'Jun',
+  'Jul',
+  'Agu',
+  'Sep',
+  'Okt',
+  'Nov',
+  'Des',
+] as const;
+
+function formatIsoDateWithMonths(isoDate: string | null, months: readonly string[]): string {
+  if (!isoDate) return '-';
+  const parts = isoDate.split('-');
+  if (parts.length !== 3 || parts.some((p) => !/^\d+$/.test(p))) return isoDate;
+  const year = Number(parts[0]);
+  const monthIdx = Number(parts[1]) - 1;
+  const day = Number(parts[2]);
+  const monthLabel = months[monthIdx];
+  if (!Number.isInteger(year) || year <= 0 || !Number.isInteger(day) || day < 1 || day > 31 || !monthLabel) {
+    return isoDate;
+  }
+  return `${day} ${monthLabel} ${year}`;
+}
+
+export function formatIsoDateId(isoDate: string | null): string {
+  return formatIsoDateWithMonths(isoDate, INDONESIAN_MONTHS_LONG);
+}
+
+export function formatShortDateId(isoDate: string | null): string {
+  return formatIsoDateWithMonths(isoDate, INDONESIAN_MONTHS_SHORT);
+}
 
 export function formatRupiah(value: number): string {
   const rounded = Math.round(value);
@@ -480,201 +645,6 @@ export function computeMenuProfitabilitySummary(
     highestMarginMenu,
     menus,
     categories,
-  };
-}
-
-export function computeOpnameSummary(
-  opnameRecords: StockOpnameRecord[],
-  ingredients: Ingredient[]
-): OpnameSummary {
-  const costMap = new Map(ingredients.map((i) => [i.id, i.costPerUnit]));
-
-  let deficitCount = 0;
-  let matchCount = 0;
-  let surplusCount = 0;
-
-  const groupMap = new Map<
-    string,
-    {
-      ingredientId: string;
-      ingredientName: string;
-      unit: StockOpnameRecord['unit'];
-      recordCount: number;
-      deficitCount: number;
-      matchCount: number;
-      surplusCount: number;
-      netDifference: number;
-      totalDeficitQty: number;
-      totalSurplusQty: number;
-      latestDate: string;
-    }
-  >();
-
-  let dateRangeStart: string | null = null;
-  let dateRangeEnd: string | null = null;
-
-  for (const rec of opnameRecords) {
-    if (rec.difference < 0) deficitCount += 1;
-    else if (rec.difference > 0) surplusCount += 1;
-    else matchCount += 1;
-
-    if (!dateRangeStart || rec.date < dateRangeStart) dateRangeStart = rec.date;
-    if (!dateRangeEnd || rec.date > dateRangeEnd) dateRangeEnd = rec.date;
-
-    const existing = groupMap.get(rec.ingredientId);
-    if (!existing) {
-      groupMap.set(rec.ingredientId, {
-        ingredientId: rec.ingredientId,
-        ingredientName: rec.ingredientName,
-        unit: rec.unit,
-        recordCount: 1,
-        deficitCount: rec.difference < 0 ? 1 : 0,
-        matchCount: rec.difference === 0 ? 1 : 0,
-        surplusCount: rec.difference > 0 ? 1 : 0,
-        netDifference: rec.difference,
-        totalDeficitQty: rec.difference < 0 ? Math.abs(rec.difference) : 0,
-        totalSurplusQty: rec.difference > 0 ? rec.difference : 0,
-        latestDate: rec.date,
-      });
-    } else {
-      existing.recordCount += 1;
-      if (rec.difference < 0) {
-        existing.deficitCount += 1;
-        existing.totalDeficitQty += Math.abs(rec.difference);
-      } else if (rec.difference > 0) {
-        existing.surplusCount += 1;
-        existing.totalSurplusQty += rec.difference;
-      } else {
-        existing.matchCount += 1;
-      }
-      existing.netDifference += rec.difference;
-      if (rec.date > existing.latestDate) existing.latestDate = rec.date;
-    }
-  }
-
-  let totalEstimatedDeficitValue = 0;
-
-  const byIngredient: OpnameIngredientSummary[] = Array.from(groupMap.values())
-    .map((g) => {
-      const unitCost = costMap.get(g.ingredientId) ?? 0;
-      const estimatedDeficitValue = g.totalDeficitQty * unitCost;
-      // Positive = net deficit loss; Negative = net surplus
-      const estimatedNetVarianceValue = -g.netDifference * unitCost;
-      totalEstimatedDeficitValue += estimatedDeficitValue;
-
-      return {
-        ...g,
-        estimatedDeficitValue,
-        estimatedNetVarianceValue,
-      };
-    })
-    .sort((a, b) => b.estimatedDeficitValue - a.estimatedDeficitValue);
-
-  const MONTH_SHORT_ID = [
-    'Jan',
-    'Feb',
-    'Mar',
-    'Apr',
-    'Mei',
-    'Jun',
-    'Jul',
-    'Agu',
-    'Sep',
-    'Okt',
-    'Nov',
-    'Des',
-  ];
-
-  const monthMap = new Map<
-    string,
-    {
-      monthKey: string;
-      recordCount: number;
-      deficitCount: number;
-      estimatedDeficitValue: number;
-      ingMap: Map<
-        string,
-        {
-          ingredientId: string;
-          ingredientName: string;
-          unit: StockOpnameRecord['unit'];
-          deficitQty: number;
-          estimatedValue: number;
-        }
-      >;
-    }
-  >();
-
-  for (const rec of opnameRecords) {
-    const monthKey = rec.date.slice(0, 7); // YYYY-MM
-    if (!/^\d{4}-\d{2}$/.test(monthKey)) continue;
-
-    let bucket = monthMap.get(monthKey);
-    if (!bucket) {
-      bucket = {
-        monthKey,
-        recordCount: 0,
-        deficitCount: 0,
-        estimatedDeficitValue: 0,
-        ingMap: new Map(),
-      };
-      monthMap.set(monthKey, bucket);
-    }
-
-    bucket.recordCount += 1;
-    if (rec.difference < 0) {
-      const qty = Math.abs(rec.difference);
-      const unitCost = costMap.get(rec.ingredientId) ?? 0;
-      const val = qty * unitCost;
-      bucket.deficitCount += 1;
-      bucket.estimatedDeficitValue += val;
-
-      const ingEntry = bucket.ingMap.get(rec.ingredientId);
-      if (!ingEntry) {
-        bucket.ingMap.set(rec.ingredientId, {
-          ingredientId: rec.ingredientId,
-          ingredientName: rec.ingredientName,
-          unit: rec.unit,
-          deficitQty: qty,
-          estimatedValue: val,
-        });
-      } else {
-        ingEntry.deficitQty += qty;
-        ingEntry.estimatedValue += val;
-      }
-    }
-  }
-
-  const monthlyTrend: OpnameMonthlyBucket[] = Array.from(monthMap.values())
-    .sort((a, b) => a.monthKey.localeCompare(b.monthKey))
-    .map((m) => {
-      const [yr, moStr] = m.monthKey.split('-');
-      const moIdx = Math.max(0, Math.min(11, Number(moStr) - 1));
-      const shortMonth = MONTH_SHORT_ID[moIdx] ?? moStr;
-      return {
-        monthKey: m.monthKey,
-        label: shortMonth,
-        fullLabel: `${shortMonth} ${yr}`,
-        recordCount: m.recordCount,
-        deficitCount: m.deficitCount,
-        estimatedDeficitValue: m.estimatedDeficitValue,
-        byIngredient: Array.from(m.ingMap.values()).sort(
-          (a, b) => b.estimatedValue - a.estimatedValue
-        ),
-      };
-    });
-
-  return {
-    totalRecords: opnameRecords.length,
-    deficitCount,
-    matchCount,
-    surplusCount,
-    dateRangeStart,
-    dateRangeEnd,
-    totalEstimatedDeficitValue,
-    byIngredient,
-    monthlyTrend,
-    recentRecords: opnameRecords.slice(0, 4),
   };
 }
 
