@@ -3,7 +3,7 @@
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { HelpCircle } from 'lucide-react';
 
-interface InfoTooltipProps {
+export interface InfoTooltipProps {
   label: string;
   content: string;
   align?: 'left' | 'right';
@@ -149,7 +149,7 @@ export interface DonutSlice {
   formattedValue: string;
 }
 
-interface DonutChartProps {
+export interface DonutChartProps {
   slices: DonutSlice[];
   size?: number;
   strokeWidth?: number;
@@ -272,6 +272,190 @@ export function DonutChart({
           {centerSecondary}
         </span>
       </div>
+    </div>
+  );
+}
+
+export interface SectionCardHeaderProps {
+  title: string;
+  subtitle?: React.ReactNode;
+  tooltipLabel?: string;
+  tooltipContent?: string;
+  tooltipAlign?: 'left' | 'right';
+  actions?: React.ReactNode;
+  as?: 'h2' | 'h3';
+  dark?: boolean;
+  bordered?: boolean;
+  className?: string;
+}
+
+export function SectionCardHeader({
+  title,
+  subtitle,
+  tooltipLabel,
+  tooltipContent,
+  tooltipAlign = 'right',
+  actions,
+  as = 'h3',
+  dark = false,
+  bordered = false,
+  className = '',
+}: SectionCardHeaderProps) {
+  const HeadingTag = as;
+  const hasTooltip = Boolean(tooltipLabel && tooltipContent);
+
+  const borderClass = bordered
+    ? dark
+      ? 'pb-4 border-b border-stone-800'
+      : 'pb-4 border-b border-stone-200'
+    : '';
+
+  const titleClass = `text-lg sm:text-xl font-bold tracking-tight ${
+    dark ? 'text-white' : 'text-stone-900'
+  }`;
+
+  const subtitleClass = `mt-1 leading-relaxed ${
+    dark ? 'text-sm text-stone-300' : 'text-sm sm:text-base text-stone-600'
+  }`;
+
+  const tooltipNode =
+    hasTooltip && tooltipLabel && tooltipContent ? (
+      <InfoTooltip
+        label={tooltipLabel}
+        content={tooltipContent}
+        align={tooltipAlign}
+        dark={dark}
+      />
+    ) : null;
+
+  if (actions) {
+    return (
+      <div
+        className={`flex flex-col lg:flex-row lg:items-start justify-between gap-3 sm:gap-4 ${borderClass} ${className}`.trim()}
+      >
+        <div className="flex items-start justify-between lg:justify-start gap-1.5 min-w-0">
+          <div className="min-w-0">
+            <HeadingTag className={titleClass}>{title}</HeadingTag>
+            {subtitle && <p className={subtitleClass}>{subtitle}</p>}
+          </div>
+          {tooltipNode}
+        </div>
+        <div className="shrink-0">{actions}</div>
+      </div>
+    );
+  }
+
+  return (
+    <div
+      className={`flex items-start justify-between gap-2 sm:gap-3 ${borderClass} ${className}`.trim()}
+    >
+      <div className="min-w-0">
+        <HeadingTag className={titleClass}>{title}</HeadingTag>
+        {subtitle && <p className={subtitleClass}>{subtitle}</p>}
+      </div>
+      {tooltipNode}
+    </div>
+  );
+}
+
+export interface HorizontalMetricSegment {
+  id: string;
+  valuePct: number;
+  className: string;
+  label?: string;
+}
+
+export interface HorizontalMetricBarProps {
+  valuePct?: number;
+  barClassName?: string;
+  trackClassName?: string;
+  heightClassName?: string;
+  markerPct?: number;
+  markerClassName?: string;
+  secondaryMarkerPct?: number;
+  secondaryMarkerClassName?: string;
+  segments?: HorizontalMetricSegment[];
+  ariaLabel?: string;
+  className?: string;
+}
+
+function clampPct(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  return Math.min(100, Math.max(0, value));
+}
+
+export function HorizontalMetricBar({
+  valuePct,
+  barClassName = 'bg-stone-900',
+  trackClassName = 'bg-stone-100 border border-stone-200/80',
+  heightClassName = 'h-2.5',
+  markerPct,
+  markerClassName = 'border-l-2 border-dashed border-amber-800',
+  secondaryMarkerPct,
+  secondaryMarkerClassName = 'border-l border-stone-300',
+  segments,
+  ariaLabel,
+  className = '',
+}: HorizontalMetricBarProps) {
+  const hasSegments = Array.isArray(segments) && segments.length > 0;
+  const resolvedValuePct = clampPct(valuePct ?? (hasSegments ? 100 : 0));
+  const hasMarkers = markerPct !== undefined || secondaryMarkerPct !== undefined;
+
+  const accessibilityProps = ariaLabel
+    ? { role: 'img' as const, 'aria-label': ariaLabel }
+    : { 'aria-hidden': true as const };
+
+  return (
+    <div
+      {...accessibilityProps}
+      className={`relative w-full ${hasMarkers ? 'flex items-center py-1.5' : ''} ${className}`.trim()}
+    >
+      <div
+        className={`relative w-full overflow-hidden rounded-full ${heightClassName} ${trackClassName}`.trim()}
+      >
+        {hasSegments ? (
+          <div
+            className="h-full flex overflow-hidden rounded-full transition-all duration-300 motion-reduce:transition-none"
+            style={{ width: `${resolvedValuePct}%` }}
+          >
+            {segments.map((segment) => {
+              const segPct = clampPct(segment.valuePct);
+              if (segPct <= 0) return null;
+              return (
+                <div
+                  key={segment.id}
+                  title={segment.label}
+                  className={`h-full transition-all duration-300 motion-reduce:transition-none ${segment.className}`.trim()}
+                  style={{ width: `${segPct}%` }}
+                />
+              );
+            })}
+          </div>
+        ) : (
+          resolvedValuePct > 0 && (
+            <div
+              className={`h-full rounded-full transition-all duration-300 motion-reduce:transition-none ${barClassName}`.trim()}
+              style={{ width: `${resolvedValuePct}%` }}
+            />
+          )
+        )}
+      </div>
+
+      {secondaryMarkerPct !== undefined && (
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute top-0 bottom-0 z-10 ${secondaryMarkerClassName}`.trim()}
+          style={{ left: `${clampPct(secondaryMarkerPct)}%` }}
+        />
+      )}
+
+      {markerPct !== undefined && (
+        <span
+          aria-hidden="true"
+          className={`pointer-events-none absolute top-0 bottom-0 z-20 ${markerClassName}`.trim()}
+          style={{ left: `${clampPct(markerPct)}%` }}
+        />
+      )}
     </div>
   );
 }
