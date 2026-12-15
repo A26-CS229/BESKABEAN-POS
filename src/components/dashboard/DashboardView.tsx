@@ -1,396 +1,1267 @@
 'use client';
 
-import React from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
+import dynamic from 'next/dynamic';
 import { useApp } from '@/context/AppContext';
 import {
-  TrendingUp,
-  Receipt,
-  Boxes,
-  ShieldAlert,
-  Sparkles,
-  CheckCircle2,
-  ShoppingCart,
+  AlertCircle,
+  BarChart3,
+  ChevronDown,
+  ChevronUp,
   ClipboardCheck,
-  ArrowRight,
+  Coffee,
+  Info,
+  ReceiptText,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  ShoppingCart,
+  X,
 } from 'lucide-react';
+import type { Order } from '@/types';
+import { DonutChart, InfoTooltip, type DonutSlice } from './ChartPrimitives';
+import {
+  ANALYTICS_PERIOD_OPTIONS,
+  computeFinancialSummary,
+  computeForecastSummary,
+  computeMenuProfitabilitySummary,
+  computeRecentOrdersSummary,
+  computeStockHealthSummary,
+  formatCompactRupiah,
+  formatIsoDateId,
+  formatPercent,
+  formatRupiah,
+  PAYMENT_METHOD_LABELS,
+  type AnalyticsPeriod,
+  type OwnerDashboardAnalytics,
+  type RecentOrdersSummary,
+} from './dashboardMetrics';
 
-export default function DashboardView() {
-  const {
-    ingredients,
-    orders,
-    dashboardStats,
-    lowStockAlerts,
-    getAIForecasts,
-    setActiveTab,
-  } = useApp();
+function DetailsPanelLoadingFallback() {
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      aria-label="Memuat panel analitik lengkap"
+      className="space-y-6"
+    >
+      <div className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="space-y-2">
+            <div className="h-5 w-48 rounded-lg bg-stone-200 animate-pulse motion-reduce:animate-none" />
+            <div className="h-4 w-72 max-w-full rounded-lg bg-stone-100 animate-pulse motion-reduce:animate-none" />
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {Array.from({ length: 5 }).map((_, idx) => (
+              <div
+                key={idx}
+                className="h-11 w-24 rounded-xl bg-stone-100 border border-stone-200 animate-pulse motion-reduce:animate-none"
+              />
+            ))}
+          </div>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-2">
+          {Array.from({ length: 3 }).map((_, idx) => (
+            <div
+              key={idx}
+              className="h-24 rounded-xl bg-stone-50 border border-stone-200/80 animate-pulse motion-reduce:animate-none"
+            />
+          ))}
+        </div>
+        <div className="h-56 rounded-xl bg-stone-100/80 border border-stone-200/70 animate-pulse motion-reduce:animate-none" />
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <div className="h-64 rounded-2xl border border-stone-200 bg-white animate-pulse motion-reduce:animate-none" />
+        <div className="h-64 rounded-2xl border border-stone-200 bg-white animate-pulse motion-reduce:animate-none" />
+      </div>
+      <span className="sr-only">Memuat panel analitik lengkap...</span>
+    </div>
+  );
+}
 
-  // Metrics calculations from full PostgreSQL dataset aggregates
-  const totalRevenue =
-    dashboardStats.totalRevenue > 0
-      ? dashboardStats.totalRevenue
-      : orders.reduce((sum, ord) => sum + ord.totalAmount, 0);
-  const totalHPP =
-    dashboardStats.totalHPP > 0
-      ? dashboardStats.totalHPP
-      : orders.reduce((sum, ord) => sum + ord.totalHPP, 0);
-  const totalOrdersCount =
-    dashboardStats.completedOrdersCount > 0
-      ? dashboardStats.completedOrdersCount
-      : orders.length;
-  const grossProfit = totalRevenue - totalHPP;
-  const grossMarginPct = totalRevenue > 0 ? ((grossProfit / totalRevenue) * 100).toFixed(1) : '0';
+const DashboardDetailsPanel = dynamic(() => import('./DashboardDetailsPanel'), {
+  ssr: false,
+  loading: () => <DetailsPanelLoadingFallback />,
+});
 
-  const forecasts = getAIForecasts();
-  const criticalItems = forecasts.filter((f) => f.urgency === 'critical');
+const PAYMENT_METHOD_BADGES: Record<Order['paymentMethod'], string> = {
+  qris: 'bg-stone-900 text-white border-stone-900',
+  cash: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+  transfer: 'bg-amber-50 text-amber-800 border-amber-200',
+};
+
+interface RecentTransactionsTableProps {
+  orders: Order[];
+  summary: RecentOrdersSummary;
+  paymentFilter: 'all' | Order['paymentMethod'];
+  onChangePaymentFilter: (method: 'all' | Order['paymentMethod']) => void;
+  onNavigate: (tab: string) => void;
+}
+
+function RecentTransactionsTable({
+  orders,
+  summary,
+  paymentFilter,
+  onChangePaymentFilter,
+  onNavigate,
+}: RecentTransactionsTableProps) {
+  const [searchQuery, setSearchQuery] = useState('');
+  const [visibleLimit, setVisibleLimit] = useState<5 | 15 | 50>(5);
+  const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+
+  const normalizedQuery = searchQuery.trim().toLowerCase();
+  const filteredOrders = orders.filter((order) => {
+    const matchPayment =
+      paymentFilter === 'all' || order.paymentMethod === paymentFilter;
+    if (!matchPayment) return false;
+    if (!normalizedQuery) return true;
+
+    return (
+      order.id.toLowerCase().includes(normalizedQuery) ||
+      order.cashierName.toLowerCase().includes(normalizedQuery) ||
+      order.items.some((i) => i.menuItemName.toLowerCase().includes(normalizedQuery))
+    );
+  });
+
+  const visibleOrders = filteredOrders.slice(0, visibleLimit);
+  const hasActiveFilters = paymentFilter !== 'all' || searchQuery.trim().length > 0;
+
+  const toggleExpand = (orderId: string) => {
+    setExpandedOrderId((prev) => (prev === orderId ? null : orderId));
+  };
 
   return (
-    <div className="space-y-6">
-      {/* Welcome & Quick Action Card (Clean, Eye-Friendly Design) */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 rounded-2xl bg-white border border-slate-200 p-6 shadow-xs">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2">
-            <span className="rounded-md bg-slate-100 px-2.5 py-0.5 text-[10px] font-semibold tracking-wider text-slate-700 uppercase">
-              Outlet BeskaBean UPN Jakarta
-            </span>
-            <span className="text-xs text-slate-400">&bull; Sistem HPP & Stok Terpadu</span>
+    <section
+      aria-label="Daftar Transaksi Terbaru"
+      className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-7 space-y-5"
+    >
+      <div className="flex flex-col gap-4">
+        <div className="flex items-start justify-between gap-3">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h2 className="text-lg sm:text-xl font-bold text-stone-900 tracking-tight">
+                Daftar Transaksi Terbaru
+              </h2>
+              <span className="rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-xs font-semibold text-amber-800 tabular-nums">
+                {summary.sampleCount} Transaksi Terakhir
+              </span>
+            </div>
+            <p className="text-sm sm:text-base text-stone-600 mt-1">
+              Klik nomor transaksi untuk melihat rincian menu, modal per cup, dan untung kotornya.
+            </p>
           </div>
-          <h2 className="text-xl sm:text-2xl font-bold tracking-tight text-slate-900">
-            Selamat Datang, Barista Anas ☕
-          </h2>
-          <p className="text-xs text-slate-500 max-w-xl leading-relaxed">
-            Pantau ketersediaan bahan baku dan evaluasi margin HPP secara real-time. Setiap transaksi di kasir otomatis memotong takaran resep bahan.
-          </p>
+          <InfoTooltip
+            label="Penjelasan daftar transaksi terbaru"
+            content="Menampilkan maksimal 50 transaksi terbaru dari data awal sistem. Status akhir pesanan (COMPLETED, PENDING, PAID_RESERVED, atau CANCELLED) belum dikirim dari data awal, sehingga kolom Modal Bahan hanya menandakan apakah biaya resep sudah tercatat atau masih nol."
+          />
         </div>
 
-        {/* Quick Action Buttons */}
-        <div className="flex items-center gap-2">
-          <button
-            onClick={() => setActiveTab('pos')}
-            className="flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2 text-xs font-semibold text-white hover:bg-slate-800 transition shadow-xs"
-          >
-            <ShoppingCart className="h-3.5 w-3.5" />
-            <span>Kasir POS</span>
-          </button>
-          <button
-            onClick={() => setActiveTab('inventory')}
-            className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 transition"
-          >
-            <ClipboardCheck className="h-3.5 w-3.5 text-slate-500" />
-            <span>Opname Fisik</span>
-          </button>
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="relative w-full sm:w-64">
+            <label htmlFor="dashboard-tx-search" className="sr-only">
+              Cari nomor transaksi, menu, atau kasir
+            </label>
+            <Search
+              className="h-4 w-4 text-stone-600 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+              aria-hidden="true"
+            />
+            <input
+              id="dashboard-tx-search"
+              type="search"
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              placeholder="Cari nomor, menu, atau kasir..."
+              className="min-h-[44px] w-full rounded-xl border border-stone-300 bg-white pl-10 pr-3.5 py-2 text-base sm:text-sm text-stone-900 placeholder:text-stone-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
+            />
+          </div>
+
+          <div className="flex flex-wrap items-center gap-2.5">
+            <div className="flex items-center gap-2">
+              <label htmlFor="dashboard-tx-rows" className="text-sm font-medium text-stone-700">
+                Tampilkan
+              </label>
+              <select
+                id="dashboard-tx-rows"
+                value={visibleLimit}
+                onChange={(e) => setVisibleLimit(Number(e.target.value) as 5 | 15 | 50)}
+                className="min-h-[44px] cursor-pointer rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
+              >
+                <option value={5}>5 baris</option>
+                <option value={15}>15 baris</option>
+                <option value={50}>Semua ({filteredOrders.length})</option>
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => onNavigate('pos')}
+              className="min-h-[44px] cursor-pointer inline-flex items-center gap-2 rounded-xl bg-stone-900 px-4 py-2 text-sm font-semibold text-white hover:bg-stone-800 active:bg-stone-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+            >
+              <ShoppingCart className="h-4 w-4" aria-hidden="true" />
+              <span>Buka Kasir</span>
+            </button>
+          </div>
         </div>
       </div>
 
-      {/* Top Banner Alert if low stock */}
-      {lowStockAlerts.length > 0 && (
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 rounded-2xl border border-rose-200 bg-rose-50/70 p-4 text-rose-900">
-          <div className="flex items-center gap-3">
-            <div className="rounded-xl bg-rose-100 p-2 text-rose-700">
-              <ShieldAlert className="h-5 w-5" />
-            </div>
-            <div>
-              <h4 className="font-semibold text-sm">
-                Peringatan Stok Menipis ({lowStockAlerts.length} Bahan Butuh Restock)
-              </h4>
-              <p className="text-xs text-rose-700">
-                Bahan seperti{' '}
-                <span className="font-semibold">
-                  {lowStockAlerts.map((i) => i.name).join(', ')}
-                </span>{' '}
-                sudah berada di bawah batas minimum keamanan.
-              </p>
-            </div>
-          </div>
-          <button
-            onClick={() => setActiveTab('inventory')}
-            className="shrink-0 rounded-xl bg-rose-600 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-rose-700 transition"
-          >
-            Periksa Stok Fisik &rarr;
-          </button>
+      {/* Active Cross-Filter Banner */}
+      {hasActiveFilters && (
+        <div className="flex flex-wrap items-center gap-2.5 text-sm">
+          <span className="text-stone-600 font-medium">Saringan aktif:</span>
+          {paymentFilter !== 'all' && (
+            <button
+              type="button"
+              onClick={() => onChangePaymentFilter('all')}
+              className="min-h-[44px] cursor-pointer inline-flex items-center gap-1.5 rounded-xl bg-stone-100 border border-stone-300 px-3.5 py-2 text-sm font-semibold text-stone-900 hover:bg-stone-200 active:bg-stone-300/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+            >
+              <span>Cara bayar: {PAYMENT_METHOD_LABELS[paymentFilter]}</span>
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+          {searchQuery.trim() && (
+            <button
+              type="button"
+              onClick={() => setSearchQuery('')}
+              className="min-h-[44px] cursor-pointer inline-flex items-center gap-1.5 rounded-xl bg-stone-100 border border-stone-300 px-3.5 py-2 text-sm font-semibold text-stone-900 hover:bg-stone-200 active:bg-stone-300/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+            >
+              <span>Kata kunci: &ldquo;{searchQuery.trim()}&rdquo;</span>
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
+          <span className="text-sm text-stone-600 tabular-nums ml-auto">
+            {filteredOrders.length} transaksi cocok
+          </span>
         </div>
       )}
 
-      {/* 4 Stat Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        {/* Total Omzet */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-              Total Penjualan
-            </span>
-            <div className="rounded-lg bg-emerald-50 p-2 text-emerald-600">
-              <TrendingUp className="h-3.5 w-3.5" />
-            </div>
-          </div>
-          <div className="mt-2.5">
-            <h3 className="text-2xl font-bold text-slate-900">
-              Rp {totalRevenue.toLocaleString('id-ID')}
-            </h3>
-            <p className="mt-1 text-xs text-emerald-700 font-medium">
-              {totalOrdersCount.toLocaleString('id-ID')} Transaksi Tercatat
-            </p>
-          </div>
-        </div>
-
-        {/* HPP & Margin */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-              Beban HPP Bahan
-            </span>
-            <div className="rounded-lg bg-amber-50 p-2 text-amber-700">
-              <Receipt className="h-3.5 w-3.5" />
-            </div>
-          </div>
-          <div className="mt-2.5">
-            <h3 className="text-2xl font-bold text-slate-900">
-              Rp {totalHPP.toLocaleString('id-ID')}
-            </h3>
-            <p className="mt-1 text-xs text-slate-500">
-              Margin:{' '}
-              <span className="font-semibold text-slate-800">
-                {grossMarginPct}% (Rp {grossProfit.toLocaleString('id-ID')})
-              </span>
-            </p>
-          </div>
-        </div>
-
-        {/* Status Stok */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-              Kesehatan Bahan
-            </span>
-            <div className="rounded-lg bg-blue-50 p-2 text-blue-600">
-              <Boxes className="h-3.5 w-3.5" />
-            </div>
-          </div>
-          <div className="mt-2.5">
-            <h3 className="text-2xl font-bold text-slate-900">
-              {ingredients.length - lowStockAlerts.length} / {ingredients.length}
-            </h3>
-            <p className="mt-1 text-xs text-slate-500">
-              {lowStockAlerts.length > 0 ? (
-                <span className="text-rose-600 font-medium">
-                  {lowStockAlerts.length} bahan menipis
-                </span>
-              ) : (
-                <span className="text-emerald-600 font-medium">Semua bahan aman</span>
-              )}
-            </p>
-          </div>
-        </div>
-
-        {/* Prediksi ML */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-5 shadow-xs">
-          <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-              Prediksi Restock AI
-            </span>
-            <div className="rounded-lg bg-purple-50 p-2 text-purple-600">
-              <Sparkles className="h-3.5 w-3.5" />
-            </div>
-          </div>
-          <div className="mt-2.5">
-            <h3 className="text-2xl font-bold text-slate-900">
-              {criticalItems.length} Bahan Prioritas
-            </h3>
+      {visibleOrders.length === 0 ? (
+        <div className="rounded-xl border border-dashed border-stone-300 py-12 px-4 text-center space-y-3">
+          <ReceiptText className="h-8 w-8 text-stone-600 mx-auto" aria-hidden="true" />
+          <p className="text-base font-semibold text-stone-800">
+            {hasActiveFilters
+              ? 'Tidak ada transaksi yang cocok dengan saringan atau pencarian Anda.'
+              : 'Belum ada transaksi terbaru yang tercatat.'}
+          </p>
+          {hasActiveFilters && (
             <button
-              onClick={() => setActiveTab('forecast')}
-              className="mt-1 text-xs font-semibold text-slate-800 hover:text-slate-950 flex items-center gap-1"
+              type="button"
+              onClick={() => {
+                onChangePaymentFilter('all');
+                setSearchQuery('');
+              }}
+              className="min-h-[44px] cursor-pointer rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-900 hover:bg-stone-50 active:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
             >
-              Lihat Analisis &rarr;
+              Hapus Semua Saringan
             </button>
-          </div>
+          )}
         </div>
-      </div>
+      ) : (
+        <>
+          {/* Desktop Table */}
+          <div className="hidden md:block overflow-x-auto min-w-0">
+            <table className="w-full table-auto text-left text-sm">
+              <thead>
+                <tr className="border-b-2 border-stone-200 text-stone-600 font-bold text-xs uppercase tracking-wide">
+                  <th className="py-3 pl-0 pr-2">No. Transaksi</th>
+                  <th className="py-3 px-2">Waktu (WIB)</th>
+                  <th className="py-3 px-2">Menu Dipesan</th>
+                  <th className="py-3 px-2">Cara Bayar</th>
+                  <th className="py-3 px-2 text-right whitespace-nowrap">Total</th>
+                  <th className="py-3 px-2 text-right">Untung Kotor</th>
+                  <th className="py-3 pl-2 pr-0 text-center">Modal Bahan</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-stone-100">
+                {visibleOrders.map((order) => {
+                  const isExpanded = expandedOrderId === order.id;
+                  const orderMargin = order.totalAmount - order.totalHPP;
+                  const orderMarginPct =
+                    order.totalAmount > 0 ? (orderMargin / order.totalAmount) * 100 : 0;
+                  const isTight = orderMarginPct < 65;
 
-      {/* Main Content Grid: Stock Snapshot vs AI Smart Assistant */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left: Real-time Stock Snapshot */}
-        <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs">
-          <div className="flex items-center justify-between mb-4">
-            <div>
-              <h3 className="font-bold text-base text-slate-900">
-                Snapshot Pemakaian & Sisa Stok Bahan
-              </h3>
-              <p className="text-xs text-slate-500">
-                Stok otomatis terpotong sesuai resep (BOM) setiap pesanan kasir masuk.
-              </p>
-            </div>
-            <button
-              onClick={() => setActiveTab('inventory')}
-              className="text-xs font-semibold text-slate-800 hover:underline flex items-center gap-1"
-            >
-              Kelola Semua &rarr;
-            </button>
+                  return (
+                    <React.Fragment key={order.id}>
+                      <tr className="hover:bg-stone-50 transition motion-reduce:transition-none">
+                        <td className="py-2.5 pl-0 pr-2 font-mono text-xs font-semibold text-stone-900 whitespace-nowrap">
+                          <button
+                            type="button"
+                            onClick={() => toggleExpand(order.id)}
+                            aria-expanded={isExpanded}
+                            className="min-h-[44px] cursor-pointer inline-flex items-center gap-1.5 hover:text-amber-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 rounded-lg px-1 -mx-1"
+                          >
+                            {isExpanded ? (
+                              <ChevronUp className="h-4 w-4 text-stone-600 shrink-0" aria-hidden="true" />
+                            ) : (
+                              <ChevronDown className="h-4 w-4 text-stone-600 shrink-0" aria-hidden="true" />
+                            )}
+                            <span>{order.id}</span>
+                          </button>
+                        </td>
+                        <td className="py-2.5 px-2 whitespace-nowrap text-xs text-stone-700 tabular-nums">
+                          {order.timestamp}
+                        </td>
+                        <td className="py-2.5 px-2">
+                          <span className="font-medium text-stone-900 line-clamp-2 leading-snug">
+                            {order.items
+                              .map((i) => `${i.quantity}x ${i.menuItemName}`)
+                              .join(', ')}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-2 whitespace-nowrap">
+                          <span
+                            className={`inline-flex rounded-lg border px-2 py-1 font-semibold text-xs ${PAYMENT_METHOD_BADGES[order.paymentMethod]}`}
+                          >
+                            {PAYMENT_METHOD_LABELS[order.paymentMethod]}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-2 text-right font-bold text-stone-900 tabular-nums whitespace-nowrap">
+                          {formatRupiah(order.totalAmount)}
+                        </td>
+                        <td className="py-2.5 px-2 text-right tabular-nums whitespace-nowrap">
+                          <div className="inline-flex items-center gap-2">
+                            <div className="w-14 h-2 rounded-full bg-stone-200 overflow-hidden hidden 2xl:block">
+                              <div
+                                className={`h-full rounded-full ${
+                                  isTight ? 'bg-amber-700' : 'bg-emerald-700'
+                                }`}
+                                style={{
+                                  width: `${Math.min(100, Math.max(0, orderMarginPct))}%`,
+                                }}
+                              />
+                            </div>
+                            <span
+                              className={`font-bold ${
+                                isTight ? 'text-amber-800' : 'text-emerald-700'
+                              }`}
+                            >
+                              {formatPercent(orderMarginPct)}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="py-2.5 pl-2 pr-0 text-center whitespace-nowrap">
+                          {order.totalHPP > 0 ? (
+                            <span className="inline-flex rounded-lg bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-700 border border-stone-200">
+                              Tercatat
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800 border border-amber-200">
+                              <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                              Rp 0
+                            </span>
+                          )}
+                        </td>
+                      </tr>
+
+                      {isExpanded && (
+                        <tr className="bg-stone-50">
+                          <td colSpan={7} className="px-5 py-4">
+                            <div className="rounded-xl border border-stone-200 bg-white p-4 space-y-3">
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-stone-700 pb-2.5 border-b border-stone-200 tabular-nums">
+                                <span>
+                                  Kasir:{' '}
+                                  <strong className="text-stone-900">{order.cashierName}</strong>
+                                </span>
+                                <span>
+                                  Modal bahan{' '}
+                                  <strong className="text-amber-800">
+                                    {formatRupiah(order.totalHPP)}
+                                  </strong>{' '}
+                                  &middot; Untung kotor{' '}
+                                  <strong className="text-emerald-700">
+                                    {formatRupiah(orderMargin)} ({formatPercent(orderMarginPct)})
+                                  </strong>
+                                </span>
+                              </div>
+                              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                                {order.items.map((item, idx) => {
+                                  const itemGrossProfit =
+                                    item.subtotal - item.hppPerUnit * item.quantity;
+                                  return (
+                                    <div
+                                      key={`${order.id}-${item.menuItemId}-${idx}`}
+                                      className="flex items-start justify-between gap-3 rounded-lg bg-stone-50 px-3.5 py-2.5 text-sm border border-stone-200/70 tabular-nums"
+                                    >
+                                      <div className="space-y-0.5">
+                                        <p className="font-semibold text-stone-900">
+                                          {item.quantity}x {item.menuItemName}
+                                        </p>
+                                        <p className="text-xs text-stone-600">
+                                          Harga {formatRupiah(item.unitPrice)} &middot; Modal/cup{' '}
+                                          {formatRupiah(item.hppPerUnit)} &middot; Untung kotor{' '}
+                                          <strong className="text-emerald-700">
+                                            {formatRupiah(itemGrossProfit)}
+                                          </strong>
+                                        </p>
+                                      </div>
+                                      <span className="font-bold text-stone-900 shrink-0">
+                                        {formatRupiah(item.subtotal)}
+                                      </span>
+                                    </div>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          </td>
+                        </tr>
+                      )}
+                    </React.Fragment>
+                  );
+                })}
+              </tbody>
+            </table>
           </div>
 
-          <div className="space-y-3">
-            {ingredients.slice(0, 5).map((ing) => {
-              const isLow = ing.stock <= ing.minStock;
-              const maxDisplay = ing.minStock * 2.5;
-              const pct = Math.min(100, Math.round((ing.stock / maxDisplay) * 100));
+          {/* Mobile Cards */}
+          <div className="md:hidden space-y-3">
+            {visibleOrders.map((order) => {
+              const isExpanded = expandedOrderId === order.id;
+              const orderMargin = order.totalAmount - order.totalHPP;
+              const orderMarginPct =
+                order.totalAmount > 0 ? (orderMargin / order.totalAmount) * 100 : 0;
+              const isTight = orderMarginPct < 65;
 
               return (
-                <div key={ing.id} className="space-y-1 rounded-xl bg-slate-50/70 p-3 border border-slate-100">
-                  <div className="flex items-center justify-between text-xs">
-                    <span className="font-semibold text-slate-800 flex items-center gap-2">
-                      {ing.name}
-                      {isLow ? (
-                        <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[10px] font-semibold text-rose-700">
-                          Menipis
+                <div
+                  key={order.id}
+                  className="rounded-xl border border-stone-200 bg-stone-50 p-4 space-y-2.5"
+                >
+                  <button
+                    type="button"
+                    onClick={() => toggleExpand(order.id)}
+                    aria-expanded={isExpanded}
+                    className="min-h-[44px] w-full cursor-pointer text-left space-y-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 rounded-lg"
+                  >
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-mono text-sm font-bold text-stone-900 inline-flex items-center gap-1.5">
+                        {isExpanded ? (
+                          <ChevronUp className="h-4 w-4 text-stone-600" aria-hidden="true" />
+                        ) : (
+                          <ChevronDown className="h-4 w-4 text-stone-600" aria-hidden="true" />
+                        )}
+                        {order.id}
+                      </span>
+                      <span
+                        className={`rounded-lg border px-2.5 py-0.5 text-xs font-semibold ${PAYMENT_METHOD_BADGES[order.paymentMethod]}`}
+                      >
+                        {PAYMENT_METHOD_LABELS[order.paymentMethod]}
+                      </span>
+                    </div>
+                    <p className="text-xs text-stone-600 tabular-nums">
+                      {order.timestamp} WIB &middot; Kasir {order.cashierName}
+                    </p>
+                    <p className="text-sm font-medium text-stone-900">
+                      {order.items
+                        .map((i) => `${i.quantity}x ${i.menuItemName}`)
+                        .join(', ')}
+                    </p>
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-200 text-sm tabular-nums">
+                      <strong className="text-stone-900">
+                        {formatRupiah(order.totalAmount)}
+                      </strong>
+                      <div className="flex items-center gap-2">
+                        <span
+                          className={`font-bold ${
+                            isTight ? 'text-amber-800' : 'text-emerald-700'
+                          }`}
+                        >
+                          Untung kotor {formatPercent(orderMarginPct)}
                         </span>
-                      ) : (
-                        <span className="rounded bg-slate-200/80 px-1.5 py-0.5 text-[10px] font-medium text-slate-700">
-                          Aman
-                        </span>
-                      )}
-                    </span>
-                    <span className="text-slate-500">
-                      <strong className={isLow ? 'text-rose-600 font-bold' : 'text-slate-900 font-bold'}>
-                        {ing.stock.toLocaleString('id-ID')}
-                      </strong>{' '}
-                      / min {ing.minStock.toLocaleString('id-ID')} {ing.unit}
-                    </span>
-                  </div>
-                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
-                    <div
-                      className={`h-full rounded-full transition-all duration-500 ${isLow ? 'bg-rose-500' : 'bg-slate-800'
-                        }`}
-                      style={{ width: `${Math.max(8, pct)}%` }}
-                    />
-                  </div>
+                        {order.totalHPP > 0 ? (
+                          <span className="rounded-md bg-stone-200/80 px-2 py-0.5 text-xs font-semibold text-stone-700">
+                            Tercatat
+                          </span>
+                        ) : (
+                          <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                            <AlertCircle className="h-3 w-3" aria-hidden="true" />
+                            Rp 0
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  </button>
+
+                  {isExpanded && (
+                    <div className="pt-2.5 border-t border-stone-200 space-y-2.5">
+                      <p className="text-xs text-stone-700 tabular-nums">
+                        Modal bahan{' '}
+                        <strong className="text-amber-800">{formatRupiah(order.totalHPP)}</strong>{' '}
+                        &middot; Untung kotor{' '}
+                        <strong className="text-emerald-700">{formatRupiah(orderMargin)}</strong>
+                      </p>
+                      {order.items.map((item, idx) => {
+                        const itemGrossProfit =
+                          item.subtotal - item.hppPerUnit * item.quantity;
+                        return (
+                          <div
+                            key={`${order.id}-mob-${item.menuItemId}-${idx}`}
+                            className="rounded-lg bg-white px-3 py-2.5 text-xs border border-stone-200 tabular-nums space-y-1"
+                          >
+                            <div className="flex items-baseline justify-between gap-2">
+                              <p className="font-semibold text-stone-900 text-sm">
+                                {item.quantity}x {item.menuItemName}
+                              </p>
+                              <span className="font-bold text-stone-900 shrink-0 text-sm">
+                                {formatRupiah(item.subtotal)}
+                              </span>
+                            </div>
+                            <p className="text-stone-600 leading-relaxed">
+                              Harga {formatRupiah(item.unitPrice)} &middot; Modal/cup{' '}
+                              {formatRupiah(item.hppPerUnit)} &middot; Untung kotor{' '}
+                              <strong className="text-emerald-700">
+                                {formatRupiah(itemGrossProfit)}
+                              </strong>
+                            </p>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  )}
                 </div>
               );
             })}
           </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+async function requestOwnerAnalytics(
+  targetPeriod: AnalyticsPeriod,
+  signal: AbortSignal
+): Promise<OwnerDashboardAnalytics> {
+  const response = await fetch(
+    `/api/analytics/dashboard?period=${encodeURIComponent(targetPeriod)}`,
+    {
+      cache: 'no-store',
+      signal,
+    }
+  );
+
+  if (!response.ok) {
+    let errorMessage = 'Gagal memuat laporan analitik pemilik. Silakan coba lagi.';
+    try {
+      const errBody = (await response.json()) as { error?: string };
+      if (errBody?.error) {
+        errorMessage = errBody.error;
+      }
+    } catch {
+      // Gunakan pesan bawaan jika respons error bukan JSON
+    }
+    throw new Error(errorMessage);
+  }
+
+  return (await response.json()) as OwnerDashboardAnalytics;
+}
+
+export default function DashboardView() {
+  const {
+    ingredients,
+    menuItems,
+    orders,
+    dashboardStats,
+    lowStockAlerts,
+    calculateMenuHPP,
+    getAIForecasts,
+    setActiveTab,
+    refreshPosData,
+  } = useApp();
+
+  const [isRefreshing, setIsRefreshing] = useState(false);
+  const [hoveredFinSlice, setHoveredFinSlice] = useState<string | null>(null);
+  const [selectedFinSlice, setSelectedFinSlice] = useState<string | null>(null);
+  const [paymentFilter, setPaymentFilter] = useState<'all' | Order['paymentMethod']>('all');
+  const [showDetailedAnalytics, setShowDetailedAnalytics] = useState(false);
+  const [showAuditNotes, setShowAuditNotes] = useState(false);
+
+  const [analyticsPeriod, setAnalyticsPeriod] = useState<AnalyticsPeriod>('all');
+  const [analytics, setAnalytics] = useState<OwnerDashboardAnalytics | null>(null);
+  const [isAnalyticsLoading, setIsAnalyticsLoading] = useState(false);
+  const [analyticsError, setAnalyticsError] = useState<string | null>(null);
+  const analyticsAbortRef = useRef<AbortController | null>(null);
+  const hasRequestedAnalyticsRef = useRef(false);
+  const loadedPeriodRef = useRef<AnalyticsPeriod | null>(null);
+  const inFlightPeriodRef = useRef<AnalyticsPeriod | null>(null);
+
+  useEffect(() => {
+    return () => {
+      analyticsAbortRef.current?.abort();
+      analyticsAbortRef.current = null;
+      inFlightPeriodRef.current = null;
+    };
+  }, []);
+
+  const fetchAnalytics = useCallback(async (targetPeriod: AnalyticsPeriod) => {
+    analyticsAbortRef.current?.abort();
+    const controller = new AbortController();
+    analyticsAbortRef.current = controller;
+    hasRequestedAnalyticsRef.current = true;
+    inFlightPeriodRef.current = targetPeriod;
+
+    setIsAnalyticsLoading(true);
+    setAnalyticsError(null);
+
+    try {
+      const data = await requestOwnerAnalytics(targetPeriod, controller.signal);
+      if (analyticsAbortRef.current === controller) {
+        setAnalytics(data);
+        loadedPeriodRef.current = targetPeriod;
+      }
+    } catch (err) {
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return;
+      }
+      if (analyticsAbortRef.current === controller) {
+        setAnalyticsError(
+          err instanceof Error
+            ? err.message
+            : 'Gagal memuat laporan analitik pemilik. Silakan coba lagi.'
+        );
+      }
+    } finally {
+      if (analyticsAbortRef.current === controller) {
+        inFlightPeriodRef.current = null;
+        setIsAnalyticsLoading(false);
+      }
+    }
+  }, []);
+
+  const handleToggleDetailedAnalytics = () => {
+    const nextOpen = !showDetailedAnalytics;
+    setShowDetailedAnalytics(nextOpen);
+    if (
+      nextOpen &&
+      loadedPeriodRef.current !== analyticsPeriod &&
+      inFlightPeriodRef.current !== analyticsPeriod
+    ) {
+      void fetchAnalytics(analyticsPeriod);
+    }
+  };
+
+  const handleChangePeriod = useCallback(
+    (nextPeriod: AnalyticsPeriod) => {
+      if (nextPeriod === analyticsPeriod) return;
+      setAnalyticsPeriod(nextPeriod);
+      void fetchAnalytics(nextPeriod);
+    },
+    [analyticsPeriod, fetchAnalytics]
+  );
+
+  const handleRetryAnalytics = useCallback(() => {
+    void fetchAnalytics(analyticsPeriod);
+  }, [analyticsPeriod, fetchAnalytics]);
+
+  // Invalidate cached analytics when POS data changes via CRUD, and re-fetch if panel is open
+  const dataSyncSignature = `${dashboardStats.totalOrdersCount}:${dashboardStats.completedOrdersCount}:${dashboardStats.totalRevenue}:${orders[0]?.id ?? ''}:${ingredients.length}:${menuItems.length}`;
+  const prevDataSyncRef = useRef(dataSyncSignature);
+
+  useEffect(() => {
+    if (prevDataSyncRef.current === dataSyncSignature) return;
+    prevDataSyncRef.current = dataSyncSignature;
+    loadedPeriodRef.current = null;
+    if (showDetailedAnalytics) {
+      void fetchAnalytics(analyticsPeriod);
+    }
+  }, [dataSyncSignature, showDetailedAnalytics, analyticsPeriod, fetchAnalytics]);
+
+  const forecasts = getAIForecasts();
+
+  const financial = computeFinancialSummary(dashboardStats, orders);
+  const stockSummary = computeStockHealthSummary(ingredients, forecasts);
+  const forecastSummary = computeForecastSummary(forecasts, ingredients);
+  const menuSummary = computeMenuProfitabilitySummary(menuItems, calculateMenuHPP);
+  const recentOrdersSummary = computeRecentOrdersSummary(orders);
+
+  const handleRefresh = async () => {
+    setIsRefreshing(true);
+    try {
+      const shouldRefreshAnalytics =
+        showDetailedAnalytics || hasRequestedAnalyticsRef.current;
+      if (shouldRefreshAnalytics) {
+        await Promise.all([refreshPosData(), fetchAnalytics(analyticsPeriod)]);
+      } else {
+        await refreshPosData();
+      }
+    } finally {
+      setIsRefreshing(false);
+    }
+  };
+
+  const activePeriodLabel =
+    analytics?.availablePeriods?.find((opt) => opt.value === analyticsPeriod)?.label ??
+    ANALYTICS_PERIOD_OPTIONS.find((opt) => opt.value === analyticsPeriod)?.label ??
+    analytics?.periodLabel ??
+    'Semua Data';
+
+  const finSlices: DonutSlice[] = [
+    {
+      id: 'gross-profit',
+      label: 'Laba Kotor',
+      value: Math.max(0, financial.grossProfit),
+      sharePct: financial.grossMarginPct,
+      color: '#047857',
+      formattedValue: formatRupiah(financial.grossProfit),
+    },
+    {
+      id: 'hpp',
+      label: 'Modal Bahan (HPP Resep)',
+      value: Math.max(0, financial.totalHPP),
+      sharePct: financial.hppRatioPct,
+      color: '#b45309',
+      formattedValue: formatRupiah(financial.totalHPP),
+    },
+  ];
+
+  const activeFinSliceId = hoveredFinSlice ?? selectedFinSlice;
+  const activeFinSlice = finSlices.find((s) => s.id === activeFinSliceId) ?? null;
+
+  const handleToggleFinSlice = (id: string) => {
+    setSelectedFinSlice((prev) => (prev === id ? null : id));
+  };
+
+  const prioritizedLowNames = stockSummary.rows
+    .filter((r) => r.severity === 'emergency' || r.severity === 'low')
+    .map((r) => r.ingredient.name);
+  const alertPreview = prioritizedLowNames.slice(0, 3);
+  const remainingLowCount = Math.max(0, lowStockAlerts.length - alertPreview.length);
+
+  const stockTotal = Math.max(1, stockSummary.totalCount);
+  const emergencyPct = (stockSummary.emergencyCount / stockTotal) * 100;
+  const warningLowPct = (stockSummary.warningOnlyLowCount / stockTotal) * 100;
+  const safePct = (stockSummary.safeCount / stockTotal) * 100;
+
+  const forecastTotal = Math.max(
+    1,
+    forecastSummary.criticalCount + forecastSummary.warningCount + forecastSummary.safeCount
+  );
+  const critUrgPct = (forecastSummary.criticalCount / forecastTotal) * 100;
+  const warnUrgPct = (forecastSummary.warningCount / forecastTotal) * 100;
+  const safeUrgPct = (forecastSummary.safeCount / forecastTotal) * 100;
+
+  const hasFinancialData = financial.totalRevenue > 0 || financial.completedOrdersCount > 0;
+  const donutCenterLabel = !hasFinancialData
+    ? 'Belum ada data'
+    : activeFinSlice
+      ? activeFinSlice.id === 'hpp'
+        ? 'Modal Bahan'
+        : activeFinSlice.label
+      : 'Laba Kotor';
+
+  return (
+    <div className="space-y-8">
+      {/* Outlet Header */}
+      <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-1">
+        <div className="flex items-center gap-3.5 min-w-0">
+          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-stone-900 text-amber-200">
+            <Coffee className="h-6 w-6" aria-hidden="true" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900">
+              Ringkasan Outlet BeskaBean
+            </h1>
+            <p className="text-sm sm:text-base text-stone-600 mt-0.5">
+              Outlet UPN Jakarta &middot; Barista Anas
+            </p>
+          </div>
         </div>
 
-        {/* Right: AI Smart Assistant & Forecast Card */}
-        <div className="rounded-2xl border border-slate-800 bg-slate-900 p-5 sm:p-6 text-white shadow-xs flex flex-col justify-between">
-          <div className="space-y-3.5">
-            <div className="flex items-center justify-between">
-              <span className="rounded-full bg-white/10 px-2.5 py-0.5 text-[10px] font-medium text-slate-300 border border-white/10 flex items-center gap-1.5">
-                <Sparkles className="h-3 w-3 text-amber-300" />
-                Prediksi Cerdas Restock
-              </span>
-              <span className="text-[10px] text-slate-400 uppercase font-medium">
-                Drop Point UPN
-              </span>
-            </div>
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => void handleRefresh()}
+            disabled={isRefreshing}
+            aria-label="Muat ulang data terbaru"
+            title="Muat ulang data terbaru"
+            className="inline-flex min-h-[44px] min-w-[44px] h-11 w-11 cursor-pointer items-center justify-center rounded-xl border border-stone-300 bg-white text-stone-700 hover:bg-stone-50 active:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+          >
+            <RefreshCw
+              className={`h-4 w-4 ${isRefreshing ? 'animate-spin motion-reduce:animate-none' : ''}`}
+              aria-hidden="true"
+            />
+          </button>
 
+          <button
+            type="button"
+            onClick={() => setActiveTab('inventory')}
+            className="min-h-[44px] cursor-pointer inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-900 hover:bg-stone-50 active:bg-stone-100 focus-visible:outline-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+          >
+            <ClipboardCheck className="h-4 w-4 text-stone-700" aria-hidden="true" />
+            <span>Cek Stok Fisik</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('pos')}
+            className="min-h-[44px] cursor-pointer inline-flex items-center gap-2 rounded-xl bg-stone-900 px-5 py-2 text-sm font-semibold text-white hover:bg-stone-800 active:bg-stone-950 focus-visible:outline-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+          >
+            <ShoppingCart className="h-4 w-4" aria-hidden="true" />
+            <span>Buka Kasir POS</span>
+          </button>
+        </div>
+      </header>
+
+      {/* High-Contrast Stock Alert Banner */}
+      {lowStockAlerts.length > 0 && (
+        <section
+          role="alert"
+          aria-label="Peringatan stok bahan menipis"
+          className="flex flex-col md:flex-row md:items-center justify-between gap-4 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-rose-950"
+        >
+          <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+            <div className="rounded-xl bg-rose-100 p-2.5 text-rose-800 shrink-0">
+              <ShieldAlert className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h2 className="text-base font-bold text-rose-950 tabular-nums">
+                  {lowStockAlerts.length} dari {ingredients.length} Bahan di Bawah Batas Aman
+                </h2>
+                {stockSummary.emergencyCount > 0 && (
+                  <span className="rounded-lg bg-rose-700 px-2.5 py-0.5 text-xs font-bold text-white tabular-nums">
+                    {stockSummary.emergencyCount} Kritis (&le;65%)
+                  </span>
+                )}
+              </div>
+              <p className="text-sm text-rose-800 mt-1">
+                Perlu segera dicek: <strong>{alertPreview.join(', ')}</strong>
+                {remainingLowCount > 0 ? ` dan ${remainingLowCount} bahan lainnya.` : '.'}
+              </p>
+            </div>
+          </div>
+
+          <button
+            type="button"
+            onClick={() => setActiveTab('inventory')}
+            className="min-h-[44px] shrink-0 cursor-pointer inline-flex items-center justify-center rounded-xl bg-rose-700 px-5 py-2 text-sm font-semibold text-white hover:bg-rose-800 active:bg-rose-900 focus-visible:outline-2 focus-visible:outline-rose-900 transition motion-reduce:transition-none self-start md:self-auto"
+          >
+            Cek Stok Sekarang
+          </button>
+        </section>
+      )}
+
+      {/* Hero Focal Point: Unified Financial & Margin Overview */}
+      <section
+        aria-label="Ringkasan Total Penjualan, Laba Kotor, dan Modal Bahan"
+        className="rounded-2xl border border-stone-200 bg-white p-6 sm:p-8"
+      >
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.5fr)_minmax(310px,1fr)] gap-7 xl:gap-8 items-center">
+          {/* Left: Primary Readable Figures */}
+          <div className="min-w-0 space-y-6">
             <div>
-              <h4 className="text-base font-bold text-white">
-                Rekomendasi Order ke Palembang
-              </h4>
-              <p className="text-xs text-slate-400 leading-relaxed mt-1">
-                Mengurangi selisih tebakan manual (margin 20–50%) dengan estimasi hari habis berbasis data konsumsi riil.
+              <div className="flex items-center gap-1">
+                <h2 className="text-base font-semibold text-stone-700">
+                  Total Penjualan
+                </h2>
+                <InfoTooltip
+                  label="Penjelasan total penjualan, laba kotor, dan modal bahan"
+                  align="left"
+                  content="Total Penjualan adalah seluruh uang masuk dari pesanan selesai setelah dipotong diskon. Laba Kotor adalah sisa penjualan setelah dikurangi Modal Bahan (HPP Resep), yaitu biaya bahan sesuai takaran resep di sistem. Angka Laba Kotor ini belum memotong komisi Online Delivery 20%, biaya kemasan tambahan, dan selisih susut bahan (waste atau opname)."
+                />
+              </div>
+              <p className="mt-1 text-3xl sm:text-4xl lg:text-[2.75rem] font-bold tracking-tight text-stone-900 tabular-nums leading-tight">
+                {formatRupiah(financial.totalRevenue)}
+              </p>
+              <p className="mt-1.5 text-sm sm:text-base text-stone-600 tabular-nums">
+                {!hasFinancialData
+                  ? 'Belum ada pesanan selesai yang tercatat.'
+                  : financial.isUsingFallbackOrders
+                    ? `Dari ${financial.completedOrdersCount.toLocaleString('id-ID')} transaksi sampel terbaru setelah diskon`
+                    : `Dari ${financial.completedOrdersCount.toLocaleString('id-ID')} pesanan selesai setelah diskon`}
               </p>
             </div>
 
-            <div className="space-y-2 pt-1">
-              {forecasts.slice(0, 3).map((f) => (
+            {/* 3 Key Figures separated by hairlines */}
+            <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.25fr)_minmax(0,1.1fr)] sm:grid-rows-[auto_auto_auto_auto] gap-y-5 sm:gap-y-0 sm:gap-x-4 pt-5 border-t border-stone-200">
+              <div className="sm:row-span-4 sm:grid sm:grid-rows-subgrid">
+                <p className="text-sm font-semibold text-stone-700 self-end leading-snug">
+                  Laba Kotor
+                </p>
+                <p className="mt-1 text-xl xl:text-2xl font-bold text-emerald-700 tabular-nums leading-tight whitespace-nowrap">
+                  {formatCompactRupiah(financial.grossProfit)}
+                </p>
+                <p className="text-sm font-semibold text-emerald-800 tabular-nums mt-1 whitespace-nowrap">
+                  Porsi {formatPercent(financial.grossMarginPct)}
+                </p>
+                <p className="text-xs text-stone-600 leading-snug mt-1">
+                  Sisa penjualan setelah biaya bahan resep
+                </p>
+              </div>
+
+              <div className="sm:row-span-4 sm:grid sm:grid-rows-subgrid sm:border-l sm:border-stone-200 sm:pl-4">
+                <p className="text-sm font-semibold text-stone-700 self-end leading-snug">
+                  Modal Bahan (HPP Resep)
+                </p>
+                <p className="mt-1 text-xl xl:text-2xl font-bold text-amber-700 tabular-nums leading-tight whitespace-nowrap">
+                  {formatCompactRupiah(financial.totalHPP)}
+                </p>
+                <p className="text-sm font-semibold text-amber-800 tabular-nums mt-1 whitespace-nowrap">
+                  Porsi {formatPercent(financial.hppRatioPct)}
+                </p>
+                <p className="text-xs text-stone-600 leading-snug mt-1">
+                  Biaya bahan sesuai takaran resep
+                </p>
+              </div>
+
+              <div className="sm:row-span-4 sm:grid sm:grid-rows-subgrid sm:border-l sm:border-stone-200 sm:pl-4">
+                <p className="text-sm font-semibold text-stone-700 self-end leading-snug">
+                  Pesanan Selesai
+                </p>
+                <p className="mt-1 text-xl xl:text-2xl font-bold text-stone-900 tabular-nums leading-tight whitespace-nowrap">
+                  {financial.completedOrdersCount.toLocaleString('id-ID')}
+                </p>
+                <p className="text-sm font-semibold text-stone-700 tabular-nums mt-1">
+                  Rata-rata{' '}
+                  <span className="whitespace-nowrap">
+                    {formatRupiah(financial.averageOrderValue)}
+                  </span>
+                </p>
+                <p className="text-xs text-stone-600 leading-snug mt-1">
+                  Rata-rata belanja per transaksi
+                </p>
+              </div>
+            </div>
+
+            {/* Completion Rate Bar */}
+            <div className="space-y-2 pt-2">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm tabular-nums">
+                <span className="font-semibold text-stone-700">Pesanan Berhasil Diselesaikan</span>
+                <span className="font-bold text-stone-900">
+                  {formatPercent(financial.completionRatePct)}{' '}
+                  <span className="font-normal text-stone-600">
+                    ({financial.completedOrdersCount.toLocaleString('id-ID')} dari{' '}
+                    {financial.totalOrdersCount.toLocaleString('id-ID')} pesanan,{' '}
+                    {financial.nonCompletedOrdersCount.toLocaleString('id-ID')} batal atau masih antre)
+                  </span>
+                </span>
+              </div>
+              <div
+                className="h-3.5 w-full rounded-full bg-stone-100 overflow-hidden flex border border-stone-200"
+                role="img"
+                aria-label={`${formatPercent(financial.completionRatePct)} pesanan berhasil diselesaikan`}
+              >
                 <div
-                  key={f.ingredientId}
-                  className="rounded-xl bg-white/5 p-2.5 border border-white/10 flex items-center justify-between text-xs"
-                >
-                  <div>
-                    <p className="font-semibold text-white">{f.ingredientName}</p>
-                    <p className="text-[11px] text-slate-400 mt-0.5">
-                      Sisa: ~<strong className="text-amber-300">{f.daysUntilDepleted} hari</strong>
-                    </p>
-                  </div>
-                  <div className="text-right">
-                    <p className="text-[9px] text-slate-400 uppercase">Saran Order</p>
-                    <p className="font-bold text-amber-300 text-xs">
-                      +{f.recommendedRestockQty.toLocaleString('id-ID')} {f.unit}
-                    </p>
-                  </div>
-                </div>
-              ))}
+                  className="h-full bg-stone-900"
+                  style={{ width: `${Math.min(100, financial.completionRatePct)}%` }}
+                />
+                <div
+                  className="h-full bg-rose-600"
+                  style={{ width: `${Math.max(0, 100 - financial.completionRatePct)}%` }}
+                />
+              </div>
+              <p className="text-xs text-stone-600 leading-relaxed pt-1">
+                Catatan: Laba Kotor belum memotong komisi Online Delivery 20%, biaya kemasan tambahan, dan selisih susut bahan (waste atau opname).
+              </p>
             </div>
           </div>
 
-          <button
-            onClick={() => setActiveTab('forecast')}
-            className="mt-5 w-full rounded-xl bg-white text-slate-900 py-2.5 text-xs font-semibold hover:bg-slate-100 transition text-center flex items-center justify-center gap-1.5"
-          >
-            <span>Jadwal Order Lengkap</span>
-            <ArrowRight className="h-3.5 w-3.5" />
-          </button>
-        </div>
-      </div>
+          {/* Right: Large Interactive Margin Donut */}
+          <div className="flex flex-col items-center gap-5 lg:border-l lg:border-stone-200 lg:pl-7">
+            <DonutChart
+              slices={finSlices}
+              size={220}
+              strokeWidth={28}
+              centerPrimary={
+                activeFinSlice
+                  ? formatPercent(activeFinSlice.sharePct)
+                  : formatPercent(financial.grossMarginPct)
+              }
+              centerSecondary={donutCenterLabel}
+              ariaLabel={`Pembagian penjualan: Laba Kotor ${formatPercent(financial.grossMarginPct)}, Modal Bahan ${formatPercent(financial.hppRatioPct)}`}
+              activeId={activeFinSliceId}
+              onHoverChange={setHoveredFinSlice}
+              onSelectSlice={handleToggleFinSlice}
+            />
 
-      {/* Recent Orders / Transaksi Terakhir */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-5 sm:p-6 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
-          <div>
-            <h3 className="font-bold text-base text-slate-900">
-              Riwayat Transaksi Kasir & Bukti Potong Resep (BOM)
-            </h3>
-            <p className="text-xs text-slate-500">
-              Sistem secara otomatis memotong stok bahan baku dan mencatat beban HPP untuk setiap menu yang terjual.
-            </p>
+            <div className="w-full space-y-2.5">
+              {finSlices.map((slice) => {
+                const isActive = activeFinSliceId === slice.id;
+                const isPinned = selectedFinSlice === slice.id;
+                return (
+                  <button
+                    key={slice.id}
+                    type="button"
+                    aria-pressed={isPinned}
+                    onMouseEnter={() => setHoveredFinSlice(slice.id)}
+                    onMouseLeave={() => setHoveredFinSlice(null)}
+                    onFocus={() => setHoveredFinSlice(slice.id)}
+                    onBlur={() => setHoveredFinSlice(null)}
+                    onClick={() => handleToggleFinSlice(slice.id)}
+                    className={`min-h-[48px] flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-left text-sm transition motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-stone-900 ${
+                      isActive
+                        ? 'border-stone-500 bg-stone-100'
+                        : 'border-stone-200 bg-stone-50 hover:bg-stone-100'
+                    }`}
+                  >
+                    <span className="inline-flex items-center gap-2.5 font-semibold text-stone-900 leading-snug">
+                      <span
+                        className="h-3 w-3 rounded-full shrink-0"
+                        style={{ backgroundColor: slice.color }}
+                        aria-hidden="true"
+                      />
+                      <span>{slice.label}</span>
+                    </span>
+                    <span className="tabular-nums text-right shrink-0 leading-tight">
+                      <strong className="block text-stone-900">{formatRupiah(slice.value)}</strong>
+                      <span className="block text-xs font-semibold text-stone-600 mt-0.5">
+                        {formatPercent(slice.sharePct)} dari penjualan
+                      </span>
+                    </span>
+                  </button>
+                );
+              })}
+            </div>
           </div>
-          <button
-            onClick={() => setActiveTab('pos')}
-            className="rounded-xl bg-slate-900 px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-slate-800 transition"
-          >
-            + Kasir POS
-          </button>
         </div>
+      </section>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead>
-              <tr className="border-b border-slate-200 text-slate-400 font-semibold uppercase tracking-wider">
-                <th className="py-2.5 px-3">No. Transaksi</th>
-                <th className="py-2.5 px-3">Waktu</th>
-                <th className="py-2.5 px-3">Item Pesanan</th>
-                <th className="py-2.5 px-3">Metode Bayar</th>
-                <th className="py-2.5 px-3">Total Omzet</th>
-                <th className="py-2.5 px-3">HPP Bahan</th>
-                <th className="py-2.5 px-3 text-center">Status Pemotongan BOM</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100">
-              {orders.slice(0, 5).map((order) => (
-                <tr key={order.id} className="hover:bg-slate-50 transition">
-                  <td className="py-3 px-3 font-mono font-medium text-slate-800">
-                    {order.id}
-                  </td>
-                  <td className="py-3 px-3 text-slate-500">{order.timestamp}</td>
-                  <td className="py-3 px-3">
-                    <span className="font-medium text-slate-800">
-                      {order.items
-                        .map((i) => `${i.quantity}x ${i.menuItemName}`)
-                        .join(', ')}
-                    </span>
-                  </td>
-                  <td className="py-3 px-3">
-                    <span className="rounded-md bg-slate-100 px-2 py-0.5 font-medium uppercase text-[10px] text-slate-700">
-                      {order.paymentMethod}
-                    </span>
-                  </td>
-                  <td className="py-3 px-3 font-bold text-slate-900">
-                    Rp {order.totalAmount.toLocaleString('id-ID')}
-                  </td>
-                  <td className="py-3 px-3 text-slate-500">
-                    Rp {order.totalHPP.toLocaleString('id-ID')}
-                  </td>
-                  <td className="py-3 px-3 text-center">
-                    <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-[10px] font-medium text-emerald-700 border border-emerald-200">
-                      <CheckCircle2 className="h-3 w-3" />
-                      Auto-Deducted
-                    </span>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+      {/* Two Operational Pulse Cards */}
+      <section
+        aria-label="Ringkasan Kondisi Stok dan Perkiraan Belanja Bahan"
+        className="grid grid-cols-1 md:grid-cols-2 gap-6"
+      >
+        {/* Pulse A: Stock Health */}
+        <article className="rounded-2xl border border-stone-200 bg-white p-6 space-y-4">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold text-stone-900">Kondisi Stok Bahan</h2>
+              <p className="text-sm text-stone-600 mt-0.5">
+                Perbandingan stok gudang dengan Batas Aman Stok
+              </p>
+            </div>
+            <InfoTooltip
+              label="Penjelasan kondisi stok dan batas aman"
+              content="Batas Aman Stok (di sistem disebut ROP atau Reorder Point) adalah jumlah minimal bahan sebelum perlu dipesan ulang. Status Kritis berarti stok tinggal 65% atau kurang dari batas aman, Menipis di antara 65% sampai 100%, dan Aman di atas 100%. Perhitungan memakai stok fisik gudang saat ini."
+            />
+          </div>
+
+          <div className="flex flex-wrap items-baseline justify-between gap-3 tabular-nums">
+            <p className="text-3xl font-bold text-stone-900">
+              {stockSummary.safeCount} / {stockSummary.totalCount}{' '}
+              <span className="text-base font-semibold text-stone-600">Bahan Aman</span>
+            </p>
+            <span
+              className={`text-sm font-bold ${
+                stockSummary.lowCount > 0 ? 'text-rose-700' : 'text-emerald-700'
+              }`}
+            >
+              {stockSummary.lowCount > 0
+                ? `${stockSummary.lowCount} perlu dipesan`
+                : 'Semua stok aman'}
+            </span>
+          </div>
+
+          <div
+            className="h-3.5 w-full rounded-full bg-stone-100 overflow-hidden flex gap-0.5"
+            role="img"
+            aria-label={`${stockSummary.emergencyCount} bahan kritis, ${stockSummary.warningOnlyLowCount} bahan menipis, ${stockSummary.safeCount} bahan aman`}
+          >
+            {emergencyPct > 0 && (
+              <div className="h-full bg-rose-700 rounded-l-full" style={{ width: `${emergencyPct}%` }} />
+            )}
+            {warningLowPct > 0 && (
+              <div className="h-full bg-amber-700" style={{ width: `${warningLowPct}%` }} />
+            )}
+            {safePct > 0 && (
+              <div className="h-full bg-emerald-700 rounded-r-full" style={{ width: `${safePct}%` }} />
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-sm text-stone-700 tabular-nums">
+            <span>
+              <strong className="text-rose-700">{stockSummary.emergencyCount}</strong> kritis &middot;{' '}
+              <strong className="text-amber-700">{stockSummary.warningOnlyLowCount}</strong> menipis &middot;{' '}
+              <strong className="text-emerald-700">{stockSummary.safeCount}</strong> aman
+            </span>
+            <span className="font-bold text-stone-900">
+              Nilai stok: {formatRupiah(stockSummary.totalInventoryValue)}
+            </span>
+          </div>
+        </article>
+
+        {/* Pulse B: Automatic Restock Estimate */}
+        <article className="rounded-2xl border border-stone-200 bg-white p-6 space-y-4">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-base font-bold text-stone-900">Perkiraan Otomatis Belanja Stok</h2>
+              <p className="text-sm text-stone-600 mt-0.5">
+                Dihitung dari rata-rata pemakaian bahan harian
+              </p>
+            </div>
+            <InfoTooltip
+              label="Penjelasan perkiraan otomatis belanja stok"
+              content="Perkiraan otomatis ini dihitung dari rata-rata pemakaian bahan per hari, bukan kecerdasan buatan (AI/ML). Bahan ditandai Kritis jika diperkirakan habis dalam 2,5 hari atau kurang, atau stok fisiknya sudah menyentuh Batas Aman Stok (ROP)."
+            />
+          </div>
+
+          <div className="flex flex-wrap items-baseline justify-between gap-3 tabular-nums">
+            <p className="text-3xl font-bold text-stone-900">
+              {forecastSummary.criticalCount}{' '}
+              <span
+                className={`text-base font-semibold ${
+                  forecastSummary.criticalCount > 0 ? 'text-rose-700' : 'text-emerald-700'
+                }`}
+              >
+                Bahan Kritis
+              </span>
+            </p>
+            <span className="text-sm font-bold text-stone-800">
+              Perkiraan {formatCompactRupiah(forecastSummary.totalEstimatedRestockCost)}
+            </span>
+          </div>
+
+          <div
+            className="h-3.5 w-full rounded-full bg-stone-100 overflow-hidden flex gap-0.5"
+            role="img"
+            aria-label={`${forecastSummary.criticalCount} bahan kritis, ${forecastSummary.warningCount} bahan waspada, ${forecastSummary.safeCount} bahan aman`}
+          >
+            {critUrgPct > 0 && (
+              <div className="h-full bg-rose-700 rounded-l-full" style={{ width: `${critUrgPct}%` }} />
+            )}
+            {warnUrgPct > 0 && (
+              <div className="h-full bg-amber-700" style={{ width: `${warnUrgPct}%` }} />
+            )}
+            {safeUrgPct > 0 && (
+              <div className="h-full bg-emerald-700 rounded-r-full" style={{ width: `${safeUrgPct}%` }} />
+            )}
+          </div>
+
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm tabular-nums">
+            <span className="text-stone-700">
+              {forecastSummary.warningCount} waspada &middot; {forecastSummary.safeCount} aman
+            </span>
+            <button
+              type="button"
+              onClick={() => setActiveTab('forecast')}
+              className="min-h-[44px] inline-flex items-center px-2 -mr-2 cursor-pointer font-bold text-stone-900 underline underline-offset-4 hover:text-amber-700 focus-visible:outline-2 focus-visible:outline-stone-900 rounded-lg transition motion-reduce:transition-none"
+            >
+              Lihat Rencana Belanja
+            </button>
+          </div>
+        </article>
+      </section>
+
+      {/* Single Collapsible Section: Comprehensive Owner Analytics, Stock Health & Margin/Restock/Payment Panels */}
+      <section
+        aria-label="Analitik Lengkap dan Ringkasan Operasional"
+        className="rounded-2xl border border-stone-200 bg-white"
+      >
+        <button
+          type="button"
+          onClick={handleToggleDetailedAnalytics}
+          aria-expanded={showDetailedAnalytics}
+          aria-controls="dashboard-detailed-analytics-panel"
+          className={`min-h-[56px] w-full cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 sm:px-6 py-4 text-left hover:bg-stone-50 active:bg-stone-100/80 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-stone-900 transition motion-reduce:transition-none ${
+            showDetailedAnalytics ? 'rounded-t-2xl' : 'rounded-2xl'
+          }`}
+        >
+          <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-stone-100 text-stone-800 border border-stone-200">
+              <BarChart3 className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <div className="min-w-0">
+              <div className="flex flex-wrap items-center gap-2">
+                <h2 className="text-base sm:text-lg font-bold text-stone-900 tracking-tight">
+                  Analitik Lengkap &amp; Ringkasan Operasional
+                </h2>
+                <span className="rounded-lg border border-stone-200 bg-stone-100 px-2.5 py-0.5 text-xs font-semibold text-stone-700">
+                  {activePeriodLabel}
+                </span>
+              </div>
+              <p className="text-sm text-stone-600 mt-0.5 leading-snug">
+                Tren keuangan, jam ramai, cara pesan, menu terlaris, kebocoran bahan, stok, margin menu, belanja stok, dan cara bayar.
+              </p>
+            </div>
+          </div>
+
+          <span className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-800 self-start sm:self-center">
+            <span>{showDetailedAnalytics ? 'Sembunyikan' : 'Tampilkan Semua'}</span>
+            {showDetailedAnalytics ? (
+              <ChevronUp className="h-4 w-4 text-stone-700" aria-hidden="true" />
+            ) : (
+              <ChevronDown className="h-4 w-4 text-stone-700" aria-hidden="true" />
+            )}
+          </span>
+        </button>
+
+        {showDetailedAnalytics && (
+          <div
+            id="dashboard-detailed-analytics-panel"
+            className="border-t border-stone-200 bg-stone-50/70 p-3 sm:p-5 rounded-b-2xl"
+          >
+            <DashboardDetailsPanel
+              analytics={analytics}
+              period={analyticsPeriod}
+              onChangePeriod={handleChangePeriod}
+              isLoading={isAnalyticsLoading}
+              error={analyticsError}
+              onRetry={handleRetryAnalytics}
+              stockSummary={stockSummary}
+              menuSummary={menuSummary}
+              forecastSummary={forecastSummary}
+              recentOrdersSummary={recentOrdersSummary}
+              paymentFilter={paymentFilter}
+              onChangePaymentFilter={setPaymentFilter}
+              onNavigate={setActiveTab}
+            />
+          </div>
+        )}
+      </section>
+
+      {/* Recent Transactions Table */}
+      <RecentTransactionsTable
+        orders={orders}
+        summary={recentOrdersSummary}
+        paymentFilter={paymentFilter}
+        onChangePaymentFilter={setPaymentFilter}
+        onNavigate={setActiveTab}
+      />
+
+      {/* Collapsible Data & Formula Reference Footer */}
+      <footer className="flex flex-col items-end pt-2">
+        <button
+          type="button"
+          onClick={() => setShowAuditNotes((prev) => !prev)}
+          aria-expanded={showAuditNotes}
+          className="min-h-[44px] cursor-pointer inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-50 active:bg-stone-100 focus-visible:outline-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+        >
+          <Info className="h-4 w-4 text-stone-600" aria-hidden="true" />
+          <span>Cara Hitung &amp; Catatan Data</span>
+          {showAuditNotes ? (
+            <ChevronUp className="h-4 w-4 text-stone-600" aria-hidden="true" />
+          ) : (
+            <ChevronDown className="h-4 w-4 text-stone-600" aria-hidden="true" />
+          )}
+        </button>
+
+        {showAuditNotes && (
+          <div className="mt-3 w-full rounded-2xl border border-stone-200 bg-white p-6 grid grid-cols-1 md:grid-cols-3 gap-6 text-sm leading-relaxed text-stone-700">
+            <div>
+              <p className="font-bold text-stone-900 mb-1.5">1. Penjualan, Modal Bahan, dan Laba</p>
+              <p>
+                Total Penjualan di bagian atas menjumlahkan seluruh pesanan berstatus selesai setelah potongan diskon. Modal Bahan (HPP Resep) dihitung dari takaran resep di sistem, sehingga belum mencakup bahan terbuang (waste) atau selisih cek stok (opname). Laba Kotor pada ringkasan utama belum memotong komisi Online Delivery 20% dan biaya kemasan tambahan, sedangkan Untung Bersih pada Analisis Pemilik sudah memperhitungkan kedua potongan tersebut.
+              </p>
+            </div>
+            <div>
+              <p className="font-bold text-stone-900 mb-1.5">2. Kondisi Stok &amp; Perkiraan Belanja</p>
+              <p>
+                Status stok membandingkan stok fisik gudang terhadap Batas Aman Stok (ROP), karena data stok cadangan (reserved stock) belum tersedia dari server. Perkiraan belanja dihitung otomatis memakai rata-rata pemakaian harian (perhitungan rutin berbasis data pakai, bukan model AI/ML).
+              </p>
+            </div>
+            <div>
+              <p className="font-bold text-stone-900 mb-1.5">3. Sumber Data Analitik &amp; Transaksi Terbaru</p>
+              <p>
+                Tren Keuangan, Jam Ramai, Pola Hari, Cara Pesan, Menu Terlaris, dan Kebocoran Bahan dibaca langsung dari server (/api/analytics/dashboard) berdasarkan pesanan selesai. Khusus analisis kebocoran bahan,{' '}
+                {analytics?.shrinkage.logCoverageEnd
+                  ? `catatan log gudang (inventory_logs) tercatat hingga ${formatIsoDateId(analytics.shrinkage.logCoverageEnd)}.`
+                    : analytics
+                    ? 'catatan log gudang (inventory_logs) belum tersedia pada periode yang dipilih.'
+                    : 'catatan log gudang (inventory_logs) mencakup riwayat pemakaian, bahan terbuang, dan selisih opname yang tersedia di server.'}{' '}
+                Sementara itu, Daftar Transaksi Terbaru dan ringkasan Cara Bayar Pelanggan tetap menampilkan sampel 50 transaksi terakhir dari /api/pos/bootstrap.
+              </p>
+            </div>
+          </div>
+        )}
+      </footer>
     </div>
   );
 }
