@@ -117,7 +117,7 @@ export interface RecentOrdersSummary {
   paymentMix: PaymentMixItem[];
 }
 
-export type AnalyticsPeriod = 'all' | '2025' | '2025-h2' | '2025-h1' | '2025-12';
+export type AnalyticsPeriod = string;
 
 export type AnalyticsGranularity = 'month' | 'day';
 
@@ -132,10 +132,9 @@ export interface AnalyticsPeriodOption {
 
 export const ANALYTICS_PERIOD_OPTIONS: readonly AnalyticsPeriodOption[] = [
   { value: 'all', label: 'Semua Data' },
-  { value: '2025', label: 'Tahun 2025' },
-  { value: '2025-h2', label: 'Jul - Des 2025' },
-  { value: '2025-h1', label: 'Jan - Jun 2025' },
-  { value: '2025-12', label: 'Des 2025' },
+  { value: '30d', label: '30 Hari' },
+  { value: 'this_month', label: 'Bulan Ini' },
+  { value: 'this_year', label: 'Tahun Ini' },
 ] as const;
 
 export interface AnalyticsDateRange {
@@ -264,6 +263,7 @@ export interface AnalyticsShrinkageSummary {
 export interface OwnerDashboardAnalytics {
   period: AnalyticsPeriod;
   periodLabel: string;
+  availablePeriods: AnalyticsPeriodOption[];
   dateRange: AnalyticsDateRange;
   granularity: AnalyticsGranularity;
   summary: AnalyticsSummary;

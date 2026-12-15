@@ -651,6 +651,19 @@ export default function DashboardView() {
     void fetchAnalytics(analyticsPeriod);
   }, [analyticsPeriod, fetchAnalytics]);
 
+  // Invalidate cached analytics when POS data changes via CRUD, and re-fetch if panel is open
+  const dataSyncSignature = `${dashboardStats.totalOrdersCount}:${dashboardStats.completedOrdersCount}:${dashboardStats.totalRevenue}:${orders[0]?.id ?? ''}:${ingredients.length}:${menuItems.length}`;
+  const prevDataSyncRef = useRef(dataSyncSignature);
+
+  useEffect(() => {
+    if (prevDataSyncRef.current === dataSyncSignature) return;
+    prevDataSyncRef.current = dataSyncSignature;
+    loadedPeriodRef.current = null;
+    if (showDetailedAnalytics) {
+      void fetchAnalytics(analyticsPeriod);
+    }
+  }, [dataSyncSignature, showDetailedAnalytics, analyticsPeriod, fetchAnalytics]);
+
   const forecasts = getAIForecasts();
 
   const financial = computeFinancialSummary(dashboardStats, orders);
@@ -675,6 +688,7 @@ export default function DashboardView() {
   };
 
   const activePeriodLabel =
+    analytics?.availablePeriods?.find((opt) => opt.value === analyticsPeriod)?.label ??
     ANALYTICS_PERIOD_OPTIONS.find((opt) => opt.value === analyticsPeriod)?.label ??
     analytics?.periodLabel ??
     'Semua Data';
@@ -1239,8 +1253,8 @@ export default function DashboardView() {
                 Tren Keuangan, Jam Ramai, Pola Hari, Cara Pesan, Menu Terlaris, dan Kebocoran Bahan dibaca langsung dari server (/api/analytics/dashboard) berdasarkan pesanan selesai. Khusus analisis kebocoran bahan,{' '}
                 {analytics?.shrinkage.logCoverageEnd
                   ? `catatan log gudang (inventory_logs) tercatat hingga ${formatIsoDateId(analytics.shrinkage.logCoverageEnd)}.`
-                  : analytics
-                    ? 'catatan log gudang (inventory_logs) tidak tersedia pada periode yang dipilih (riwayat log gudang di server terakhir tercatat pada 8 Oktober 2025).'
+                    : analytics
+                    ? 'catatan log gudang (inventory_logs) belum tersedia pada periode yang dipilih.'
                     : 'catatan log gudang (inventory_logs) mencakup riwayat pemakaian, bahan terbuang, dan selisih opname yang tersedia di server.'}{' '}
                 Sementara itu, Daftar Transaksi Terbaru dan ringkasan Cara Bayar Pelanggan tetap menampilkan sampel 50 transaksi terakhir dari /api/pos/bootstrap.
               </p>

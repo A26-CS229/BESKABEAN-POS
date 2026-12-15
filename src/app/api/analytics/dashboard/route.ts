@@ -9,6 +9,7 @@ import {
   type AnalyticsOrderChannel,
   type AnalyticsPeakHourPoint,
   type AnalyticsPeriod,
+  type AnalyticsPeriodOption,
   type AnalyticsPreviousComparison,
   type AnalyticsShrinkageSummary,
   type AnalyticsSummary,
@@ -25,6 +26,7 @@ interface DateWindow {
 }
 
 interface PeriodConfig {
+  period: AnalyticsPeriod;
   periodLabel: string;
   granularity: AnalyticsGranularity;
   bounds: DateWindow | null;
@@ -37,29 +39,117 @@ const win = (startDate: string, endDate: string, endExclusiveDate: string): Date
   endExclusiveDate,
 });
 
-const PERIOD_CONFIGS: Record<AnalyticsPeriod, PeriodConfig> = {
-  all: { periodLabel: "Semua Data", granularity: "month", bounds: null, previous: null },
-  "2025": { periodLabel: "Tahun 2025", granularity: "month", bounds: win("2025-01-01", "2025-12-31", "2026-01-01"), previous: null },
-  "2025-h2": {
-    periodLabel: "Jul - Des 2025",
-    granularity: "month",
-    bounds: win("2025-07-01", "2025-12-31", "2026-01-01"),
-    previous: { label: "Jan - Jun 2025", ...win("2025-01-01", "2025-06-30", "2025-07-01") },
-  },
-  "2025-h1": { periodLabel: "Jan - Jun 2025", granularity: "month", bounds: win("2025-01-01", "2025-06-30", "2025-07-01"), previous: null },
-  "2025-12": {
-    periodLabel: "Des 2025",
-    granularity: "day",
-    bounds: win("2025-12-01", "2025-12-31", "2026-01-01"),
-    previous: { label: "Nov 2025", ...win("2025-11-01", "2025-11-30", "2025-12-01") },
-  },
+const getTodayWibDateStr = (): string =>
+  new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+
+const addDaysToDateStr = (dateStr: string, deltaDays: number): string => {
+  const [y, m, d] = dateStr.split("-").map((s) => Number.parseInt(s, 10));
+  const dt = new Date(Date.UTC(y, m - 1, d + deltaDays));
+  return dt.toISOString().slice(0, 10);
+};
+
+const daysInMonth = (year: number, month1to12: number): number =>
+  new Date(Date.UTC(year, month1to12, 0)).getUTCDate();
+
+const buildMonthWindow = (year: number, month1to12: number): DateWindow => {
+  const mm = String(month1to12).padStart(2, "0");
+  const lastDay = String(daysInMonth(year, month1to12)).padStart(2, "0");
+  const nextYear = month1to12 === 12 ? year + 1 : year;
+  const nextMonth = month1to12 === 12 ? 1 : month1to12 + 1;
+  return win(
+    `${year}-${mm}-01`,
+    `${year}-${mm}-${lastDay}`,
+    `${nextYear}-${String(nextMonth).padStart(2, "0")}-01`
+  );
+};
+
+const buildYearWindow = (year: number): DateWindow =>
+  win(`${year}-01-01`, `${year}-12-31`, `${year + 1}-01-01`);
+
+const resolvePeriodConfig = (raw: string | null, todayWib: string): PeriodConfig => {
+  const [currYear, currMonth] = todayWib.split("-").map((s) => Number.parseInt(s, 10));
+  const key = (raw ?? "all").trim();
+
+  if (key === "30d") {
+    return {
+      period: "30d",
+      periodLabel: "30 Hari Terakhir",
+      granularity: "day",
+      bounds: win(addDaysToDateStr(todayWib, -29), todayWib, addDaysToDateStr(todayWib, 1)),
+      previous: {
+        label: "30 Hari Sebelumnya",
+        ...win(addDaysToDateStr(todayWib, -59), addDaysToDateStr(todayWib, -30), addDaysToDateStr(todayWib, -29)),
+      },
+    };
+  }
+
+  if (key === "this_month") {
+    const prevYear = currMonth === 1 ? currYear - 1 : currYear;
+    const prevMonth = currMonth === 1 ? 12 : currMonth - 1;
+    return {
+      period: "this_month",
+      periodLabel: `${INDONESIAN_MONTHS_SHORT[currMonth - 1]} ${currYear}`,
+      granularity: "day",
+      bounds: buildMonthWindow(currYear, currMonth),
+      previous: {
+        label: `${INDONESIAN_MONTHS_SHORT[prevMonth - 1]} ${prevYear}`,
+        ...buildMonthWindow(prevYear, prevMonth),
+      },
+    };
+  }
+
+  if (key === "this_year") {
+    return {
+      period: "this_year",
+      periodLabel: `Tahun ${currYear}`,
+      granularity: "month",
+      bounds: buildYearWindow(currYear),
+      previous: {
+        label: `Tahun ${currYear - 1}`,
+        ...buildYearWindow(currYear - 1),
+      },
+    };
+  }
+
+  const yearMatch = /^year-(\d{4})$/.exec(key);
+  if (yearMatch) {
+    const year = Number.parseInt(yearMatch[1], 10);
+    return {
+      period: key,
+      periodLabel: `Tahun ${year}`,
+      granularity: "month",
+      bounds: buildYearWindow(year),
+      previous: {
+        label: `Tahun ${year - 1}`,
+        ...buildYearWindow(year - 1),
+      },
+    };
+  }
+
+  const monthMatch = /^month-(\d{4})-(0[1-9]|1[0-2])$/.exec(key);
+  if (monthMatch) {
+    const year = Number.parseInt(monthMatch[1], 10);
+    const month = Number.parseInt(monthMatch[2], 10);
+    const prevYear = month === 1 ? year - 1 : year;
+    const prevMonth = month === 1 ? 12 : month - 1;
+    return {
+      period: key,
+      periodLabel: `${INDONESIAN_MONTHS_SHORT[month - 1]} ${year}`,
+      granularity: "day",
+      bounds: buildMonthWindow(year, month),
+      previous: {
+        label: `${INDONESIAN_MONTHS_SHORT[prevMonth - 1]} ${prevYear}`,
+        ...buildMonthWindow(prevYear, prevMonth),
+      },
+    };
+  }
+
+  return { period: "all", periodLabel: "Semua Data", granularity: "month", bounds: null, previous: null };
 };
 
 const DOW_LABELS_ID = ["Sen", "Sel", "Rab", "Kam", "Jum", "Sab", "Min"] as const;
 const CHANNELS_ORDER: readonly AnalyticsOrderChannel[] = ["Dine-in", "Takeaway", "Online Delivery"] as const;
 
-const parsePeriod = (raw: string | null): AnalyticsPeriod =>
-  raw !== null && Object.hasOwn(PERIOD_CONFIGS, raw) ? (raw as AnalyticsPeriod) : "all";
 const toWibStartDate = (dateStr: string): Date => new Date(`${dateStr}T00:00:00+07:00`);
 const toNum = (v: unknown): number => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const round2 = (v: number): number => Math.round(v * 100) / 100;
@@ -527,12 +617,22 @@ function buildShrinkage(payload: ShrinkagePayloadRow | undefined): AnalyticsShri
   };
 }
 
+function queryAvailableYears() {
+  return prisma.$queryRaw<Array<{ year_str: string }>>`
+    SELECT DISTINCT TO_CHAR(created_at AT TIME ZONE 'Asia/Jakarta', 'YYYY') AS year_str
+    FROM orders
+    WHERE status = 'COMPLETED'
+    ORDER BY year_str DESC
+  `;
+}
+
 export async function GET(request: NextRequest) {
   await connection();
 
   try {
-    const period = parsePeriod(request.nextUrl.searchParams.get("period"));
-    const config = PERIOD_CONFIGS[period];
+    const todayWib = getTodayWibDateStr();
+    const currentYearStr = todayWib.slice(0, 4);
+    const config = resolvePeriodConfig(request.nextUrl.searchParams.get("period"), todayWib);
     const startTs = config.bounds ? toWibStartDate(config.bounds.startDate) : null;
     const endExclusiveTs = config.bounds ? toWibStartDate(config.bounds.endExclusiveDate) : null;
 
@@ -545,30 +645,54 @@ export async function GET(request: NextRequest) {
         ? Prisma.sql`AND il.timestamp >= ${startTs} AND il.timestamp < ${endExclusiveTs}`
         : Prisma.empty;
 
-    const [orderRows, topMenuRows, shrinkageRows, prevRows] = await Promise.all([
+    const [orderRows, topMenuRows, shrinkageRows, prevRows, availableYearRows] = await Promise.all([
       queryOrderAnalytics(orderDateFilter, config.granularity === "day" ? "YYYY-MM-DD" : "YYYY-MM"),
       queryTopMenus(orderDateFilter),
       queryShrinkage(logDateFilter),
       queryPreviousPeriod(config.previous),
+      queryAvailableYears(),
     ]);
 
     const orderPayload = orderRows[0];
     const summary = buildSummary(orderPayload?.status_counts ?? null, orderPayload?.summary ?? null);
     const activeDays = Math.max(toNum(orderPayload?.summary?.active_days), 1);
 
-    const rawHoursMap = new Map((orderPayload?.peak_hours ?? []).map((h) => [toNum(h.hour), h]));
-    const peakHours: AnalyticsPeakHourPoint[] = Array.from({ length: 14 }, (_, idx) => {
-      const hour = idx + 8;
-      const row = rawHoursMap.get(hour);
-      const ordersCount = toNum(row?.orders_count);
-      return {
-        hour,
-        label: `${pad2(hour)}:00`,
-        ordersCount,
-        netRevenue: rNum(row?.net_revenue),
-        avgOrdersPerActiveDay: summary.completedOrders > 0 ? round2(ordersCount / activeDays) : 0,
-      };
-    });
+    const rawPeakHours = orderPayload?.peak_hours ?? [];
+    const rawHoursMap = new Map(rawPeakHours.map((h) => [toNum(h.hour), h]));
+    const observedHours = rawPeakHours.map((h) => toNum(h.hour)).filter((h) => Number.isFinite(h));
+    const minHour = observedHours.length > 0 ? Math.min(8, ...observedHours) : 8;
+    const maxHour = observedHours.length > 0 ? Math.max(21, ...observedHours) : 21;
+
+    const peakHours: AnalyticsPeakHourPoint[] = Array.from(
+      { length: maxHour - minHour + 1 },
+      (_, idx) => {
+        const hour = minHour + idx;
+        const row = rawHoursMap.get(hour);
+        const ordersCount = toNum(row?.orders_count);
+        return {
+          hour,
+          label: `${pad2(hour)}:00`,
+          ordersCount,
+          netRevenue: rNum(row?.net_revenue),
+          avgOrdersPerActiveDay: summary.completedOrders > 0 ? round2(ordersCount / activeDays) : 0,
+        };
+      }
+    );
+
+    const availablePeriods: AnalyticsPeriodOption[] = [
+      { value: "all", label: "Semua Data" },
+      { value: "30d", label: "30 Hari" },
+      { value: "this_month", label: "Bulan Ini" },
+      { value: "this_year", label: `Tahun ${currentYearStr}` },
+    ];
+    for (const row of availableYearRows) {
+      if (row.year_str && row.year_str !== currentYearStr && availablePeriods.length < 6) {
+        availablePeriods.push({ value: `year-${row.year_str}`, label: `Tahun ${row.year_str}` });
+      }
+    }
+    if (!availablePeriods.some((p) => p.value === config.period)) {
+      availablePeriods.push({ value: config.period, label: config.periodLabel });
+    }
 
     const previousComparison: AnalyticsPreviousComparison | null = config.previous
       ? {
@@ -580,8 +704,9 @@ export async function GET(request: NextRequest) {
       : null;
 
     const response: OwnerDashboardAnalytics = {
-      period,
+      period: config.period,
       periodLabel: config.periodLabel,
+      availablePeriods,
       dateRange: config.bounds
         ? { start: config.bounds.startDate, end: config.bounds.endDate }
         : { start: orderPayload?.summary?.min_date ?? null, end: orderPayload?.summary?.max_date ?? null },

@@ -1089,8 +1089,8 @@ function OwnerDigestBand({
                 Catatan pemakaian, bahan terbuang, dan opname belum tersedia pada periode {analytics.periodLabel}.
               </p>
               <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
-                Pilih periode <strong>Semua Data</strong>, <strong>Tahun 2025</strong>, atau{' '}
-                <strong>Jul - Des 2025</strong> untuk melihat evaluasi kebocoran bahan.
+                Catat pemakaian, bahan terbuang, atau opname stok pada periode ini, atau pilih periode{' '}
+                <strong>Semua Data</strong> untuk melihat evaluasi kebocoran bahan yang tersedia.
               </p>
             </div>
           ) : (
@@ -2148,7 +2148,7 @@ export default function DashboardDetailsPanel({
           </div>
 
           <SegmentedControl
-            options={ANALYTICS_PERIOD_OPTIONS}
+            options={analytics?.availablePeriods ?? ANALYTICS_PERIOD_OPTIONS}
             value={period}
             onChange={onChangePeriod}
             ariaLabel="Pilih periode laporan kinerja"
