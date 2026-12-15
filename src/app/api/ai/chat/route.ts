@@ -120,9 +120,7 @@ Aturan Respon:
       cleanPrompt.includes('palembang') ||
       cleanPrompt.includes('beli')
     ) {
-      const urgentItems = forecasts.filter(
-        (f) => f.urgency === 'emergency' || f.urgency === 'critical' || f.urgency === 'warning'
-      );
+      const urgentItems = forecasts.filter((f) => f.urgency === 'critical' || f.urgency === 'warning');
       if (urgentItems.length > 0) {
         const list = urgentItems
           .map(

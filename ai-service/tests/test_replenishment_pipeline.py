@@ -26,7 +26,11 @@ from src.policy_store import (
     update_ingredient_procurement,
     upsert_supplier,
 )
-from src.replenishment_engine import generate_replenishment_plan, simulate_cost_valuation
+from src.replenishment_engine import (
+    compute_production_capacity,
+    generate_replenishment_plan,
+    simulate_cost_valuation,
+)
 from src.unified_feature_store import build_unified_training_table, verify_anti_leakage
 
 
@@ -52,12 +56,14 @@ def test_hybrid_model_quality_gate_and_quantiles() -> None:
     report = json.loads(EVAL_REPORT_PATH.read_text(encoding="utf-8"))
     qg = report["quality_gate"]
     assert qg["passed"] is True
-    assert qg["hybrid_lead_time_wape_pct"] < qg["naive_lead_time_wape_pct"]
-    assert qg["hybrid_next_1d_wape_pct"] < qg["naive_next_1d_wape_pct"]
+    assert qg["hybrid_lead_time_wape_pct"] < qg["ma14_lead_time_wape_pct"]
+    assert qg["hybrid_next_1d_wape_pct"] < qg["ma14_next_1d_wape_pct"]
+    assert qg["hybrid_lead_time_wape_pct"] <= qg["calendar_lookup_lead_time_wape_pct"] + 0.15
+    assert qg["hybrid_next_1d_wape_pct"] <= qg["calendar_lookup_next_1d_wape_pct"] + 0.15
 
     lt_test = report["horizons"]["lead_time"]["splits"]["test"]
-    assert lt_test["hybrid_ensemble"]["wape_pct"] <= lt_test["statistical_ts"]["wape_pct"]
-    assert lt_test["hybrid_ensemble"]["wape_pct"] <= lt_test["global_xgboost"]["wape_pct"]
+    assert lt_test["hybrid_ensemble"]["wape_pct"] < lt_test["standalone_xgboost"]["wape_pct"]
+    assert abs(lt_test["hybrid_ensemble"]["bias_pct"]) < 4.0
     assert 80.0 <= lt_test["hybrid_ensemble"]["p90_coverage_pct"] <= 98.0
 
     # Verify latest predictions satisfy non-negativity and P90 >= P50
@@ -206,3 +212,62 @@ def test_fastapi_endpoints() -> None:
     )
     assert r_sim.status_code == 200
     assert r_sim.json()["fifo"]["realized_hpp"] == pytest.approx(1229800.0, abs=1.0)
+
+
+def test_production_capacity_conservation_and_bottlenecks() -> None:
+    dataset = load_operational_data(prefer_db=False)
+    latest = json.loads(LATEST_OUTPUT_PATH.read_text(encoding="utf-8"))
+    rec_map = {it["ingredient_id"]: float(it["recommended_order_qty"]) for it in latest["items"]}
+
+    cap = compute_production_capacity(
+        ingredients_df=dataset.ingredients,
+        recipes_df=dataset.recipes,
+        order_items_df=dataset.order_items,
+        orders_df=dataset.orders,
+        recommended_order_by_ing=rec_map,
+    )
+    assert cap["summary"] is not None
+    assert len(cap["menus"]) == 10
+
+    # Conservation check: realistic shared-stock allocation must never exceed available stock of any ingredient
+    avail = {
+        str(r["ingredient_id"]): max(0.0, float(r["physical_stock"]) - float(r["reserved_stock"]))
+        for _, r in dataset.ingredients.iterrows()
+    }
+    used = {iid: 0.0 for iid in avail}
+    for m in cap["menus"]:
+        portions = m["realistic_shared_portions"]
+        assert 0 <= portions <= m["max_independent_portions"]
+        assert m["hpp_per_unit"] > 0
+        for comp in m["recipe_readiness"]:
+            used[comp["ingredient_id"]] += portions * comp["qty_required"]
+    for iid, req_total in used.items():
+        assert req_total <= avail[iid] + 1e-6, f"Over-allocated {iid}: {req_total} > {avail[iid]}"
+
+    # Post-restock capacity must strictly improve over current constrained stock
+    s = cap["summary"]
+    assert s["total_realistic_portions_current"] > 0
+    assert s["total_realistic_portions_post_restock"] > s["total_realistic_portions_current"]
+    assert s["additional_portions_after_restock"] > 0
+    assert s["total_hpp_current_rp"] > 0
+    assert s["total_potential_revenue_current_rp"] > s["total_hpp_current_rp"]
+
+
+def test_continuous_21d_history_and_14d_calendar_aware_series() -> None:
+    latest = json.loads(LATEST_OUTPUT_PATH.read_text(encoding="utf-8"))
+    assert len(latest["items"]) == 10
+    for item in latest["items"]:
+        hist = item["demand_history_21d"]
+        fcast = item["demand_forecast_14d"]
+        sim = item["stock_simulation_14d"]
+        assert len(hist) == 21
+        assert len(fcast) == 14
+        assert len(sim) == 15  # H0 .. H14
+
+        # Predictions must be calendar-aware (varying between weekday vs weekend/payday) and P90 >= P50
+        p50_vals = [p["pred_p50"] for p in fcast]
+        assert max(p50_vals) > min(p50_vals), f"{item['ingredient_id']} forecast is unexpectedly flat"
+        for pt in fcast:
+            assert pt["pred_p90"] >= pt["pred_p50"] >= 0
+
+

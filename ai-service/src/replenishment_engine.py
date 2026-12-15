@@ -96,6 +96,280 @@ def _round_to_moq_and_step(raw_qty: float, moq: float, order_step: float) -> flo
     return math.ceil(raw_qty / step) * step
 
 
+def _allocate_shared_stock(
+    stock_map: dict[str, float],
+    recipes_by_menu: dict[str, list[tuple[str, float]]],
+    mix_weights: dict[str, float],
+) -> tuple[str | None, int, dict[str, int]]:
+    """
+    Deterministic 2-step shared-stock allocation matching real cafe operations:
+    1. Compute strict full-menu limit before the 1st ingredient bottleneck runs out.
+    2. Continue proportionally allocating remaining ingredients to still-producible menus
+       so cafe service keeps running when a specialty flavor (e.g. Kojo/Matcha) runs out.
+    Returns: (first_bottleneck_ing_id, strict_full_menu_portions, realistic_portions_by_menu)
+    """
+    menu_ids = sorted(recipes_by_menu.keys())
+    if not menu_ids:
+        return None, 0, {}
+
+    total_w = sum(max(0.0, float(mix_weights.get(m, 0.0))) for m in menu_ids)
+    norm_mix = {
+        m: (max(0.0, float(mix_weights.get(m, 0.0))) / total_w) if total_w > 0 else (1.0 / len(menu_ids))
+        for m in menu_ids
+    }
+
+    # 1. Strict full-menu limit (before first ingredient forces any menu out of stock)
+    ing_per_cup: dict[str, float] = {}
+    for m in menu_ids:
+        w = norm_mix[m]
+        for iid, qty in recipes_by_menu[m]:
+            ing_per_cup[iid] = ing_per_cup.get(iid, 0.0) + (w * qty)
+
+    first_bn_id: str | None = None
+    min_total_cups = float("inf")
+    for iid in sorted(ing_per_cup.keys()):
+        req = ing_per_cup[iid]
+        if req <= 0:
+            continue
+        limit = max(0.0, float(stock_map.get(iid, 0.0))) / req
+        if limit < min_total_cups:
+            min_total_cups = limit
+            first_bn_id = iid
+
+    strict_full_menu_portions = (
+        int(math.floor(min_total_cups)) if math.isfinite(min_total_cups) else 0
+    )
+
+    # 2. Realistic cafe continuity allocation
+    rem = {iid: max(0.0, float(val)) for iid, val in stock_map.items()}
+    alloc = {m: 0 for m in menu_ids}
+
+    def can_make(menu_id: str, qty_cups: int = 1) -> bool:
+        comps = recipes_by_menu[menu_id]
+        if not comps:
+            return False
+        return all(rem.get(iid, 0.0) + 1e-9 >= qty * qty_cups for iid, qty in comps)
+
+    active = [m for m in menu_ids if can_make(m, 1)]
+    while active:
+        w_sum = sum(norm_mix[m] for m in active)
+        ing_req: dict[str, float] = {}
+        for m in active:
+            w = norm_mix[m] / w_sum if w_sum > 0 else (1.0 / len(active))
+            for iid, qty in recipes_by_menu[m]:
+                ing_req[iid] = ing_req.get(iid, 0.0) + (w * qty)
+
+        max_batch = float("inf")
+        for iid, req in ing_req.items():
+            if req > 0:
+                max_batch = min(max_batch, rem.get(iid, 0.0) / req)
+
+        order_by_mix = sorted(active, key=lambda m: (-norm_mix[m], m))
+        progressed = False
+        if math.isfinite(max_batch) and max_batch >= 1.0:
+            for m in order_by_mix:
+                w = norm_mix[m] / w_sum if w_sum > 0 else (1.0 / len(active))
+                add_q = int(math.floor(max_batch * w))
+                if add_q > 0 and can_make(m, add_q):
+                    for iid, qty in recipes_by_menu[m]:
+                        rem[iid] = max(0.0, rem[iid] - qty * add_q)
+                    alloc[m] += add_q
+                    progressed = True
+
+        if not progressed:
+            for m in order_by_mix:
+                if can_make(m, 1):
+                    for iid, qty in recipes_by_menu[m]:
+                        rem[iid] = max(0.0, rem[iid] - qty)
+                    alloc[m] += 1
+                    progressed = True
+
+        if not progressed:
+            break
+        active = [m for m in active if can_make(m, 1)]
+
+    return first_bn_id, strict_full_menu_portions, alloc
+
+
+def compute_production_capacity(
+    ingredients_df: pd.DataFrame,
+    recipes_df: pd.DataFrame,
+    order_items_df: pd.DataFrame | None = None,
+    orders_df: pd.DataFrame | None = None,
+    recommended_order_by_ing: dict[str, float] | None = None,
+) -> dict[str, Any]:
+    """
+    Compute 2 complementary production-capacity perspectives from live ingredient stock:
+    1. Independent Max Yield per menu + Bottleneck Ingredient + HPP/portion.
+    2. Shared-Stock Realistic Allocation (following recent sales mix + cafe continuity)
+       for both current stock and post-PO restock scenario.
+    """
+    if recipes_df is None or len(recipes_df) == 0 or len(ingredients_df) == 0:
+        return {"summary": None, "menus": []}
+
+    ing_map: dict[str, dict[str, Any]] = {}
+    for _, r in ingredients_df.iterrows():
+        iid = str(r["ingredient_id"])
+        phys = float(r.get("physical_stock", 0.0) or 0.0)
+        res = float(r.get("reserved_stock", 0.0) or 0.0)
+        avail = max(0.0, phys - res)
+        ing_map[iid] = {
+            "name": str(r.get("ingredient_name", iid)),
+            "unit": str(r.get("unit", "unit")),
+            "unit_cost": float(r.get("unit_cost", 0.0) or 0.0),
+            "available_stock": avail,
+        }
+
+    # Build menu metadata (name, unit_price) & recent sales mix from order_items (+ orders if available)
+    menu_meta: dict[str, dict[str, Any]] = {}
+    mix_counts: dict[str, float] = {}
+    if order_items_df is not None and len(order_items_df) > 0:
+        oi = order_items_df.copy()
+        if orders_df is not None and len(orders_df) > 0 and "order_id" in oi.columns and "order_id" in orders_df.columns:
+            ord_sub = orders_df[["order_id", "created_at", "status"]].copy()
+            ord_sub["created_at"] = pd.to_datetime(ord_sub["created_at"], errors="coerce")
+            valid_ord = ord_sub[ord_sub["status"].astype(str).str.upper() == "COMPLETED"]
+            if len(valid_ord) > 0:
+                max_dt = valid_ord["created_at"].max()
+                if pd.notna(max_dt):
+                    cutoff = max_dt - pd.Timedelta(days=180)
+                    recent_ord = valid_ord[valid_ord["created_at"] >= cutoff]
+                    if len(recent_ord) > 0:
+                        oi = oi[oi["order_id"].isin(recent_ord["order_id"])]
+
+        for mid, grp in oi.groupby("menu_id"):
+            m_str = str(mid)
+            qty_sum = float(pd.to_numeric(grp["qty"], errors="coerce").fillna(0).sum())
+            rev_sum = float(pd.to_numeric(grp["subtotal"], errors="coerce").fillna(0).sum())
+            price = (rev_sum / qty_sum) if qty_sum > 0 else float(pd.to_numeric(grp["unit_price"], errors="coerce").dropna().iloc[-1])
+            m_name = str(grp["menu_name"].dropna().iloc[-1]) if "menu_name" in grp.columns and len(grp["menu_name"].dropna()) > 0 else m_str
+            menu_meta[m_str] = {"menu_name": m_name, "unit_price": round(price, 2)}
+            mix_counts[m_str] = max(0.0, qty_sum)
+
+    recipes_by_menu: dict[str, list[tuple[str, float]]] = {}
+    for mid, grp in recipes_df.groupby("menu_id"):
+        m_str = str(mid)
+        comps = [
+            (str(r["ingredient_id"]), max(1e-6, float(r["qty_required"])))
+            for _, r in grp.iterrows()
+        ]
+        recipes_by_menu[m_str] = comps
+        if m_str not in menu_meta:
+            menu_meta[m_str] = {"menu_name": m_str, "unit_price": 0.0}
+
+    total_mix_qty = sum(mix_counts.get(m, 0.0) for m in recipes_by_menu)
+    sales_mix = {
+        m: (mix_counts.get(m, 0.0) / total_mix_qty) if total_mix_qty > 0 else (1.0 / len(recipes_by_menu))
+        for m in recipes_by_menu
+    }
+
+    avail_stock_map = {iid: info["available_stock"] for iid, info in ing_map.items()}
+    rec_map = recommended_order_by_ing or {}
+    post_stock_map = {
+        iid: avail_stock_map[iid] + max(0.0, float(rec_map.get(iid, 0.0)))
+        for iid in avail_stock_map
+    }
+
+    first_bn_cur, strict_cur, shared_cur = _allocate_shared_stock(
+        avail_stock_map, recipes_by_menu, sales_mix
+    )
+    first_bn_post, strict_post, shared_post = _allocate_shared_stock(
+        post_stock_map, recipes_by_menu, sales_mix
+    )
+
+    menus_out: list[dict[str, Any]] = []
+    for m_id, comps in recipes_by_menu.items():
+        hpp = sum(qty * ing_map.get(iid, {}).get("unit_cost", 0.0) for iid, qty in comps)
+        unit_price = float(menu_meta[m_id]["unit_price"])
+        margin_pct = ((unit_price - hpp) / unit_price * 100.0) if unit_price > 0 else 0.0
+
+        readiness = []
+        for iid, qty in comps:
+            info = ing_map.get(iid, {"name": iid, "unit": "unit", "unit_cost": 0.0, "available_stock": 0.0})
+            supp = int(math.floor(info["available_stock"] / qty))
+            readiness.append(
+                {
+                    "ingredient_id": iid,
+                    "ingredient_name": info["name"],
+                    "qty_required": round(qty, 3),
+                    "unit": info["unit"],
+                    "available_stock": round(info["available_stock"], 2),
+                    "supported_portions": supp,
+                    "is_bottleneck": False,
+                    "cost_contribution_rp": round(qty * info["unit_cost"], 2),
+                }
+            )
+        readiness.sort(key=lambda x: (x["supported_portions"], x["ingredient_id"]))
+        bn_row = readiness[0]
+        bn_row["is_bottleneck"] = True
+        max_indep = int(bn_row["supported_portions"])
+
+        post_max_indep = min(
+            int(math.floor(post_stock_map.get(iid, 0.0) / qty)) for iid, qty in comps
+        )
+
+        menus_out.append(
+            {
+                "menu_id": m_id,
+                "menu_name": menu_meta[m_id]["menu_name"],
+                "unit_price": round(unit_price, 2),
+                "hpp_per_unit": round(hpp, 2),
+                "gross_margin_pct": round(margin_pct, 1),
+                "sales_mix_pct": round(sales_mix[m_id] * 100.0, 2),
+                "max_independent_portions": max_indep,
+                "bottleneck_ingredient_id": bn_row["ingredient_id"],
+                "bottleneck_ingredient_name": bn_row["ingredient_name"],
+                "realistic_shared_portions": int(shared_cur.get(m_id, 0)),
+                "post_restock_max_portions": int(post_max_indep),
+                "post_restock_shared_portions": int(shared_post.get(m_id, 0)),
+                "recipe_readiness": readiness,
+            }
+        )
+
+    # Sort by criticality: most constrained menu (lowest independent max portions) first
+    menus_out.sort(
+        key=lambda x: (
+            x["max_independent_portions"],
+            x["realistic_shared_portions"],
+            x["menu_id"],
+        )
+    )
+
+    tot_cur_portions = sum(m["realistic_shared_portions"] for m in menus_out)
+    tot_cur_hpp = round(sum(m["realistic_shared_portions"] * m["hpp_per_unit"] for m in menus_out), 2)
+    tot_cur_rev = round(sum(m["realistic_shared_portions"] * m["unit_price"] for m in menus_out), 2)
+
+    tot_post_portions = sum(m["post_restock_shared_portions"] for m in menus_out)
+    tot_post_hpp = round(sum(m["post_restock_shared_portions"] * m["hpp_per_unit"] for m in menus_out), 2)
+    tot_post_rev = round(sum(m["post_restock_shared_portions"] * m["unit_price"] for m in menus_out), 2)
+
+    most_constrained = menus_out[0] if menus_out else None
+
+    return {
+        "summary": {
+            "total_menus": len(menus_out),
+            "total_realistic_portions_current": int(tot_cur_portions),
+            "strict_full_menu_portions_current": int(strict_cur),
+            "first_bottleneck_ingredient_id": first_bn_cur,
+            "first_bottleneck_ingredient_name": ing_map[first_bn_cur]["name"] if first_bn_cur in ing_map else "-",
+            "total_hpp_current_rp": tot_cur_hpp,
+            "total_potential_revenue_current_rp": tot_cur_rev,
+            "total_gross_profit_current_rp": round(tot_cur_rev - tot_cur_hpp, 2),
+            "total_realistic_portions_post_restock": int(tot_post_portions),
+            "strict_full_menu_portions_post_restock": int(strict_post),
+            "additional_portions_after_restock": int(max(0, tot_post_portions - tot_cur_portions)),
+            "post_restock_first_bottleneck_name": ing_map[first_bn_post]["name"] if first_bn_post in ing_map else "-",
+            "total_hpp_post_restock_rp": tot_post_hpp,
+            "total_potential_revenue_post_restock_rp": tot_post_rev,
+            "additional_revenue_after_restock_rp": round(max(0.0, tot_post_rev - tot_cur_rev), 2),
+            "most_constrained_menu_name": most_constrained["menu_name"] if most_constrained else "-",
+            "most_constrained_max_portions": int(most_constrained["max_independent_portions"]) if most_constrained else 0,
+            "most_constrained_bottleneck_name": most_constrained["bottleneck_ingredient_name"] if most_constrained else "-",
+        },
+        "menus": menus_out,
+    }
+
+
 def generate_replenishment_plan(
     predictions_df: pd.DataFrame,
     ingredients_df: pd.DataFrame,
@@ -105,6 +379,10 @@ def generate_replenishment_plan(
     review_period_override: int | None = None,
     include_shrinkage_buffer: bool = True,
     max_shelf_life_ratio_override: float | None = None,
+    recipes_df: pd.DataFrame | None = None,
+    order_items_df: pd.DataFrame | None = None,
+    orders_df: pd.DataFrame | None = None,
+    daily_series_by_ing: dict[str, dict[str, Any]] | None = None,
 ) -> dict[str, Any]:
     """
     Transform Hybrid ML demand forecasts (P50 & P90) + live stock into structured,
@@ -249,6 +527,75 @@ def generate_replenishment_plan(
                 sku_wape_pct = float(matched["hybrid_ensemble"]["wape_pct"])
                 confidence_score = round(float(np.clip(1.0 - (sku_wape_pct / 100.0), 0.70, 0.99)), 2)
 
+        # Calendar-aware 14-day stock simulation using daily Hybrid P50 & P90 series
+        ing_series = (daily_series_by_ing or {}).get(ing_id, {})
+        hist_21d: list[dict[str, Any]] = ing_series.get("history_21d", [])
+        fcast_14d: list[dict[str, Any]] = ing_series.get("forecast_14d", [])
+
+        ref_date_str = str(row.get("date", predictions_df["date"].max()))[:10]
+        ref_dt = pd.to_datetime(ref_date_str)
+        if not fcast_14d:
+            fcast_14d = []
+            for step in range(1, 15):
+                fk = ref_dt + pd.Timedelta(days=step)
+                fcast_14d.append(
+                    {
+                        "date": fk.strftime("%Y-%m-%d"),
+                        "day_offset": step,
+                        "pred_p50": round(avg_daily_demand, 1),
+                        "pred_p90": round(avg_daily_demand * 1.25, 1),
+                        "is_weekend": 1 if fk.dayofweek >= 4 else 0,
+                        "is_payday": 1 if (fk.day >= 25 or fk.day <= 5) else 0,
+                    }
+                )
+
+        lt_slice = fcast_14d[: max(1, lead_time_days)]
+        lt_weekend_days = int(sum(int(d["is_weekend"]) for d in lt_slice))
+        lt_payday_days = int(sum(int(d["is_payday"]) for d in lt_slice))
+
+        stock_sim_14d: list[dict[str, Any]] = [
+            {
+                "day_offset": 0,
+                "date": ref_date_str,
+                "is_weekend": 1 if ref_dt.dayofweek >= 4 else 0,
+                "is_payday": 1 if (ref_dt.day >= 25 or ref_dt.day <= 5) else 0,
+                "stock_no_order_p50": round(available_stock, 1),
+                "stock_with_order_p50": round(available_stock, 1),
+                "stock_with_order_p90": round(available_stock, 1),
+            }
+        ]
+        sim_no_p50 = available_stock
+        sim_with_p50 = available_stock
+        sim_with_p90 = available_stock
+        projected_stockout_date: str | None = None
+
+        for pt in fcast_14d:
+            d_off = int(pt["day_offset"])
+            dem_p50 = float(pt["pred_p50"]) * shrink_multiplier
+            dem_p90 = float(pt["pred_p90"]) * shrink_multiplier
+
+            sim_no_p50 = max(0.0, sim_no_p50 - dem_p50)
+            if sim_no_p50 <= 0.0 and projected_stockout_date is None:
+                projected_stockout_date = str(pt["date"])
+
+            sim_with_p50 = max(0.0, sim_with_p50 - dem_p50)
+            sim_with_p90 = max(0.0, sim_with_p90 - dem_p90)
+            if d_off == lead_time_days and recommended_qty > 0:
+                sim_with_p50 += recommended_qty
+                sim_with_p90 += recommended_qty
+
+            stock_sim_14d.append(
+                {
+                    "day_offset": d_off,
+                    "date": str(pt["date"]),
+                    "is_weekend": int(pt["is_weekend"]),
+                    "is_payday": int(pt["is_payday"]),
+                    "stock_no_order_p50": round(sim_no_p50, 1),
+                    "stock_with_order_p50": round(sim_with_p50, 1),
+                    "stock_with_order_p90": round(sim_with_p90, 1),
+                }
+            )
+
         items.append(
             {
                 "ingredient_id": ing_id,
@@ -262,6 +609,8 @@ def generate_replenishment_plan(
                 "order_step": order_step,
                 "shelf_life_days": shelf_life_days,
                 "supplier_lead_time_days": lead_time_days,
+                "review_period_days": review_days,
+                "review_period_demand": round(avg_daily_demand * review_days, 2),
                 "unit_cost": round(unit_cost, 2),
                 "physical_stock": round(physical_stock, 2),
                 "reserved_stock": round(reserved_stock, 2),
@@ -287,28 +636,27 @@ def generate_replenishment_plan(
                 "shelf_life_capped": shelf_life_capped,
                 "overstock_risk_note": overstock_risk_note,
                 "rolling_7d_shrinkage_rate_pct": round(rolling_shrink_pct, 2),
+                "lead_time_weekend_days": lt_weekend_days,
+                "lead_time_payday_days": lt_payday_days,
+                "projected_stockout_date": projected_stockout_date,
                 "sku_test_wape_pct": sku_wape_pct,
                 "confidence_score": confidence_score,
+                "demand_history_21d": hist_21d,
+                "demand_forecast_14d": fcast_14d,
+                "stock_simulation_14d": stock_sim_14d,
             }
         )
 
-        # Build 7-day stock projection curve (without restock vs with recommended restock arriving on day L)
-        sim_no_order = available_stock
-        sim_with_order = available_stock
-        for day_offset in range(0, 8):
-            if day_offset > 0:
-                sim_no_order = max(0.0, sim_no_order - avg_daily_demand)
-                sim_with_order = max(0.0, sim_with_order - avg_daily_demand)
-                if day_offset == lead_time_days and recommended_qty > 0:
-                    sim_with_order += recommended_qty
+        # Build 7-day stock projection curve (using calendar-aware simulation)
+        for sim_pt in stock_sim_14d[:8]:
             projections_7d.append(
                 {
                     "ingredient_id": ing_id,
                     "ingredient_name": str(row["ingredient_name"]),
                     "category": proc["category"],
-                    "day_offset": day_offset,
-                    "stock_without_restock": round(sim_no_order, 2),
-                    "stock_with_restock": round(sim_with_order, 2),
+                    "day_offset": int(sim_pt["day_offset"]),
+                    "stock_without_restock": float(sim_pt["stock_no_order_p50"]),
+                    "stock_with_restock": float(sim_pt["stock_with_order_p50"]),
                     "dynamic_rop": round(dynamic_rop, 2),
                     "shelf_life_cap_qty": round(shelf_life_cap_qty, 2),
                 }
@@ -391,12 +739,26 @@ def generate_replenishment_plan(
         else {}
     )
 
+    production_capacity = (
+        compute_production_capacity(
+            ingredients_df=ingredients_df,
+            recipes_df=recipes_df,
+            order_items_df=order_items_df,
+            orders_df=orders_df,
+            recommended_order_by_ing={
+                it["ingredient_id"]: float(it["recommended_order_qty"]) for it in items
+            },
+        )
+        if recipes_df is not None and len(recipes_df) > 0
+        else None
+    )
+
     return {
         "schema_version": "1.0.0",
         "generated_at": datetime.now(WIB).isoformat(timespec="seconds"),
         "forecast_reference_date": str(predictions_df["date"].max()),
         "data_source": data_source,
-        "model_architecture": "Hybrid (Per-SKU Holt-Winters + Ridge TS & Global Panel XGBoost P50/P90)",
+        "model_architecture": "Parsimonious Residual Hybrid (Empirical Bayes Adaptive Calendar + Regularized XGBoost Residual & Quantile P90)",
         "valuation_method_default": rules.get("default_valuation_method", "moving_average"),
         "summary": {
             "total_ingredients": len(items),
@@ -420,4 +782,5 @@ def generate_replenishment_plan(
         "by_category": by_category,
         "by_supplier": by_supplier,
         "projections_7d": projections_7d,
+        "production_capacity": production_capacity,
     }

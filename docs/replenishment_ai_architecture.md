@@ -10,7 +10,7 @@ Agar setiap anggota tim bekerja paralel tanpa *scope creep* maupun konflik merge
 
 | Role Tim | Ruang Lingkup Utama | Artefak / Kontrak Integrasi |
 | :--- | :--- | :--- |
-| **Data Scientist — Replenishment AI *(Scope Dokumen Ini)*** | 1 Tabel Terpadu untuk *Batch Retraining*, Hybrid Demand Forecasting (`H+1` & `Lead-Time L`), Replenishment Optimizer (Dynamic ROP, Safety Stock P90, Shelf-Life Cap, MOQ, Kategori & Supplier), Streamlit mandiri, FastAPI opsional, integrasi [ForecastView.tsx](../src/components/forecast/ForecastView.tsx), Notebook 04, & Dokumentasi. | `ai-service/`, `data/processed/ml_unified_training_table.csv`, `notebooks/04_hybrid_replenishment_modeling.ipynb`, `src/app/api/ai/forecast/route.ts`, `src/app/api/ai/suppliers/route.ts`, `src/components/forecast/ForecastView.tsx`. |
+| **Data Scientist — Replenishment AI *(Scope Dokumen Ini)*** | 1 Tabel Terpadu untuk *Batch Retraining*, *Parsimonious Residual Hybrid* (`H+1`, `Lead-Time L`, & seri harian kontinu 14 hari), Replenishment Optimizer (Dynamic ROP, Safety Stock P90, Shelf-Life Cap, MOQ, Kategori & Supplier) + Kapasitas Produksi (2 sudut pandang), Streamlit *DS Workbench* (*Model vs Rumus Baku vs Noise Floor, Simulasi What-If, Audit 1 Tabel + Batch Retraining, Simulator HPP Moving Avg vs FIFO*), FastAPI opsional, integrasi operasional [ForecastView.tsx](../src/components/forecast/ForecastView.tsx) (terisolasi tanpa menyentuh file `src/` tim lain), Notebook 04, & Dokumentasi. | `ai-service/`, `data/processed/ml_unified_training_table.csv`, `notebooks/04_hybrid_replenishment_modeling.ipynb`, `src/types/forecast.ts`, `src/lib/replenishment-bridge.ts`, `src/app/api/ai/forecast/route.ts`, `src/app/api/ai/suppliers/route.ts`, `src/components/forecast/ForecastView.tsx`, `src/components/forecast/ForecastCharts.tsx`, `src/components/forecast/ProductionCapacityTab.tsx`. |
 | **Data Scientist Lain** | Pemantauan penjualan (produk terlaris, penjualan harian/mingguan/bulanan/tahunan) & *forecast* volume/HPP level outlet. | Berbagi pakai **1 Tabel Terpadu** (`ml_unified_training_table.csv` / `v_ml_unified_training_features`) yang sudah memuat target & fitur kausal level outlet (`outlet_order_count`, `outlet_hpp_aktual`, `outlet_shrinkage_pct`). |
 | **Tim Full-Stack (FS)** | Pemisahan UI Dashboard **POS (Kasir)** vs **Owner/Manager (Produksi & Analitik)** serta pemeliharaan transaksi POS & stok. | Mengonsumsi `GET /api/ai/forecast` dan `GET/POST/PATCH/DELETE /api/ai/suppliers` yang sudah terpasang di [ForecastView.tsx](../src/components/forecast/ForecastView.tsx). |
 | **Tim AI Engineer** | Implementasi RAG semantik menggunakan **`pgvector` via Prisma** dengan **Read-Only Access to DB**. | Mengonsumsi [data/RAG.md](../data/RAG.md) yang telah diselaraskan + output prediksi *read-only* di `ai-service/artifacts/latest_replenishment_output.json` atau draft view SQL `v_latest_replenishment_recommendations`. |
@@ -31,19 +31,18 @@ flowchart LR
         UT["ml_unified_training_table.csv / v_ml_unified_training_features (3.650 x 67)"]
     end
 
-    subgraph ENGINE["Layer 3: Hybrid ML & Batch Retraining (ai-service/)"]
-        TRAIN["train_pipeline.py (Batch Retraining + Quality Gate)"]
-        TS["Base 1: Per-SKU Holt-Winters + RidgeCV"]
-        XGB["Base 2: Scale-Normalized Global XGBoost (P50 & P90)"]
-        BLEND["Shrinkage-Regularized Per-SKU Blending"]
-        OPT["Replenishment Optimizer (Dynamic ROP, Safety Stock, Shelf-Life Cap, MOQ)"]
+    subgraph ENGINE["Layer 3: Parsimonious Residual Hybrid & Batch Retraining (ai-service/)"]
+        TRAIN["train_pipeline.py (Batch Retraining + Quality Gate vs Rumus Baku)"]
+        TS["Stage 1: Empirical Bayes Adaptive Calendar Base (P50)"]
+        XGB["Stage 2: Regularized XGBoost Residual & Conformal Quantile (P90)"]
+        OPT["Replenishment Optimizer + Kapasitas Produksi (ROP, P90, Anti-Basi, MOQ)"]
         ART["Artifacts: joblib + evaluation_report.json + latest_replenishment_output.json"]
     end
 
     subgraph CONSUMERS["Layer 4: Konsumen & Integrasi"]
-        ST["Streamlit App Mandiri (Langsung ke AI/DB tanpa Next.js)"]
+        ST["Streamlit DS Workbench (Langsung ke AI/DB tanpa Next.js)"]
         API["FastAPI Service (api.py)"]
-        NEXT["Next.js ForecastView.tsx (/api/ai/forecast & /api/ai/suppliers)"]
+        NEXT["Next.js ForecastView (3 Tab: Stok & Restock | Kapasitas Produksi | Draft PO)"]
         RAG["Tim AI Eng: RAG pgvector via Prisma (Read-Only SELECT)"]
     end
 
@@ -52,10 +51,8 @@ flowchart LR
     POL --> UT
     UT --> TRAIN
     TRAIN --> TS
-    TRAIN --> XGB
-    TS --> BLEND
-    XGB --> BLEND
-    BLEND --> OPT
+    TS --> XGB
+    XGB --> OPT
     POL --> OPT
     OPT --> ART
     ART --> ST
@@ -86,40 +83,47 @@ Sesuai kesepakatan rapat, proses *batch retraining* berkala tidak lagi menarik f
 
 ---
 
-## 4. Arsitektur Hybrid Modelling & Hasil Evaluasi Aktual
+## 4. Arsitektur Parsimonious Residual Hybrid & Hasil Evaluasi Aktual
 
-Diimplementasikan pada [`ai-service/src/hybrid_forecaster.py`](../ai-service/src/hybrid_forecaster.py) dan dieksperimenkan secara reproduktif di [`notebooks/04_hybrid_replenishment_modeling.ipynb`](../notebooks/04_hybrid_replenishment_modeling.ipynb):
+Diimplementasikan pada [`ai-service/src/hybrid_forecaster.py`](../ai-service/src/hybrid_forecaster.py) dan dieksperimenkan secara reproduktif (beserta 3 grafik diagnostik) di [`notebooks/04_hybrid_replenishment_modeling.ipynb`](../notebooks/04_hybrid_replenishment_modeling.ipynb):
 
-1. **Base Model 1 — Per-SKU Statistical Time-Series (`statsmodels` Holt-Winters + `RidgeCV`):**
-   - Mengekstrak faktor musiman mingguan (`period=7`) per bahan secara murni dari set `train`, lalu mengombinasikannya dengan `RidgeCV` (`alphas = [5, 20, 60, 150, 400]`) atas fitur lag, rolling, dan indikator kalender horizon.
-2. **Base Model 2 — Scale-Normalized Global Panel `XGBoost` (Point `P50` & Quantile `P90`):**
-   - Karena skala volume 10 bahan berbeda hingga ~770× (`ING02` Susu UHT ~8.171 ml/hari vs `ING10` Botol 500ml ~10,6 pcs/hari), target dinormalisasi per skala rata-rata SKU sehingga seluruh 10 bahan berkontribusi seimbang pada pohon keputusan.
-   - Melatih `XGBRegressor(objective="reg:absoluteerror")` untuk estimasi titik `P50` dan `XGBRegressor(objective="reg:quantileerror", quantile_alpha=0.90)` dengan kalibrasi *conformal* pada `val` untuk batas atas `P90` (*Dynamic Safety Stock*).
-3. **Hybrid Blending Layer (Shrinkage-Regularized Per-SKU Weighting):**
-   - Bobot blending $\alpha_i \in [0.15, 0.85]$ per bahan dioptimasi pada `val` dengan regularisasi $L_2$ menuju bobot optimal global:
-     $$\hat{y}^{\text{hybrid}}_{i,t} = \alpha_i \cdot \hat{y}^{\text{xgb}}_{i,t} + (1 - \alpha_i) \cdot \hat{y}^{\text{ts}}_{i,t}$$
+1. **Stage 1 — Hierarchical Empirical Bayes Deseasonalized Adaptive Calendar (`AdaptiveCalendarBaseModel`):**
+   - Memisahkan **sinyal nyata** (level dasar SKU + faktor musiman akhir pekan `+40%` & gajian `+20%`) dari **noise acak harian**.
+   - Menggunakan *Empirical Bayes shrinkage* proporsional terhadap $\text{CV}^2$ per bahan menuju *global regime multipliers* (`(0,0)=0,770`, `(0,1)=0,899`, `(1,0)=1,160`, `(1,1)=1,379`), plus parameter adaptasi *level drift* $\gamma \in [0, 0.6]$ yang dituning pada `val`.
+2. **Stage 2 — Regularized Residual & Heteroscedastic Quantile P90 XGBoost (`ParsimoniousResidualXGBModel`):**
+   - Memangkas fitur lag harian yang penuh *noise* (hanya memakai fitur sinyal rendah-varians + pohon dangkal `max_depth=2`, `min_child_weight=25`, `reg_lambda=25.0`, loss tak bias `reg:squarederror`).
+   - *Validation gate* $\beta \in [0, 1]$ otomatis menahan $\beta = 0$ saat residual murni *white noise* (mencegah *overfitting* seperti yang terjadi pada Standalone XGBoost), namun otomatis aktif pada *batch retraining* berikutnya bila muncul pola non-linear/promo/drift baru di data produksi nyata.
+   - Melatih `XGBRegressor(objective="reg:quantileerror", quantile_alpha=0.90)` pada rasio *scale-invariant* $y / \hat{y}_{\text{base}}$ + kalibrasi *conformal* untuk **Dynamic Safety Stock**.
 
-### Hasil Evaluasi Holdout Test Set (Desember 2025)
+### Hasil Benchmark: 4 Rumus Baku vs Raw XGBoost vs Parsimonious Hybrid vs Noise Floor (Holdout Des 2025)
 
-| Horizon | Model | WAPE (%) | MAE | RMSE | Pinball P90 | P90 Coverage (%) |
+| Horizon | Metode | WAPE (%) | Bias (%) | MAE | RMSE | P90 Coverage (%) |
 | :--- | :--- | :---: | :---: | :---: | :---: | :---: |
-| **Lead-Time `[t+1..t+L]` *(Utama ROP)*** | Seasonal Naive Baseline | 21,00% | 960,31 | 1.860,05 | — | — |
-| | Statistical TS (HW + RidgeCV) | 12,16% | 555,96 | 1.163,64 | — | — |
-| | Global Panel XGBoost | 12,10% | 553,28 | 1.146,39 | — | — |
-| | **Hybrid Ensemble (TS + XGBoost)** | **12,02%** | **549,62** | **1.143,47** | **124,89** | **90,32%** |
-| **H+1 *(Pemakaian Besok)*** | Seasonal Naive Baseline | 37,51% | 749,51 | 1.610,11 | — | — |
-| | Statistical TS (HW + RidgeCV) | 17,58% | 351,22 | 788,29 | — | — |
-| | Global Panel XGBoost | 18,19% | 363,52 | 789,12 | — | — |
-| | **Hybrid Ensemble (TS + XGBoost)** | **17,74%** | **354,39** | **785,92** | **94,27** | **88,33%** |
+| **Lead-Time `[t+1..t+L]` *(Utama ROP)*** | Rumus Baku: Lag-7 (*Seasonal Naive*) | 31,65% | +2,22% | 1.447,13 | 2.660,09 | — |
+| | Rumus Baku: Moving Avg 14 Hari | 20,57% | +3,05% | 940,85 | 1.812,95 | — |
+| | ML Mentah: Standalone XGBoost *(Raw Lags)* | 12,59% | -3,34% | 575,62 | 1.199,18 | — |
+| | Rumus Baku: Lookup Kalender *(Wknd+Payday)* | 11,57% | -2,34% | 529,28 | 1.116,97 | — |
+| | **Model Final: Parsimonious Residual Hybrid** | **11,08%** | **-2,29%** | **506,76** | **1.050,58** | **88,89%** |
+| | *[Batas Teoritis]* *Irreducible Noise Floor* | *8,67%* | *0,00%* | *396,45* | — | — |
+| **H+1 *(Pemakaian Besok)*** | Rumus Baku: Lag-7 (*Seasonal Naive*) | 37,51% | +2,38% | 749,51 | 1.610,11 | — |
+| | Rumus Baku: Moving Avg 14 Hari | 26,57% | +3,37% | 530,90 | 1.163,40 | — |
+| | ML Mentah: Standalone XGBoost *(Raw Lags)* | 17,79% | -1,93% | 355,37 | 786,87 | — |
+| | Rumus Baku: Lookup Kalender *(Wknd+Payday)* | 16,57% | -1,99% | 331,15 | 730,05 | — |
+| | **Model Final: Parsimonious Residual Hybrid** | **16,44%** | **-2,03%** | **328,49** | **726,24** | **87,00%** |
+| | *[Batas Teoritis]* *Irreducible Noise Floor* | *16,14%* | *0,00%* | *322,48* | — | — |
 
-> **Ringkasan Kualitas:** Pada horizon utama *Lead-Time*, **Hybrid Ensemble (12,02% WAPE)** mengungguli *Seasonal Naive* (-42,8% reduksi error) sekaligus mengungguli kedua model tunggalnya (*Statistical TS* 12,16% dan *Global XGBoost* 12,10%), dengan *empirical coverage* kuantil atas **90,32%** (sangat presisi terhadap target 90%).
+> **Temuan Kunci *Signal vs Noise*:** Pada H+1, *Parsimonious Residual Hybrid* (**16,44%**) hanya berjarak **0,30%** dari batas bawah *Irreducible Noise Floor* (**16,14%**), dan pada horizon utama *Lead-Time* (**11,08%**) mengalahkan keempat rumus baku sekaligus mengalahkan *Standalone XGBoost* (**12,59%**).
 
 ### Hasil Backtest Simulasi Operasional (Desember 2025 — 10 Bahan × 31 Hari)
 
 | Kebijakan Persediaan | Total Stockout Days | Total Spoilage Risk Days (Dairy 14h) | Rata-rata Coverage (Hari) | Total Frekuensi PO |
 | :--- | :---: | :---: | :---: | :---: |
 | Static ROP (Baseline + Manual Buffer 35%) | 2 hari | 1 hari | 5,95 hari | 43 PO |
-| **Dynamic Hybrid AI (P50/P90 + Shelf-Life Cap)** | **1 hari (-50%)** | **0 hari (-100%)** | **5,44 hari (-8,6%)** | **42 PO** |
+| **Dynamic Parsimonious Hybrid AI** | **2 hari** | **0 hari (-100%)** | **5,29 hari (-11,1%)** | **42 PO** |
+
+### Pemisahan Tegas Antarmuka (Zero Overlap)
+- **`ForecastView.tsx` (Next.js — Operasional Harian PIC/Owner):** Bahasa operasional bebas jargon ML, fokus pada status belanja (*Darurat / Segera Pesan / Jadwal Rutin / Aman*), grouping per Kategori & Draft PO per Pemasok (WhatsApp), serta modal pengelolaan Pemasok & MOQ.
+- **`streamlit_app.py` (Python — ML Model Monitoring):** Murni fokus pada *ML Model Monitoring* dalam 3 tab tanpa overlap operasional: (1) *Model Performance & Error Diagnostics* (Val vs Test, Benchmark 7 metode vs Noise Floor, *Actual vs P50/P90*, residual harian & kalibrasi P90 per SKU), (2) *Data Health, Drift & Feature Signal* (Anti-Leakage Gate, *demand drift* Train/Val/Test, *regime multipliers*, *XGBoost P90 feature importance*, dan *live inference sanity check*), serta (3) *Retraining Pipeline & Model Registry* (audit *Quality Gate*, status artefak, trigger *Batch Retraining*, dan tren WAPE lintas versi).
 
 ---
 
@@ -155,7 +159,7 @@ Menjawab kesepakatan rapat poin 1 terkait kapan HPP dihitung dan penanganan fluk
 3. **Saat Transaksi (*HPP Terealisasi & Aktual*):** Mengunci `unit_cost_recorded` pada mutasi `DEDUCT` (`order_items.hpp_per_unit`), lalu menambahkan biaya `WASTE` dan `OPNAME_DIFF` untuk memperoleh **HPP Aktual**.
 
 ### Studi Kasus Nyata: Inflasi Espresso Blend Beska 1 Juli 2025 (`Rp 220 → Rp 233,20/g`)
-Skenario: Stok lama `4.000 g @ Rp 220`, masuk restock baru `5.000 g @ Rp 233,20`, lalu terpakai transaksi `5.500 g` (simulasi tersedia interaktif di Tab 4 Streamlit & fungsi `simulate_cost_valuation`):
+Skenario: Stok lama `4.000 g @ Rp 220`, masuk restock baru `5.000 g @ Rp 233,20`, lalu terpakai transaksi `5.500 g` (simulasi tersedia melalui fungsi `simulate_cost_valuation` & endpoint FastAPI `POST /api/v1/hpp/simulate`):
 
 | Metode Valuasi | Biaya Satuan Aktif | HPP Terealisasi (5.500 g) | Nilai Stok Akhir (3.500 g) | Karakteristik Operasional |
 | :--- | :---: | :---: | :---: | :--- |

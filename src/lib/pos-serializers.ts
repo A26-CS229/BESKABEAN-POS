@@ -128,15 +128,11 @@ export function fromPrismaPaymentMethod(
 }
 
 export function serializeIngredient(row: PrismaIngredient): Ingredient {
-  const physical = Number(row.physicalStock);
-  const reserved = Number(row.reservedStock);
   return {
     id: row.id,
     name: row.name,
     category: fromPrismaIngredientCategory(row.category),
-    stock: physical,
-    reservedStock: reserved,
-    availableStock: Math.max(0, Number((physical - reserved).toFixed(3))),
+    stock: Number(row.physicalStock),
     unit: fromPrismaIngredientUnit(row.unit),
     minStock: Number(row.reorderPoint),
     costPerUnit: Number(row.unitCost),

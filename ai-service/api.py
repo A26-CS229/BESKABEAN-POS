@@ -111,6 +111,9 @@ def get_replenishment(
     dataset = load_operational_data(prefer_db=live_refresh)
     unified_df = build_unified_training_table(dataset=dataset, export_path=None)
     preds = bundle["forecaster"].predict_latest(unified_df)
+    daily_series = bundle["forecaster"].forecast_daily_series(
+        unified_df, horizon_days=14, history_days=21
+    )
     plan = generate_replenishment_plan(
         predictions_df=preds,
         ingredients_df=dataset.ingredients,
@@ -119,6 +122,10 @@ def get_replenishment(
         data_source=dataset.source,
         review_period_override=review_period_days,
         include_shrinkage_buffer=include_shrinkage_buffer,
+        recipes_df=dataset.recipes,
+        order_items_df=dataset.order_items,
+        orders_df=dataset.orders,
+        daily_series_by_ing=daily_series,
     )
     plan["model_version"] = bundle.get("model_version")
     return plan

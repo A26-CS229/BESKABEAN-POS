@@ -1,12 +1,18 @@
 import { NextResponse, connection } from "next/server";
 import { prisma } from "@/lib/prisma";
-import { BASELINE_INGREDIENTS, fromPrismaIngredientUnit } from "@/lib/pos-baseline";
+import {
+  BASELINE_INGREDIENTS,
+  BASELINE_MENUS,
+  BASELINE_RECIPES,
+  fromPrismaIngredientUnit,
+} from "@/lib/pos-baseline";
 import { fromPrismaIngredientCategory } from "@/lib/pos-serializers";
 import {
   buildHybridForecastResponse,
   readLatestArtifact,
   readPolicyFile,
   type LiveIngredientSnapshot,
+  type LiveMenuRecipeSnapshot,
 } from "@/lib/replenishment-bridge";
 
 async function loadLiveIngredients(): Promise<LiveIngredientSnapshot[]> {
@@ -44,13 +50,47 @@ async function loadLiveIngredients(): Promise<LiveIngredientSnapshot[]> {
   }));
 }
 
+async function loadLiveMenus(): Promise<LiveMenuRecipeSnapshot[]> {
+  try {
+    const rows = await prisma.menu.findMany({
+      where: { isActive: true },
+      include: { recipes: true },
+      orderBy: { id: "asc" },
+    });
+    if (rows.length > 0) {
+      return rows.map((row) => ({
+        id: row.id,
+        name: row.name,
+        unitPrice: Number(row.unitPrice),
+        recipes: row.recipes.map((rec) => ({
+          ingredientId: rec.ingredientId,
+          qtyRequired: Number(rec.qtyRequired),
+        })),
+      }));
+    }
+  } catch (error) {
+    console.warn("GET /api/ai/forecast: PostgreSQL menus unavailable, using baseline recipes:", error);
+  }
+
+  return BASELINE_MENUS.filter((m) => m.isActive).map((m) => ({
+    id: m.id,
+    name: m.name,
+    unitPrice: m.unitPrice,
+    recipes: BASELINE_RECIPES.filter((r) => r.menuId === m.id).map((r) => ({
+      ingredientId: r.ingredientId,
+      qtyRequired: r.qtyRequired,
+    })),
+  }));
+}
+
 export async function GET() {
   await connection();
 
   try {
-    const [policy, liveIngredients] = await Promise.all([
+    const [policy, liveIngredients, liveMenus] = await Promise.all([
       readPolicyFile(),
       loadLiveIngredients(),
+      loadLiveMenus(),
     ]);
 
     // 1. Optional live HTTP bridge if AI_SERVICE_URL (FastAPI) is configured
@@ -70,7 +110,8 @@ export async function GET() {
             liveIngredients,
             upstreamJson,
             policy,
-            "ai_service_http"
+            "ai_service_http",
+            liveMenus
           );
           return NextResponse.json(payload);
         }
@@ -79,13 +120,14 @@ export async function GET() {
       }
     }
 
-    // 2. Primary local/serverless bridge: Hybrid ML artifact + live PostgreSQL stock
+    // 2. Primary local/serverless bridge: Hybrid ML artifact + live PostgreSQL stock & menus
     const artifact = await readLatestArtifact();
     const payload = buildHybridForecastResponse(
       liveIngredients,
       artifact,
       policy,
-      artifact ? "hybrid_artifact_live_db" : "fallback_baseline"
+      artifact ? "hybrid_artifact_live_db" : "fallback_baseline",
+      liveMenus
     );
 
     return NextResponse.json(payload);

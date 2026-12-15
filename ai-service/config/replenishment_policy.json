@@ -1,8 +1,11 @@
 {
   "version": "1.0.0",
-  "updated_at": "2026-12-13T13:45:00+07:00",
+  "updated_at": "2026-12-15T11:01:08.908Z",
   "warehouse_rules": {
-    "routine_po_days": ["Monday", "Thursday"],
+    "routine_po_days": [
+      "Monday",
+      "Thursday"
+    ],
     "routine_po_time_wib": "07:15",
     "emergency_rop_ratio_threshold": 0.65,
     "shrinkage_tolerance_pct": 2.5,
@@ -18,7 +21,9 @@
     {
       "supplier_id": "SUP01",
       "supplier_name": "PT Nusantara Roaster Supply",
-      "category_focus": ["coffee"],
+      "category_focus": [
+        "coffee"
+      ],
       "lead_time_days": 3,
       "delivery_schedule": "Senin & Kamis 07:15 WIB (Emergency: Sabtu/Minggu)",
       "contact_pic": "Divisi Roastery & Distribusi",
@@ -28,7 +33,9 @@
     {
       "supplier_id": "SUP02",
       "supplier_name": "CV Segar Dairy Mandiri",
-      "category_focus": ["dairy"],
+      "category_focus": [
+        "dairy"
+      ],
       "lead_time_days": 2,
       "delivery_schedule": "Senin & Kamis 07:15 WIB (Chiller Delivery 2-4C)",
       "contact_pic": "Admin Cold-Chain Dairy",
@@ -38,7 +45,10 @@
     {
       "supplier_id": "SUP03",
       "supplier_name": "UD Aren & Sirup Lokal",
-      "category_focus": ["sweetener", "flavor"],
+      "category_focus": [
+        "sweetener",
+        "flavor"
+      ],
       "lead_time_days": 3,
       "delivery_schedule": "Senin & Kamis 07:15 WIB",
       "contact_pic": "Tim Penjualan Sirup & Aren",
@@ -48,7 +58,10 @@
     {
       "supplier_id": "SUP04",
       "supplier_name": "PT Flavora Powder Indonesia",
-      "category_focus": ["dairy", "other"],
+      "category_focus": [
+        "dairy",
+        "other"
+      ],
       "lead_time_days": 4,
       "delivery_schedule": "Senin & Kamis 07:15 WIB",
       "contact_pic": "Sales Powder Specialty",
@@ -58,7 +71,9 @@
     {
       "supplier_id": "SUP05",
       "supplier_name": "CV Kemas Prima",
-      "category_focus": ["packaging"],
+      "category_focus": [
+        "packaging"
+      ],
       "lead_time_days": 3,
       "delivery_schedule": "Senin & Kamis 07:15 WIB",
       "contact_pic": "Order Desk Packaging",

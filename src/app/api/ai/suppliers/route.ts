@@ -1,6 +1,7 @@
 import { NextResponse, connection } from "next/server";
 import { readPolicyFile, writePolicyFile } from "@/lib/replenishment-bridge";
-import type { IngredientCategory, SupplierRecord } from "@/types";
+import type { IngredientCategory } from "@/types";
+import type { SupplierRecord } from "@/types/forecast";
 
 const VALID_CATEGORIES: IngredientCategory[] = [
   "coffee",

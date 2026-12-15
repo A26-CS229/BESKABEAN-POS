@@ -1,16 +1,26 @@
 import { readFile, writeFile, mkdir } from "node:fs/promises";
 import path from "node:path";
+import type { IngredientCategory } from "@/types";
 import type {
-  AIForecastItem,
   CategoryOrderGroup,
+  DailyActualPoint,
+  DailyForecastPoint,
   ForecastUrgency,
+  HybridForecastItem,
   HybridForecastResponse,
-  IngredientCategory,
   IngredientProcurementRule,
+  ProductionCapacityMenu,
+  ProductionCapacityPayload,
+  RecipeReadinessItem,
+  StockSimDayPoint,
   SupplierOrderGroup,
   SupplierRecord,
-} from "@/types";
-import { BASELINE_DAILY_USAGE_BY_INGREDIENT } from "@/lib/pos-baseline";
+} from "@/types/forecast";
+import {
+  BASELINE_DAILY_USAGE_BY_INGREDIENT,
+  BASELINE_MENUS,
+  BASELINE_RECIPES,
+} from "@/lib/pos-baseline";
 
 export interface ReplenishmentPolicyFile {
   version: string;
@@ -60,13 +70,32 @@ interface RawArtifactItem {
   days_until_depleted: number;
   urgency: ForecastUrgency;
   po_schedule_action: string;
+  raw_order_qty?: number;
   recommended_order_qty: number;
   estimated_po_cost_rp: number;
   estimated_overstock_savings_rp: number;
   shelf_life_capped: boolean;
   overstock_risk_note?: string | null;
+  rolling_7d_shrinkage_rate_pct?: number;
+  lead_time_weekend_days?: number;
+  lead_time_payday_days?: number;
+  projected_stockout_date?: string | null;
   sku_test_wape_pct?: number | null;
   confidence_score: number;
+  demand_history_21d?: Array<{
+    date: string;
+    actual_qty: number;
+    is_weekend: number;
+    is_payday: number;
+  }>;
+  demand_forecast_14d?: Array<{
+    date: string;
+    day_offset: number;
+    pred_p50: number;
+    pred_p90: number;
+    is_weekend: number;
+    is_payday: number;
+  }>;
 }
 
 interface RawArtifactPayload {
@@ -84,6 +113,12 @@ interface RawArtifactPayload {
     hybrid_lead_time_p90_coverage_pct?: number | null;
   };
   items: RawArtifactItem[];
+  production_capacity?: {
+    menus?: Array<{
+      menu_id: string;
+      sales_mix_pct: number;
+    }>;
+  } | null;
 }
 
 export interface LiveIngredientSnapshot {
@@ -97,6 +132,312 @@ export interface LiveIngredientSnapshot {
   unitCost: number;
   shelfLifeDays: number;
   supplierLeadTimeDays: number;
+}
+
+export interface LiveMenuRecipeSnapshot {
+  id: string;
+  name: string;
+  unitPrice: number;
+  recipes: Array<{
+    ingredientId: string;
+    qtyRequired: number;
+  }>;
+}
+
+const DEFAULT_SALES_MIX_PCT: Record<string, number> = {
+  MN01: 17.94,
+  MN02: 16.01,
+  MN03: 11.76,
+  MN04: 8.07,
+  MN05: 6.64,
+  MN06: 9.37,
+  MN07: 9.25,
+  MN08: 6.75,
+  MN09: 6.01,
+  MN10: 8.33,
+};
+
+function getBaselineMenusWithRecipes(): LiveMenuRecipeSnapshot[] {
+  return BASELINE_MENUS.filter((m) => m.isActive).map((menu) => ({
+    id: menu.id,
+    name: menu.name,
+    unitPrice: menu.unitPrice,
+    recipes: BASELINE_RECIPES.filter((r) => r.menuId === menu.id).map((r) => ({
+      ingredientId: r.ingredientId,
+      qtyRequired: r.qtyRequired,
+    })),
+  }));
+}
+
+function allocateSharedStock(
+  stockMap: Record<string, number>,
+  recipesByMenu: Record<string, Array<{ ingredientId: string; qtyRequired: number }>>,
+  mixWeights: Record<string, number>
+): {
+  firstBottleneckId: string | null;
+  strictFullMenuPortions: number;
+  realisticByMenu: Record<string, number>;
+} {
+  const menuIds = Object.keys(recipesByMenu).sort();
+  if (menuIds.length === 0) {
+    return { firstBottleneckId: null, strictFullMenuPortions: 0, realisticByMenu: {} };
+  }
+
+  const totalW = menuIds.reduce((s, m) => s + Math.max(0, mixWeights[m] ?? 0), 0);
+  const normMix: Record<string, number> = {};
+  for (const m of menuIds) {
+    normMix[m] = totalW > 0 ? Math.max(0, mixWeights[m] ?? 0) / totalW : 1 / menuIds.length;
+  }
+
+  // 1. Strict full-menu limit before 1st ingredient bottleneck runs out
+  const ingPerCup: Record<string, number> = {};
+  for (const m of menuIds) {
+    const w = normMix[m];
+    for (const comp of recipesByMenu[m]) {
+      ingPerCup[comp.ingredientId] = (ingPerCup[comp.ingredientId] ?? 0) + w * comp.qtyRequired;
+    }
+  }
+
+  let firstBottleneckId: string | null = null;
+  let minTotalCups = Number.POSITIVE_INFINITY;
+  for (const iid of Object.keys(ingPerCup).sort()) {
+    const req = ingPerCup[iid];
+    if (req <= 0) continue;
+    const limit = Math.max(0, stockMap[iid] ?? 0) / req;
+    if (limit < minTotalCups) {
+      minTotalCups = limit;
+      firstBottleneckId = iid;
+    }
+  }
+  const strictFullMenuPortions = Number.isFinite(minTotalCups) ? Math.floor(minTotalCups) : 0;
+
+  // 2. Realistic cafe continuity allocation
+  const rem: Record<string, number> = {};
+  for (const [iid, val] of Object.entries(stockMap)) {
+    rem[iid] = Math.max(0, val);
+  }
+  const alloc: Record<string, number> = {};
+  for (const m of menuIds) alloc[m] = 0;
+
+  const canMake = (menuId: string, qtyCups: number): boolean => {
+    const comps = recipesByMenu[menuId];
+    if (!comps || comps.length === 0) return false;
+    return comps.every((c) => (rem[c.ingredientId] ?? 0) + 1e-9 >= c.qtyRequired * qtyCups);
+  };
+
+  let active = menuIds.filter((m) => canMake(m, 1));
+  while (active.length > 0) {
+    const wSum = active.reduce((s, m) => s + normMix[m], 0);
+    const ingReq: Record<string, number> = {};
+    for (const m of active) {
+      const w = wSum > 0 ? normMix[m] / wSum : 1 / active.length;
+      for (const comp of recipesByMenu[m]) {
+        ingReq[comp.ingredientId] = (ingReq[comp.ingredientId] ?? 0) + w * comp.qtyRequired;
+      }
+    }
+
+    let maxBatch = Number.POSITIVE_INFINITY;
+    for (const [iid, req] of Object.entries(ingReq)) {
+      if (req > 0) {
+        maxBatch = Math.min(maxBatch, (rem[iid] ?? 0) / req);
+      }
+    }
+
+    const orderByMix = [...active].sort((a, b) => {
+      if (normMix[b] !== normMix[a]) return normMix[b] - normMix[a];
+      return a.localeCompare(b);
+    });
+
+    let progressed = false;
+    if (Number.isFinite(maxBatch) && maxBatch >= 1) {
+      for (const m of orderByMix) {
+        const w = wSum > 0 ? normMix[m] / wSum : 1 / active.length;
+        const addQ = Math.floor(maxBatch * w);
+        if (addQ > 0 && canMake(m, addQ)) {
+          for (const comp of recipesByMenu[m]) {
+            rem[comp.ingredientId] = Math.max(0, (rem[comp.ingredientId] ?? 0) - comp.qtyRequired * addQ);
+          }
+          alloc[m] += addQ;
+          progressed = true;
+        }
+      }
+    }
+
+    if (!progressed) {
+      for (const m of orderByMix) {
+        if (canMake(m, 1)) {
+          for (const comp of recipesByMenu[m]) {
+            rem[comp.ingredientId] = Math.max(0, (rem[comp.ingredientId] ?? 0) - comp.qtyRequired);
+          }
+          alloc[m] += 1;
+          progressed = true;
+        }
+      }
+    }
+
+    if (!progressed) break;
+    active = active.filter((m) => canMake(m, 1));
+  }
+
+  return {
+    firstBottleneckId,
+    strictFullMenuPortions,
+    realisticByMenu: alloc,
+  };
+}
+
+export function buildProductionCapacity(
+  items: HybridForecastItem[],
+  menusInput: LiveMenuRecipeSnapshot[],
+  artifact: RawArtifactPayload | null
+): ProductionCapacityPayload | null {
+  const validMenus = menusInput.filter((m) => m.recipes.length > 0);
+  if (validMenus.length === 0 || items.length === 0) return null;
+
+  const ingMap = new Map(items.map((it) => [it.ingredientId, it]));
+  const artifactMix = new Map(
+    (artifact?.production_capacity?.menus ?? []).map((m) => [m.menu_id, m.sales_mix_pct])
+  );
+
+  const rawMix: Record<string, number> = {};
+  const recipesByMenu: Record<string, Array<{ ingredientId: string; qtyRequired: number }>> = {};
+  for (const menu of validMenus) {
+    recipesByMenu[menu.id] = menu.recipes.map((r) => ({
+      ingredientId: r.ingredientId,
+      qtyRequired: Math.max(1e-6, Number(r.qtyRequired)),
+    }));
+    rawMix[menu.id] = artifactMix.get(menu.id) ?? DEFAULT_SALES_MIX_PCT[menu.id] ?? 10;
+  }
+
+  const totalRawMix = Object.values(rawMix).reduce((s, v) => s + v, 0);
+  const normMixPct: Record<string, number> = {};
+  for (const m of validMenus) {
+    normMixPct[m.id] = totalRawMix > 0 ? (rawMix[m.id] / totalRawMix) * 100 : 100 / validMenus.length;
+  }
+
+  const availStockMap: Record<string, number> = {};
+  const postStockMap: Record<string, number> = {};
+  for (const it of items) {
+    availStockMap[it.ingredientId] = it.availableStock;
+    postStockMap[it.ingredientId] = it.availableStock + Math.max(0, it.recommendedRestockQty);
+  }
+
+  const curAlloc = allocateSharedStock(availStockMap, recipesByMenu, normMixPct);
+  const postAlloc = allocateSharedStock(postStockMap, recipesByMenu, normMixPct);
+
+  const menusOut: ProductionCapacityMenu[] = validMenus.map((menu) => {
+    const comps = recipesByMenu[menu.id];
+    const hpp = comps.reduce((sum, c) => {
+      const ing = ingMap.get(c.ingredientId);
+      return sum + c.qtyRequired * (ing?.unitCost ?? 0);
+    }, 0);
+    const grossMarginPct =
+      menu.unitPrice > 0 ? Number((((menu.unitPrice - hpp) / menu.unitPrice) * 100).toFixed(1)) : 0;
+
+    const readiness: RecipeReadinessItem[] = comps
+      .map((c) => {
+        const ing = ingMap.get(c.ingredientId);
+        const avail = ing?.availableStock ?? 0;
+        const unitCost = ing?.unitCost ?? 0;
+        const supported = Math.floor(avail / c.qtyRequired);
+        return {
+          ingredientId: c.ingredientId,
+          ingredientName: ing?.ingredientName ?? c.ingredientId,
+          qtyRequired: Number(c.qtyRequired.toFixed(3)),
+          unit: ing?.unit ?? "pcs",
+          availableStock: Number(avail.toFixed(2)),
+          supportedPortions: supported,
+          isBottleneck: false,
+          costContributionRp: Number((c.qtyRequired * unitCost).toFixed(2)),
+        };
+      })
+      .sort((a, b) =>
+        a.supportedPortions !== b.supportedPortions
+          ? a.supportedPortions - b.supportedPortions
+          : a.ingredientId.localeCompare(b.ingredientId)
+      );
+
+    readiness[0].isBottleneck = true;
+    const maxIndep = readiness[0].supportedPortions;
+    const postMaxIndep = comps.reduce((minP, c) => {
+      const postAvail = postStockMap[c.ingredientId] ?? 0;
+      return Math.min(minP, Math.floor(postAvail / c.qtyRequired));
+    }, Number.POSITIVE_INFINITY);
+
+    return {
+      menuId: menu.id,
+      menuName: menu.name,
+      unitPrice: Number(menu.unitPrice.toFixed(2)),
+      hppPerUnit: Number(hpp.toFixed(2)),
+      grossMarginPct,
+      salesMixPct: Number(normMixPct[menu.id].toFixed(2)),
+      maxIndependentPortions: maxIndep,
+      bottleneckIngredientId: readiness[0].ingredientId,
+      bottleneckIngredientName: readiness[0].ingredientName,
+      realisticSharedPortions: curAlloc.realisticByMenu[menu.id] ?? 0,
+      postRestockMaxPortions: Number.isFinite(postMaxIndep) ? postMaxIndep : 0,
+      postRestockSharedPortions: postAlloc.realisticByMenu[menu.id] ?? 0,
+      recipeReadiness: readiness,
+    };
+  });
+
+  menusOut.sort((a, b) => {
+    if (a.maxIndependentPortions !== b.maxIndependentPortions) {
+      return a.maxIndependentPortions - b.maxIndependentPortions;
+    }
+    if (a.realisticSharedPortions !== b.realisticSharedPortions) {
+      return a.realisticSharedPortions - b.realisticSharedPortions;
+    }
+    return a.menuId.localeCompare(b.menuId);
+  });
+
+  const totCurPortions = menusOut.reduce((s, m) => s + m.realisticSharedPortions, 0);
+  const totCurHpp = Number(
+    menusOut.reduce((s, m) => s + m.realisticSharedPortions * m.hppPerUnit, 0).toFixed(2)
+  );
+  const totCurRev = Number(
+    menusOut.reduce((s, m) => s + m.realisticSharedPortions * m.unitPrice, 0).toFixed(2)
+  );
+
+  const totPostPortions = menusOut.reduce((s, m) => s + m.postRestockSharedPortions, 0);
+  const totPostHpp = Number(
+    menusOut.reduce((s, m) => s + m.postRestockSharedPortions * m.hppPerUnit, 0).toFixed(2)
+  );
+  const totPostRev = Number(
+    menusOut.reduce((s, m) => s + m.postRestockSharedPortions * m.unitPrice, 0).toFixed(2)
+  );
+
+  const mostConstrained = menusOut[0];
+  const firstBnName = curAlloc.firstBottleneckId
+    ? (ingMap.get(curAlloc.firstBottleneckId)?.ingredientName ?? curAlloc.firstBottleneckId)
+    : "-";
+  const postFirstBnName = postAlloc.firstBottleneckId
+    ? (ingMap.get(postAlloc.firstBottleneckId)?.ingredientName ?? postAlloc.firstBottleneckId)
+    : "-";
+
+  return {
+    summary: {
+      totalMenus: menusOut.length,
+      totalRealisticPortionsCurrent: totCurPortions,
+      strictFullMenuPortionsCurrent: curAlloc.strictFullMenuPortions,
+      firstBottleneckIngredientId: curAlloc.firstBottleneckId,
+      firstBottleneckIngredientName: firstBnName,
+      totalHppCurrentRp: totCurHpp,
+      totalPotentialRevenueCurrentRp: totCurRev,
+      totalGrossProfitCurrentRp: Number((totCurRev - totCurHpp).toFixed(2)),
+      totalRealisticPortionsPostRestock: totPostPortions,
+      strictFullMenuPortionsPostRestock: postAlloc.strictFullMenuPortions,
+      additionalPortionsAfterRestock: Math.max(0, totPostPortions - totCurPortions),
+      postRestockFirstBottleneckName: postFirstBnName,
+      totalHppPostRestockRp: totPostHpp,
+      totalPotentialRevenuePostRestockRp: totPostRev,
+      additionalRevenueAfterRestockRp: Number(Math.max(0, totPostRev - totCurRev).toFixed(2)),
+      mostConstrainedMenuName: mostConstrained?.menuName ?? "-",
+      mostConstrainedMaxPortions: mostConstrained?.maxIndependentPortions ?? 0,
+      mostConstrainedBottleneckName: mostConstrained?.bottleneckIngredientName ?? "-",
+    },
+    menus: menusOut,
+  };
 }
 
 const POLICY_FILE_PATH = path.join(
@@ -188,7 +529,8 @@ export function buildHybridForecastResponse(
   liveIngredients: LiveIngredientSnapshot[],
   artifact: RawArtifactPayload | null,
   policy: ReplenishmentPolicyFile,
-  sourceMode: HybridForecastResponse["sourceMode"]
+  sourceMode: HybridForecastResponse["sourceMode"],
+  liveMenus?: LiveMenuRecipeSnapshot[]
 ): HybridForecastResponse {
   const supplierMap = new Map(policy.suppliers.map((s) => [s.supplier_id, s]));
   const artifactMap = new Map(
@@ -198,7 +540,7 @@ export function buildHybridForecastResponse(
   const emergencyRatio = rules.emergency_rop_ratio_threshold ?? 0.65;
   const maxSlRatio = rules.max_shelf_life_coverage_ratio ?? 0.7;
 
-  const items: AIForecastItem[] = liveIngredients.map((ing) => {
+  const items: HybridForecastItem[] = liveIngredients.map((ing) => {
     const art = artifactMap.get(ing.id);
     const proc = policy.ingredient_procurement[ing.id];
     const category = (proc?.category ?? art?.category ?? ing.category ?? "other") as IngredientCategory;
@@ -255,6 +597,7 @@ export function buildHybridForecastResponse(
     }
 
     let recommendedRestockQty = 0;
+    let rawOrderQty = 0;
     let shelfLifeCapped = false;
     let overstockRiskNote: string | null = null;
 
@@ -264,12 +607,12 @@ export function buildHybridForecastResponse(
         shelfLifeCapQty
       );
       targetOrderUpTo = Math.max(targetOrderUpTo, Math.min(dynamicRop, shelfLifeCapQty));
-      let rawQty = Math.max(0, targetOrderUpTo - availableStock);
-      if (rawQty <= 0 && (urgency === "emergency" || urgency === "critical")) {
-        rawQty = Math.max(0, predLeadTimeP50 + avgDailyUsage * reviewDays - availableStock);
+      rawOrderQty = Math.max(0, targetOrderUpTo - availableStock);
+      if (rawOrderQty <= 0 && (urgency === "emergency" || urgency === "critical")) {
+        rawOrderQty = Math.max(0, predLeadTimeP50 + avgDailyUsage * reviewDays - availableStock);
       }
 
-      const roundedQty = roundToMoqAndStep(rawQty, moq, orderStep);
+      const roundedQty = roundToMoqAndStep(rawOrderQty, moq, orderStep);
       const expectedOnArrival = Math.max(0, availableStock - predLeadTimeP50);
       const postArrivalStock = expectedOnArrival + roundedQty;
 
@@ -293,6 +636,97 @@ export function buildHybridForecastResponse(
 
     const estimatedPoCostRp = Math.round(recommendedRestockQty * unitCost);
     const estimatedOverstockSavingsRp = Math.round(recommendedRestockQty * 0.35 * unitCost);
+    const rolling7dShrinkageRatePct = Number((art?.rolling_7d_shrinkage_rate_pct ?? 0).toFixed(2));
+    const shrinkTol = rules.shrinkage_tolerance_pct ?? 2.5;
+    const shrinkMultiplier = 1 + Math.min(Math.max(0, rolling7dShrinkageRatePct), shrinkTol) / 100;
+
+    // Continuous 21d actual history + 14d calendar-aware Hybrid forecast series
+    const refDateStr =
+      artifact?.forecast_reference_date ?? new Date().toISOString().slice(0, 10);
+    const demandHistory21d: DailyActualPoint[] = (art?.demand_history_21d ?? []).map((p) => ({
+      date: p.date,
+      actualQty: Number(p.actual_qty),
+      isWeekend: Boolean(p.is_weekend),
+      isPayday: Boolean(p.is_payday),
+    }));
+
+    const demandForecast14d: DailyForecastPoint[] =
+      art?.demand_forecast_14d && art.demand_forecast_14d.length > 0
+        ? art.demand_forecast_14d.map((p) => ({
+            date: p.date,
+            dayOffset: p.day_offset,
+            predP50: Number(p.pred_p50),
+            predP90: Number(p.pred_p90),
+            isWeekend: Boolean(p.is_weekend),
+            isPayday: Boolean(p.is_payday),
+          }))
+        : Array.from({ length: 14 }, (_, idx) => {
+            const d = new Date(`${refDateStr}T00:00:00Z`);
+            d.setUTCDate(d.getUTCDate() + idx + 1);
+            const dow = d.getUTCDay(); // 0=Sun, 5=Fri, 6=Sat
+            const dom = d.getUTCDate();
+            const isWeekend = dow === 0 || dow === 5 || dow === 6;
+            const isPayday = dom >= 25 || dom <= 5;
+            const mult =
+              isWeekend && isPayday ? 1.38 : isWeekend ? 1.16 : isPayday ? 0.9 : 0.77;
+            const p50 = Number((avgDailyUsage * mult).toFixed(1));
+            return {
+              date: d.toISOString().slice(0, 10),
+              dayOffset: idx + 1,
+              predP50: p50,
+              predP90: Number((p50 * 1.24).toFixed(1)),
+              isWeekend,
+              isPayday,
+            };
+          });
+
+    // Live calendar-aware 14-day stock simulation using live availableStock & recommendedRestockQty
+    const refDt = new Date(`${refDateStr}T00:00:00Z`);
+    const refDow = refDt.getUTCDay();
+    const refDom = refDt.getUTCDate();
+    const stockSimulation14d: StockSimDayPoint[] = [
+      {
+        dayOffset: 0,
+        date: refDateStr,
+        isWeekend: refDow === 0 || refDow === 5 || refDow === 6,
+        isPayday: refDom >= 25 || refDom <= 5,
+        stockNoOrderP50: Number(availableStock.toFixed(1)),
+        stockWithOrderP50: Number(availableStock.toFixed(1)),
+        stockWithOrderP90: Number(availableStock.toFixed(1)),
+      },
+    ];
+    let simNoP50 = availableStock;
+    let simWithP50 = availableStock;
+    let simWithP90 = availableStock;
+    let projectedStockoutDate: string | null = null;
+
+    for (const pt of demandForecast14d) {
+      const demP50 = pt.predP50 * shrinkMultiplier;
+      const demP90 = pt.predP90 * shrinkMultiplier;
+      simNoP50 = Math.max(0, simNoP50 - demP50);
+      if (simNoP50 <= 0 && projectedStockoutDate === null) {
+        projectedStockoutDate = pt.date;
+      }
+      simWithP50 = Math.max(0, simWithP50 - demP50);
+      simWithP90 = Math.max(0, simWithP90 - demP90);
+      if (pt.dayOffset === leadTimeDays && recommendedRestockQty > 0) {
+        simWithP50 += recommendedRestockQty;
+        simWithP90 += recommendedRestockQty;
+      }
+      stockSimulation14d.push({
+        dayOffset: pt.dayOffset,
+        date: pt.date,
+        isWeekend: pt.isWeekend,
+        isPayday: pt.isPayday,
+        stockNoOrderP50: Number(simNoP50.toFixed(1)),
+        stockWithOrderP50: Number(simWithP50.toFixed(1)),
+        stockWithOrderP90: Number(simWithP90.toFixed(1)),
+      });
+    }
+
+    const ltSlice = demandForecast14d.slice(0, Math.max(1, leadTimeDays));
+    const leadTimeWeekendDays = ltSlice.filter((d) => d.isWeekend).length;
+    const leadTimePaydayDays = ltSlice.filter((d) => d.isPayday).length;
 
     return {
       ingredientId: ing.id,
@@ -309,8 +743,12 @@ export function buildHybridForecastResponse(
       staticRop,
       dynamicRop,
       dynamicSafetyStock,
+      shelfLifeCapQty: Number(shelfLifeCapQty.toFixed(2)),
       shelfLifeDays,
       supplierLeadTimeDays: leadTimeDays,
+      reviewPeriodDays: reviewDays,
+      reviewPeriodDemand: Number((avgDailyUsage * reviewDays).toFixed(2)),
+      rawOrderQty: Number(rawOrderQty.toFixed(2)),
       daysUntilDepleted,
       recommendedRestockQty,
       moq,
@@ -324,9 +762,16 @@ export function buildHybridForecastResponse(
       poScheduleAction,
       shelfLifeCapped,
       overstockRiskNote,
+      rolling7dShrinkageRatePct,
+      leadTimeWeekendDays,
+      leadTimePaydayDays,
+      projectedStockoutDate,
       skuTestWapePct: art?.sku_test_wape_pct ?? null,
       urgency,
       confidenceScore: art?.confidence_score ?? 0.9,
+      demandHistory21d,
+      demandForecast14d,
+      stockSimulation14d,
     };
   });
 
@@ -418,5 +863,10 @@ export function buildHybridForecastResponse(
     bySupplier,
     suppliers: policy.suppliers,
     ingredientProcurement: policy.ingredient_procurement,
+    productionCapacity: buildProductionCapacity(
+      items,
+      liveMenus && liveMenus.length > 0 ? liveMenus : getBaselineMenusWithRecipes(),
+      artifact
+    ),
   };
 }
