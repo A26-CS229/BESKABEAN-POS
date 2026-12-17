@@ -22,7 +22,7 @@ const DEMO_ACCOUNTS = [
     label: 'Owner / PIC',
     scope: 'Dashboard penuh, Stok & Opname, Resep & HPP, Forecast AI, Chatbot (tanpa POS)',
     icon: ShieldCheck,
-    badgeClass: 'bg-amber-50 text-amber-800 border-amber-200',
+    badgeClass: 'bg-accent-soft text-accent border-accent-border',
   },
   {
     username: 'kasir',
@@ -30,7 +30,7 @@ const DEMO_ACCOUNTS = [
     label: 'Kasir',
     scope: 'Kasir POS (Auto-BOM) + Ringkasan Operasional Dashboard terbatas',
     icon: ShoppingCart,
-    badgeClass: 'bg-emerald-50 text-emerald-800 border-emerald-200',
+    badgeClass: 'bg-status-success-bg text-status-success-text border-status-success-border',
   },
   {
     username: 'developer',
@@ -38,7 +38,7 @@ const DEMO_ACCOUNTS = [
     label: 'Developer',
     scope: 'Full Access seluruh modul termasuk POS, Analitik, AI, dan Reset Demo',
     icon: Terminal,
-    badgeClass: 'bg-slate-100 text-slate-800 border-slate-200',
+    badgeClass: 'bg-surface-muted text-ink-secondary border-line-strong',
   },
 ] as const;
 
@@ -91,28 +91,28 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-stone-50 flex items-center justify-center p-4">
+    <main className="min-h-screen bg-canvas flex items-center justify-center p-4">
       <div className="w-full max-w-md space-y-5">
         {/* Brand Header */}
         <div className="text-center space-y-2">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-slate-900 text-amber-400 shadow-sm">
+          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand text-highlight shadow-sm">
             <Coffee className="h-6 w-6" />
           </div>
           <div>
-            <h1 className="text-2xl font-bold tracking-tight text-slate-900">
+            <h1 className="text-2xl font-bold tracking-tight text-ink">
               BeskaBean POS
             </h1>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <p className="text-xs text-ink-muted mt-0.5">
               Outlet UPN Veteran Jakarta &bull; Sistem Stok, HPP &amp; Prediksi AI
             </p>
           </div>
         </div>
 
         {/* Login Form Card */}
-        <div className="rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-5">
+        <div className="card-soft rounded-2xl p-6 space-y-5">
           <div>
-            <h2 className="text-base font-bold text-slate-900">Masuk ke Akun Anda</h2>
-            <p className="text-xs text-slate-500 mt-0.5">
+            <h2 className="text-base font-bold text-ink">Masuk ke Akun Anda</h2>
+            <p className="text-xs text-ink-muted mt-0.5">
               Hak akses halaman disesuaikan otomatis dengan peran akun (Owner, Kasir, atau Developer).
             </p>
           </div>
@@ -120,9 +120,9 @@ export default function LoginPage() {
           {errorMessage && (
             <div
               role="alert"
-              className="rounded-xl border border-rose-200 bg-rose-50 px-3.5 py-2.5 text-xs text-rose-800 flex items-start gap-2"
+              className="rounded-xl border border-status-danger-border bg-status-danger-bg px-3.5 py-2.5 text-xs text-status-danger-text flex items-start gap-2"
             >
-              <AlertCircle className="h-4 w-4 text-rose-600 shrink-0 mt-0.5" />
+              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
               <span>{errorMessage}</span>
             </div>
           )}
@@ -131,12 +131,12 @@ export default function LoginPage() {
             <div className="space-y-1.5">
               <label
                 htmlFor="username"
-                className="block text-xs font-semibold text-slate-700"
+                className="block text-xs font-semibold text-ink-secondary"
               >
                 Username
               </label>
               <div className="relative">
-                <User className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <User className="absolute left-3 top-3 h-4 w-4 text-ink-muted" />
                 <input
                   id="username"
                   type="text"
@@ -145,7 +145,7 @@ export default function LoginPage() {
                   value={username}
                   onChange={(e) => setUsername(e.target.value)}
                   placeholder="owner / kasir / developer"
-                  className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-3 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                  className="w-full rounded-xl border border-line-strong bg-surface py-2.5 pl-9 pr-3 text-sm text-ink placeholder:text-ink-muted/70 focus:border-accent focus:outline-none"
                 />
               </div>
             </div>
@@ -153,12 +153,12 @@ export default function LoginPage() {
             <div className="space-y-1.5">
               <label
                 htmlFor="password"
-                className="block text-xs font-semibold text-slate-700"
+                className="block text-xs font-semibold text-ink-secondary"
               >
                 Password
               </label>
               <div className="relative">
-                <Lock className="absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
+                <Lock className="absolute left-3 top-3 h-4 w-4 text-ink-muted" />
                 <input
                   id="password"
                   type={showPassword ? 'text' : 'password'}
@@ -167,13 +167,13 @@ export default function LoginPage() {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="Masukkan password"
-                  className="w-full rounded-xl border border-slate-300 bg-white py-2 pl-9 pr-10 text-sm text-slate-900 placeholder:text-slate-400 focus:border-slate-900 focus:outline-none"
+                  className="w-full rounded-xl border border-line-strong bg-surface py-2.5 pl-9 pr-11 text-sm text-ink placeholder:text-ink-muted/70 focus:border-accent focus:outline-none"
                 />
                 <button
                   type="button"
                   onClick={() => setShowPassword((prev) => !prev)}
                   aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
-                  className="absolute right-2.5 top-2.5 text-slate-400 hover:text-slate-700"
+                  className="absolute right-1.5 top-1.5 h-8 w-8 flex items-center justify-center rounded-lg text-ink-muted hover:text-ink"
                 >
                   {showPassword ? (
                     <EyeOff className="h-4 w-4" />
@@ -187,7 +187,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={isSubmitting || !username.trim() || !password}
-              className="w-full rounded-xl bg-slate-900 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 transition flex items-center justify-center gap-2 shadow-2xs"
+              className="w-full rounded-xl bg-brand py-2.5 min-h-[44px] text-sm font-semibold text-brand-text hover:bg-brand-hover disabled:opacity-60 transition flex items-center justify-center gap-2 shadow-xs"
             >
               <LogIn className="h-4 w-4" />
               <span>{isSubmitting ? 'Memverifikasi...' : 'Masuk'}</span>
@@ -197,8 +197,8 @@ export default function LoginPage() {
 
         {/* Demo Role Quick-Fill Card */}
         {showDemoAccounts && (
-          <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs space-y-2.5">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+          <div className="card-soft rounded-2xl p-4 space-y-2.5">
+            <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
               Akun Demo Capstone (Klik untuk isi cepat)
             </p>
             <div className="space-y-2">
@@ -213,12 +213,12 @@ export default function LoginPage() {
                       setPassword(acc.password);
                       setErrorMessage(null);
                     }}
-                    className="w-full text-left rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-slate-100 px-3 py-2.5 transition flex items-start gap-2.5"
+                    className="w-full text-left rounded-xl border border-line bg-surface-muted/60 hover:bg-surface-hover px-3 py-2.5 min-h-[44px] transition flex items-start gap-2.5"
                   >
-                    <Icon className="h-4 w-4 text-slate-600 shrink-0 mt-0.5" />
+                    <Icon className="h-4 w-4 text-ink-secondary shrink-0 mt-0.5" />
                     <div className="min-w-0 flex-1">
                       <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-slate-900">
+                        <span className="text-xs font-bold text-ink">
                           {acc.label}
                         </span>
                         <span
@@ -227,7 +227,7 @@ export default function LoginPage() {
                           {acc.username} / {acc.password}
                         </span>
                       </div>
-                      <p className="text-[11px] text-slate-500 mt-0.5 leading-snug">
+                      <p className="text-[11px] text-ink-muted mt-0.5 leading-snug">
                         {acc.scope}
                       </p>
                     </div>
@@ -238,6 +238,6 @@ export default function LoginPage() {
           </div>
         )}
       </div>
-    </div>
+    </main>
   );
 }
