@@ -41,7 +41,7 @@ export default function MobileNav() {
       label: 'Stok',
       icon: Boxes,
       badge: lowStockAlerts.length > 0 ? lowStockAlerts.length : null,
-      badgeClass: 'bg-status-danger-text text-brand-text',
+      badgeClass: 'bg-status-danger-text text-white',
     },
     { id: 'recipes', label: 'Resep', icon: ScrollText },
     { id: 'forecast', label: 'Prediksi', icon: TrendingUp },
@@ -52,7 +52,7 @@ export default function MobileNav() {
   return (
     <nav
       aria-label="Navigasi bawah mobile"
-      className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-line bg-surface px-2 pt-1.5 pb-safe shadow-[0_-4px_12px_rgba(0,0,0,0.05)]"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-line bg-surface px-1 pt-1 pb-safe"
     >
       <div
         className="grid gap-1"
@@ -67,15 +67,15 @@ export default function MobileNav() {
               type="button"
               onClick={() => setActiveTab(item.id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`relative flex flex-col items-center justify-center min-h-[44px] py-1 rounded-xl transition ${
-                isActive ? 'text-accent bg-accent-soft/70' : 'text-ink-muted hover:text-ink'
+              className={`relative flex flex-col items-center justify-center min-h-[44px] py-1 rounded-md transition-colors ${
+                isActive ? 'text-accent bg-accent-soft/60' : 'text-ink-muted hover:text-ink'
               }`}
             >
               <div className="relative">
-                <Icon className={`h-4 w-4 ${isActive ? 'stroke-[2.3]' : ''}`} />
+                <Icon className={`h-4 w-4 ${isActive ? 'stroke-[2.25]' : ''}`} />
                 {item.badge && (
                   <span
-                    className={`absolute -top-1.5 -right-2.5 min-w-4 h-4 px-1 rounded-full text-[9px] font-bold flex items-center justify-center ${item.badgeClass}`}
+                    className={`absolute -top-1.5 -right-2.5 min-w-4 h-4 px-1 rounded-full font-mono text-[9px] font-bold flex items-center justify-center ${item.badgeClass}`}
                   >
                     {item.badge}
                   </span>

@@ -10,9 +10,7 @@ import {
   ScrollText,
   TrendingUp,
   MessageSquare,
-  ShieldCheck,
   X,
-  Coffee,
 } from 'lucide-react';
 
 export default function Sidebar() {
@@ -38,62 +36,39 @@ export default function Sidebar() {
   const allNavItems: Array<{
     id: AppTab;
     label: string;
-    desc: string;
     icon: typeof LayoutDashboard;
-    badge: string | null;
-    badgeColor?: string;
+    badge?: string | null;
   }> = [
     {
       id: 'dashboard',
-      label:
-        currentUser?.role === 'kasir'
-          ? 'Dashboard Operasional'
-          : 'Dashboard Overview',
-      desc:
-        currentUser?.role === 'kasir'
-          ? 'Ringkasan shift, stok & transaksi'
-          : 'Ringkasan penjualan, HPP & stok',
+      label: currentUser?.role === 'kasir' ? 'Overview' : 'Dashboard',
       icon: LayoutDashboard,
-      badge: null,
     },
     {
       id: 'pos',
-      label: 'Kasir POS (Auto-BOM)',
-      desc: 'Simulasi order & potong resep',
+      label: 'Kasir POS',
       icon: ShoppingCart,
-      badge: 'Live',
-      badgeColor: 'bg-status-success-bg text-status-success-text border border-status-success-border',
     },
     {
       id: 'inventory',
       label: 'Stok & Opname',
-      desc: 'Pencatatan fisik & restock',
       icon: Boxes,
       badge: lowStockAlerts.length > 0 ? `${lowStockAlerts.length}` : null,
-      badgeColor: 'bg-status-danger-bg text-status-danger-text border border-status-danger-border font-semibold',
     },
     {
       id: 'recipes',
-      label: 'Resep Menu & HPP',
-      desc: 'Kalkulator takaran & margin',
+      label: 'Resep & HPP',
       icon: ScrollText,
-      badge: null,
     },
     {
       id: 'forecast',
-      label: 'Prediksi Restock AI',
-      desc: 'Rekomendasi order Palembang',
+      label: 'Prediksi Restock',
       icon: TrendingUp,
-      badge: 'ML',
-      badgeColor: 'bg-accent-soft text-accent border border-accent-border',
     },
     {
       id: 'chat',
-      label: 'Asisten Chatbot AI',
-      desc: 'Tanya stok & evaluasi F&B',
+      label: 'Asisten AI',
       icon: MessageSquare,
-      badge: 'AI',
-      badgeColor: 'bg-surface-muted text-ink-secondary border border-line',
     },
   ];
 
@@ -101,34 +76,23 @@ export default function Sidebar() {
     ? allNavItems.filter((item) => canAccessTab(currentUser.role, item.id))
     : [];
 
-  const healthyIngredientsCount = ingredients.filter(
+  const healthyCount = ingredients.filter(
     (i) => (i.availableStock ?? i.stock) > i.minStock
   ).length;
-  const healthPercent =
-    ingredients.length > 0
-      ? Math.round((healthyIngredientsCount / ingredients.length) * 100)
-      : 100;
 
   const handleSelect = (id: AppTab) => {
     setActiveTab(id);
     setIsMobileMenuOpen(false);
   };
 
-  const navContent = (
-    <div className="flex flex-col justify-between h-full">
-      <div className="space-y-1.5">
-        <div className="px-3 py-1.5 flex items-center justify-between">
-          <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-            Menu Navigasi
-          </span>
-          {currentUser && (
-            <span className="rounded-md bg-accent-soft border border-accent-border px-1.5 py-0.5 text-[10px] font-semibold text-accent">
-              {ROLE_LABELS[currentUser.role]}
-            </span>
-          )}
-        </div>
-
-        <nav aria-label="Navigasi utama" className="space-y-1">
+  return (
+    <>
+      {/* Desktop Slim Minimal Sidebar */}
+      <aside
+        aria-label="Navigasi samping"
+        className="group/rail hidden md:flex w-17 hover:w-56 focus-within:w-56 shrink-0 border-r border-line/70 bg-surface flex-col justify-between sticky top-15 h-[calc(100vh-3.75rem)] overflow-hidden transition-[width] duration-200 motion-reduce:transition-none z-30"
+      >
+        <nav aria-label="Navigasi utama" className="p-2.5 space-y-1">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
@@ -138,87 +102,50 @@ export default function Sidebar() {
                 type="button"
                 onClick={() => handleSelect(item.id)}
                 aria-current={isActive ? 'page' : undefined}
-                className={`group flex w-full items-start gap-3 rounded-xl p-2.5 min-h-[44px] text-left transition-colors ${
+                title={item.label}
+                className={`relative flex w-full items-center gap-3 px-3 min-h-[44px] rounded-xl text-left transition-all duration-150 ${
                   isActive
-                    ? 'bg-brand text-brand-text'
-                    : 'text-ink-secondary hover:bg-surface-hover hover:text-ink'
+                    ? 'bg-brand text-brand-text font-semibold shadow-2xs'
+                    : 'text-ink-muted hover:bg-surface-muted hover:text-ink font-medium'
                 }`}
               >
-                <div
-                  className={`rounded-lg p-1.5 transition-colors ${
-                    isActive
-                      ? 'bg-surface/15 text-highlight'
-                      : 'bg-surface-muted text-ink-muted group-hover:text-ink'
+                <Icon
+                  className={`h-[18px] w-[18px] shrink-0 ${
+                    isActive ? 'text-highlight' : ''
                   }`}
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                </div>
-
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="font-semibold text-xs truncate">
-                      {item.label}
-                    </span>
-                    {item.badge && (
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[10px] font-medium shrink-0 ${
-                          isActive ? 'bg-surface/20 text-brand-text' : item.badgeColor
-                        }`}
-                      >
-                        {item.badge}
-                      </span>
-                    )}
-                  </div>
-                  <p
-                    className={`text-[11px] truncate mt-0.5 ${
-                      isActive ? 'text-brand-text/80' : 'text-ink-muted'
+                />
+                <span className="text-[13px] whitespace-nowrap opacity-0 group-hover/rail:opacity-100 group-focus-within/rail:opacity-100 transition-opacity duration-150">
+                  {item.label}
+                </span>
+                {item.badge && (
+                  <span
+                    className={`ml-auto rounded-full px-2 py-0.5 font-mono text-[10px] font-bold opacity-0 group-hover/rail:opacity-100 group-focus-within/rail:opacity-100 transition-opacity ${
+                      isActive
+                        ? 'bg-surface/20 text-brand-text'
+                        : 'bg-status-warning-bg text-status-warning-text'
                     }`}
                   >
-                    {item.desc}
-                  </p>
-                </div>
+                    {item.badge}
+                  </span>
+                )}
               </button>
             );
           })}
         </nav>
-      </div>
 
-      {/* Stock Health Footer */}
-      <div className="rounded-xl border border-line bg-surface-muted p-3.5 mt-6 space-y-2">
-        <div className="flex items-center justify-between text-xs">
-          <span className="font-semibold text-ink-secondary flex items-center gap-1.5">
-            <ShieldCheck className="h-3.5 w-3.5 text-accent" />
-            Kesehatan Stok
-          </span>
-          <span className="font-semibold text-ink">{healthPercent}%</span>
+        <div className="border-t border-line px-4 py-3 text-[11px] text-ink-muted whitespace-nowrap opacity-0 group-hover/rail:opacity-100 group-focus-within/rail:opacity-100 transition-opacity duration-150">
+          <div className="flex items-center justify-between font-mono tabular-nums">
+            <span>Stok aman</span>
+            <span className="font-semibold text-olive">
+              {healthyCount}/{ingredients.length}
+            </span>
+          </div>
+          {currentUser && (
+            <p className="mt-1 text-[10px] uppercase tracking-wider text-ink-muted">
+              Peran: {ROLE_LABELS[currentUser.role]}
+            </p>
+          )}
         </div>
-
-        <div className="h-1.5 w-full rounded-full bg-line overflow-hidden">
-          <div
-            className={`h-full rounded-full transition-all duration-500 ${
-              healthPercent > 70
-                ? 'bg-status-success-text'
-                : healthPercent > 40
-                ? 'bg-status-warning-text'
-                : 'bg-status-danger-text'
-            }`}
-            style={{ width: `${healthPercent}%` }}
-          />
-        </div>
-
-        <div className="flex items-center justify-between text-[11px] text-ink-muted">
-          <span>{healthyIngredientsCount} Bahan Aman</span>
-          <span>{lowStockAlerts.length} Perlu Restock</span>
-        </div>
-      </div>
-    </div>
-  );
-
-  return (
-    <>
-      {/* Desktop Sticky Sidebar */}
-      <aside className="hidden md:flex md:w-68 shrink-0 border-r border-line bg-surface p-4 flex-col sticky top-16 h-[calc(100vh-4rem)] overflow-y-auto">
-        {navContent}
       </aside>
 
       {/* Mobile Slide-Over Drawer */}
@@ -230,30 +157,67 @@ export default function Sidebar() {
           className="fixed inset-0 z-50 md:hidden flex"
         >
           <div
-            className="fixed inset-0 bg-black/45"
+            className="fixed inset-0 bg-ink/45"
             onClick={() => setIsMobileMenuOpen(false)}
           />
-          <aside className="relative z-10 w-72 max-w-[85vw] bg-surface h-full p-4 shadow-2xl flex flex-col overflow-y-auto">
-            <div className="flex items-center justify-between pb-3 mb-3 border-b border-line">
-              <div className="flex items-center gap-2">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-brand text-highlight">
-                  <Coffee className="h-4 w-4" />
-                </div>
+          <aside className="relative z-10 w-68 max-w-[82vw] bg-surface h-full flex flex-col justify-between border-r border-line">
+            <div>
+              <div className="flex items-center justify-between px-4 py-3.5 border-b border-line">
                 <div>
-                  <p className="font-bold text-sm text-ink">BeskaBean POS</p>
+                  <p className="font-display text-lg font-semibold text-ink">BeskaBean</p>
                   <p className="text-[11px] text-ink-muted">Outlet UPN Veteran Jakarta</p>
                 </div>
+                <button
+                  type="button"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="rounded-md p-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-ink-muted hover:bg-surface-hover hover:text-ink"
+                  aria-label="Tutup menu"
+                >
+                  <X className="h-4 w-4" />
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={() => setIsMobileMenuOpen(false)}
-                className="rounded-xl p-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-ink-muted hover:bg-surface-hover hover:text-ink"
-                aria-label="Tutup menu"
-              >
-                <X className="h-4 w-4" />
-              </button>
+
+              <nav aria-label="Navigasi drawer" className="py-2">
+                {navItems.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleSelect(item.id)}
+                      aria-current={isActive ? 'page' : undefined}
+                      className={`relative flex w-full items-center gap-3 px-4 min-h-[46px] text-left transition-colors ${
+                        isActive
+                          ? 'bg-surface-muted/80 text-ink font-semibold'
+                          : 'text-ink-secondary hover:bg-surface-hover/50'
+                      }`}
+                    >
+                      {isActive && (
+                        <span
+                          className="absolute left-0 top-1.5 bottom-1.5 w-[3px] bg-accent"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-accent' : 'text-ink-muted'}`} />
+                      <span className="text-sm">{item.label}</span>
+                      {item.badge && (
+                        <span className="ml-auto rounded-sm bg-status-danger-bg border border-status-danger-border px-1.5 py-0.5 font-mono text-[10px] font-bold text-status-danger-text">
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
             </div>
-            <div className="flex-1">{navContent}</div>
+
+            <div className="border-t border-line px-4 py-3 text-xs text-ink-muted flex items-center justify-between">
+              <span>Stok aman</span>
+              <span className="font-mono font-semibold text-olive tabular-nums">
+                {healthyCount}/{ingredients.length}
+              </span>
+            </div>
           </aside>
         </div>
       )}

@@ -37,6 +37,7 @@ export default function InventoryView() {
   const [activeSubTab, setActiveSubTab] = useState<'inventory' | 'history'>('inventory');
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedCategory, setSelectedCategory] = useState<string>('all');
+  const [statusFilter, setStatusFilter] = useState<'all' | 'critical' | 'low' | 'safe'>('all');
 
   // Opname modal states
   const [opnameTarget, setOpnameTarget] = useState<Ingredient | null>(null);
@@ -87,10 +88,25 @@ export default function InventoryView() {
     'Basi / Expired',
   ];
 
+  const criticalCount = ingredients.filter(
+    (ing) => ing.minStock > 0 && ing.stock <= ing.minStock * 0.5
+  ).length;
+  const lowOnlyCount = ingredients.filter(
+    (ing) => ing.stock <= ing.minStock && !(ing.minStock > 0 && ing.stock <= ing.minStock * 0.5)
+  ).length;
+  const safeCount = ingredients.filter((ing) => ing.stock > ing.minStock).length;
+
   const filteredIngredients = ingredients.filter((ing) => {
     const matchesSearch = ing.name.toLowerCase().includes(searchQuery.toLowerCase());
     const matchesCat = selectedCategory === 'all' || ing.category === selectedCategory;
-    return matchesSearch && matchesCat;
+    const isCritical = ing.minStock > 0 && ing.stock <= ing.minStock * 0.5;
+    const isLow = ing.stock <= ing.minStock;
+    const matchesStatus =
+      statusFilter === 'all' ||
+      (statusFilter === 'critical' && isCritical) ||
+      (statusFilter === 'low' && isLow && !isCritical) ||
+      (statusFilter === 'safe' && !isLow);
+    return matchesSearch && matchesCat && matchesStatus;
   });
 
   const handleOpenOpname = (ing: Ingredient) => {
@@ -347,24 +363,59 @@ export default function InventoryView() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-line pb-4">
         <div>
-          <h2 className="text-xl font-bold text-ink tracking-tight">
-            Manajemen Bahan Baku &amp; Stock Opname Sederhana
-          </h2>
-          <p className="text-xs text-ink-muted">
-            Kelola bahan baku (tambah, edit, hapus), catat stok masuk, dan sesuaikan hitungan fisik tanpa rumus rumit.
+          <p className="font-mono text-[11px] uppercase tracking-widest text-accent font-semibold">
+            Inventori Outlet
           </p>
+          <h2 className="font-display text-2xl sm:text-3xl font-semibold text-ink tracking-tight mt-0.5">
+            Stok Bahan &amp; Stock Opname
+          </h2>
         </div>
 
         <button
           type="button"
           onClick={openCreateModal}
-          className="flex items-center justify-center gap-1.5 rounded-xl bg-brand px-4 min-h-[44px] sm:min-h-0 sm:py-2.5 text-xs font-semibold text-brand-text hover:bg-brand-hover transition shadow-xs w-full sm:w-auto"
+          className="flex items-center justify-center gap-1.5 rounded-md bg-brand px-4 min-h-[42px] text-xs font-semibold text-brand-text hover:bg-brand-hover transition w-full sm:w-auto"
         >
           <Plus className="h-4 w-4 text-highlight" />
           <span>Tambah Bahan Baku</span>
         </button>
+      </div>
+
+      {/* Status Strip (clickable filters) */}
+      <div
+        role="group"
+        aria-label="Ringkasan status stok"
+        className="grid grid-cols-2 sm:grid-cols-4 divide-y sm:divide-y-0 sm:divide-x divide-line border border-line rounded-lg bg-surface overflow-hidden"
+      >
+        {[
+          { id: 'all' as const, label: 'Total SKU', count: ingredients.length, tone: 'text-ink' },
+          { id: 'critical' as const, label: 'Kritis (<=50%)', count: criticalCount, tone: 'text-status-danger-text' },
+          { id: 'low' as const, label: 'Menipis', count: lowOnlyCount, tone: 'text-status-warning-text' },
+          { id: 'safe' as const, label: 'Stok Aman', count: safeCount, tone: 'text-olive' },
+        ].map((item) => {
+          const active = statusFilter === item.id;
+          return (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => {
+                setActiveSubTab('inventory');
+                setStatusFilter(item.id);
+              }}
+              aria-pressed={active}
+              className={`px-4 py-3 text-left transition-colors ${
+                active ? 'bg-surface-muted/80' : 'hover:bg-surface-muted/40'
+              }`}
+            >
+              <span className="block text-[11px] font-medium text-ink-muted">{item.label}</span>
+              <span className={`mt-0.5 block font-mono text-2xl font-bold tabular-nums ${item.tone}`}>
+                {item.count}
+              </span>
+            </button>
+          );
+        })}
       </div>
 
       {/* Tabs */}
@@ -447,68 +498,91 @@ export default function InventoryView() {
           ) : (
             <>
               {/* Desktop Table */}
-              <div className="hidden md:block rounded-2xl border border-line bg-surface shadow-xs overflow-hidden">
+              <div className="hidden md:block rounded-lg border border-line bg-surface overflow-hidden">
                 <div className="overflow-x-auto">
                   <table className="w-full text-left text-xs">
                     <thead>
-                      <tr className="bg-surface-muted border-b border-line text-ink-muted font-semibold uppercase tracking-wider">
-                        <th className="py-3 px-4">Nama Bahan</th>
+                      <tr className="bg-surface-muted/70 border-b border-line text-ink-muted font-semibold uppercase tracking-wider">
+                        <th className="py-3 px-4">Bahan Baku</th>
                         <th className="py-3 px-4">Kategori</th>
-                        <th className="py-3 px-4">Stok Riil Sistem</th>
-                        <th className="py-3 px-4">Batas Aman</th>
-                        <th className="py-3 px-4">Harga / Satuan</th>
-                        <th className="py-3 px-4">Status</th>
+                        <th className="py-3 px-4 w-52">Level Stok</th>
+                        <th className="py-3 px-4 text-right">Batas Min</th>
+                        <th className="py-3 px-4 text-right">Harga / Unit</th>
                         <th className="py-3 px-4 text-center">Aksi</th>
                       </tr>
                     </thead>
                     <tbody className="divide-y divide-line">
                       {filteredIngredients.map((ing) => {
                         const isLow = ing.stock <= ing.minStock;
+                        const isCritical = ing.minStock > 0 && ing.stock <= ing.minStock * 0.5;
+                        const ratioPct =
+                          ing.minStock > 0
+                            ? Math.min(100, Math.round((ing.stock / (ing.minStock * 2)) * 100))
+                            : 100;
 
                         return (
-                          <tr key={ing.id} className="hover:bg-surface-hover/60 transition">
-                            <td className="py-3.5 px-4">
+                          <tr key={ing.id} className="hover:bg-surface-muted/40 transition-colors">
+                            <td className="py-3 px-4">
                               <p className="font-semibold text-ink text-sm">{ing.name}</p>
                               <p className="text-[11px] text-ink-muted">
-                                Restock terakhir: {ing.lastRestockDate}
+                                Restock: {ing.lastRestockDate}
                               </p>
                             </td>
-                            <td className="py-3.5 px-4 capitalize">
-                              <span className="rounded-md bg-surface-muted border border-line px-2 py-0.5 text-[10px] font-medium text-ink-secondary">
+                            <td className="py-3 px-4 capitalize">
+                              <span className="rounded-sm bg-surface-muted border border-line px-2 py-0.5 text-[10px] font-medium text-ink-secondary">
                                 {ing.category}
                               </span>
                             </td>
-                            <td className="py-3.5 px-4 font-mono font-semibold text-sm">
-                              <span className={isLow ? 'text-status-danger-text font-bold' : 'text-ink'}>
-                                {ing.stock.toLocaleString('id-ID')}
-                              </span>{' '}
-                              <span className="text-xs font-normal text-ink-muted">{ing.unit}</span>
+                            <td className="py-3 px-4">
+                              <div className="flex items-baseline justify-between gap-2 font-mono tabular-nums">
+                                <span
+                                  className={`text-sm font-bold ${
+                                    isCritical
+                                      ? 'text-status-danger-text'
+                                      : isLow
+                                      ? 'text-status-warning-text'
+                                      : 'text-ink'
+                                  }`}
+                                >
+                                  {ing.stock.toLocaleString('id-ID')} {ing.unit}
+                                </span>
+                                <span
+                                  className={`text-[10px] font-semibold uppercase ${
+                                    isCritical
+                                      ? 'text-status-danger-text'
+                                      : isLow
+                                      ? 'text-status-warning-text'
+                                      : 'text-olive'
+                                  }`}
+                                >
+                                  {isCritical ? 'Kritis' : isLow ? 'Menipis' : 'Aman'}
+                                </span>
+                              </div>
+                              <div className="mt-1.5 h-1.5 w-full rounded-full bg-surface-muted overflow-hidden">
+                                <div
+                                  className={`h-full rounded-full ${
+                                    isCritical
+                                      ? 'bg-status-danger-text'
+                                      : isLow
+                                      ? 'bg-status-warning-text'
+                                      : 'bg-olive'
+                                  }`}
+                                  style={{ width: `${ratioPct}%` }}
+                                />
+                              </div>
                             </td>
-                            <td className="py-3.5 px-4 text-ink-muted font-mono">
+                            <td className="py-3 px-4 text-right text-ink-muted font-mono tabular-nums">
                               {ing.minStock.toLocaleString('id-ID')} {ing.unit}
                             </td>
-                            <td className="py-3.5 px-4 font-medium text-ink-secondary font-mono">
-                              Rp {ing.costPerUnit.toLocaleString('id-ID')} /{ing.unit}
+                            <td className="py-3 px-4 text-right font-medium text-ink-secondary font-mono tabular-nums">
+                              Rp {ing.costPerUnit.toLocaleString('id-ID')}
                             </td>
-                            <td className="py-3.5 px-4">
-                              {isLow ? (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-status-danger-bg px-2.5 py-0.5 text-[10px] font-semibold text-status-danger-text border border-status-danger-border">
-                                  <AlertTriangle className="h-3 w-3" />
-                                  Menipis
-                                </span>
-                              ) : (
-                                <span className="inline-flex items-center gap-1 rounded-full bg-status-success-bg px-2.5 py-0.5 text-[10px] font-medium text-status-success-text border border-status-success-border">
-                                  <CheckCircle2 className="h-3 w-3" />
-                                  Aman
-                                </span>
-                              )}
-                            </td>
-                            <td className="py-3.5 px-4">
+                            <td className="py-3 px-4">
                               <div className="flex items-center justify-center gap-1.5">
                                 <button
                                   type="button"
                                   onClick={() => handleOpenOpname(ing)}
-                                  className="rounded-lg bg-accent-soft border border-accent-border px-2.5 py-1.5 text-[11px] font-semibold text-accent hover:opacity-90 transition flex items-center gap-1"
+                                  className="rounded-md bg-accent-soft border border-accent-border px-2.5 py-1.5 text-[11px] font-semibold text-accent hover:opacity-90 transition flex items-center gap-1"
                                   title="Stock Opname Fisik"
                                 >
                                   <ClipboardCheck className="h-3.5 w-3.5" />
@@ -521,18 +595,18 @@ export default function InventoryView() {
                                     setRestockAmount('');
                                     setRestockError(null);
                                   }}
-                                  className="rounded-lg bg-surface border border-line px-2.5 py-1.5 text-[11px] font-medium text-ink-secondary hover:bg-surface-hover transition flex items-center gap-1"
+                                  className="rounded-md bg-surface border border-line-strong px-2.5 py-1.5 text-[11px] font-medium text-ink-secondary hover:bg-surface-hover transition flex items-center gap-1"
                                   title="Terima Kiriman Stok dari Roastery Palembang"
                                 >
                                   <PackagePlus className="h-3.5 w-3.5 text-ink-muted" />
-                                  <span>+ Restock</span>
+                                  <span>+ Stok</span>
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => openEditModal(ing)}
                                   aria-label={`Edit ${ing.name}`}
                                   title="Edit Bahan Baku"
-                                  className="rounded-lg border border-line p-1.5 text-ink-muted hover:text-ink hover:bg-surface-hover transition"
+                                  className="rounded-md border border-line p-1.5 text-ink-muted hover:text-ink hover:bg-surface-hover transition"
                                 >
                                   <Pencil className="h-3.5 w-3.5" />
                                 </button>
@@ -541,7 +615,7 @@ export default function InventoryView() {
                                   onClick={() => setDeleteTarget(ing)}
                                   aria-label={`Hapus ${ing.name}`}
                                   title="Hapus Bahan Baku"
-                                  className="rounded-lg border border-line p-1.5 text-ink-muted hover:text-status-danger-text hover:bg-status-danger-bg hover:border-status-danger-border transition"
+                                  className="rounded-md border border-line p-1.5 text-ink-muted hover:text-status-danger-text hover:bg-status-danger-bg hover:border-status-danger-border transition"
                                 >
                                   <Trash2 className="h-3.5 w-3.5" />
                                 </button>

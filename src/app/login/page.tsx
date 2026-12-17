@@ -3,16 +3,17 @@
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import {
-  Coffee,
-  Lock,
-  User,
   Eye,
   EyeOff,
   AlertCircle,
+  LogIn,
+  Loader2,
+  User,
+  Lock,
   ShieldCheck,
   ShoppingCart,
   Terminal,
-  LogIn,
+  Coffee,
 } from 'lucide-react';
 
 const DEMO_ACCOUNTS = [
@@ -20,25 +21,22 @@ const DEMO_ACCOUNTS = [
     username: 'owner',
     password: 'owner123',
     label: 'Owner / PIC',
-    scope: 'Dashboard penuh, Stok & Opname, Resep & HPP, Forecast AI, Chatbot (tanpa POS)',
+    scope: 'Dashboard, Stok, Resep & HPP, Prediksi, AI',
     icon: ShieldCheck,
-    badgeClass: 'bg-accent-soft text-accent border-accent-border',
   },
   {
     username: 'kasir',
     password: 'kasir123',
     label: 'Kasir',
-    scope: 'Kasir POS (Auto-BOM) + Ringkasan Operasional Dashboard terbatas',
+    scope: 'Kasir POS (Auto-BOM) & Overview shift',
     icon: ShoppingCart,
-    badgeClass: 'bg-status-success-bg text-status-success-text border-status-success-border',
   },
   {
     username: 'developer',
     password: 'dev123',
     label: 'Developer',
-    scope: 'Full Access seluruh modul termasuk POS, Analitik, AI, dan Reset Demo',
+    scope: 'Akses penuh seluruh modul & reset data',
     icon: Terminal,
-    badgeClass: 'bg-surface-muted text-ink-secondary border-line-strong',
   },
 ] as const;
 
@@ -50,8 +48,7 @@ export default function LoginPage() {
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const showDemoAccounts =
-    process.env.NEXT_PUBLIC_ENABLE_DEMO_ACCOUNTS !== 'false';
+  const showDemoAccounts = process.env.NEXT_PUBLIC_ENABLE_DEMO_ACCOUNTS !== 'false';
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -91,153 +88,206 @@ export default function LoginPage() {
   };
 
   return (
-    <main className="min-h-screen bg-canvas flex items-center justify-center p-4">
-      <div className="w-full max-w-md space-y-5">
-        {/* Brand Header */}
-        <div className="text-center space-y-2">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand text-highlight shadow-sm">
-            <Coffee className="h-6 w-6" />
-          </div>
-          <div>
-            <h1 className="text-2xl font-bold tracking-tight text-ink">
-              BeskaBean POS
-            </h1>
-            <p className="text-xs text-ink-muted mt-0.5">
-              Outlet UPN Veteran Jakarta &bull; Sistem Stok, HPP &amp; Prediksi AI
-            </p>
-          </div>
+    <main className="min-h-screen bg-canvas lg:grid lg:grid-cols-12">
+      {/* Left: Full-Bleed Editorial Roastery Showcase */}
+      <section
+        aria-label="Identitas BeskaBean"
+        className="relative hidden lg:flex lg:col-span-6 xl:col-span-7 flex-col justify-between bg-brand text-brand-text overflow-hidden"
+      >
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/images/hero-roastery.jpg"
+          alt="BeskaBean Coffee Roasters"
+          className="absolute inset-0 h-full w-full object-cover object-center opacity-85"
+        />
+        <div
+          className="absolute inset-0 bg-gradient-to-t from-[#1E1714] via-[#1E1714]/35 to-transparent"
+          aria-hidden="true"
+        />
+
+        <div className="relative z-10 p-10">
+          <span className="inline-flex items-center gap-2 rounded-full bg-surface/15 backdrop-blur-xs border border-brand-text/25 px-3.5 py-1.5 text-[11px] font-semibold tracking-wide text-brand-text">
+            <Coffee className="h-3.5 w-3.5 text-highlight" />
+            Outlet UPN Veteran Jakarta
+          </span>
         </div>
 
-        {/* Login Form Card */}
-        <div className="card-soft rounded-2xl p-6 space-y-5">
-          <div>
-            <h2 className="text-base font-bold text-ink">Masuk ke Akun Anda</h2>
-            <p className="text-xs text-ink-muted mt-0.5">
-              Hak akses halaman disesuaikan otomatis dengan peran akun (Owner, Kasir, atau Developer).
-            </p>
-          </div>
+        <div className="relative z-10 p-10 xl:p-12 max-w-xl space-y-2.5">
+          <h1 className="font-display text-4xl xl:text-5xl font-semibold tracking-tight text-brand-text leading-[1.1]">
+            BeskaBean Coffee Roastery
+          </h1>
+          <p className="text-sm text-brand-text/85 leading-relaxed">
+            Sistem kasir modern terintegrasi pemotongan bahan baku otomatis (BOM),
+            stock opname, analisis HPP, dan prediksi restock.
+          </p>
+        </div>
+      </section>
 
-          {errorMessage && (
-            <div
-              role="alert"
-              className="rounded-xl border border-status-danger-border bg-status-danger-bg px-3.5 py-2.5 text-xs text-status-danger-text flex items-start gap-2"
-            >
-              <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-              <span>{errorMessage}</span>
-            </div>
-          )}
-
-          <form onSubmit={handleSubmit} className="space-y-4">
-            <div className="space-y-1.5">
-              <label
-                htmlFor="username"
-                className="block text-xs font-semibold text-ink-secondary"
-              >
-                Username
-              </label>
-              <div className="relative">
-                <User className="absolute left-3 top-3 h-4 w-4 text-ink-muted" />
-                <input
-                  id="username"
-                  type="text"
-                  autoComplete="username"
-                  required
-                  value={username}
-                  onChange={(e) => setUsername(e.target.value)}
-                  placeholder="owner / kasir / developer"
-                  className="w-full rounded-xl border border-line-strong bg-surface py-2.5 pl-9 pr-3 text-sm text-ink placeholder:text-ink-muted/70 focus:border-accent focus:outline-none"
+      {/* Right: Modern Sign-In Panel */}
+      <section className="lg:col-span-6 xl:col-span-5 flex flex-col justify-center px-6 py-10 sm:px-12 bg-surface min-h-screen">
+        <div className="w-full max-w-sm mx-auto space-y-6">
+            {/* Mobile compact brand header */}
+            <div className="lg:hidden flex items-center gap-3 pb-4 border-b border-line/70">
+              <div className="h-11 w-11 rounded-2xl overflow-hidden bg-surface-muted shrink-0 border border-line">
+                {/* eslint-disable-next-line @next/next/no-img-element */}
+                <img
+                  src="/images/hero-roastery.jpg"
+                  alt="BeskaBean"
+                  className="h-full w-full object-cover"
                 />
+              </div>
+              <div>
+                <p className="font-display text-lg font-semibold text-ink leading-tight">
+                  BeskaBean POS
+                </p>
+                <p className="text-[11px] text-ink-muted">Outlet UPN Veteran Jakarta</p>
               </div>
             </div>
 
             <div className="space-y-1.5">
-              <label
-                htmlFor="password"
-                className="block text-xs font-semibold text-ink-secondary"
+              <span className="inline-block rounded-full bg-accent-soft px-3 py-1 text-[11px] font-semibold text-accent">
+                Portal Operasional
+              </span>
+              <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-ink pt-1">
+                Selamat Datang
+              </h2>
+              <p className="text-xs sm:text-sm text-ink-muted">
+                Masuk untuk mengakses kasir, stok bahan baku, resep HPP, dan analitik outlet.
+              </p>
+            </div>
+
+            {errorMessage && (
+              <div
+                role="alert"
+                className="rounded-xl border border-status-danger-border bg-status-danger-bg px-3.5 py-2.5 text-xs text-status-danger-text flex items-start gap-2"
               >
-                Password
-              </label>
-              <div className="relative">
-                <Lock className="absolute left-3 top-3 h-4 w-4 text-ink-muted" />
-                <input
-                  id="password"
-                  type={showPassword ? 'text' : 'password'}
-                  autoComplete="current-password"
-                  required
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Masukkan password"
-                  className="w-full rounded-xl border border-line-strong bg-surface py-2.5 pl-9 pr-11 text-sm text-ink placeholder:text-ink-muted/70 focus:border-accent focus:outline-none"
-                />
-                <button
-                  type="button"
-                  onClick={() => setShowPassword((prev) => !prev)}
-                  aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
-                  className="absolute right-1.5 top-1.5 h-8 w-8 flex items-center justify-center rounded-lg text-ink-muted hover:text-ink"
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                <span>{errorMessage}</span>
+              </div>
+            )}
+
+            <form onSubmit={handleSubmit} className="space-y-4">
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="username"
+                  className="block text-xs font-semibold text-ink-secondary"
                 >
-                  {showPassword ? (
-                    <EyeOff className="h-4 w-4" />
-                  ) : (
-                    <Eye className="h-4 w-4" />
-                  )}
-                </button>
+                  Username
+                </label>
+                <div className="relative">
+                  <User className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" />
+                  <input
+                    id="username"
+                    type="text"
+                    autoComplete="username"
+                    required
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    placeholder="owner / kasir / developer"
+                    className="w-full h-11 rounded-xl border border-line bg-surface-muted/50 pl-10 pr-3.5 text-sm text-ink placeholder:text-ink-muted/70 focus:border-accent focus:bg-surface focus:outline-none transition"
+                  />
+                </div>
               </div>
-            </div>
 
-            <button
-              type="submit"
-              disabled={isSubmitting || !username.trim() || !password}
-              className="w-full rounded-xl bg-brand py-2.5 min-h-[44px] text-sm font-semibold text-brand-text hover:bg-brand-hover disabled:opacity-60 transition flex items-center justify-center gap-2 shadow-xs"
-            >
-              <LogIn className="h-4 w-4" />
-              <span>{isSubmitting ? 'Memverifikasi...' : 'Masuk'}</span>
-            </button>
-          </form>
-        </div>
-
-        {/* Demo Role Quick-Fill Card */}
-        {showDemoAccounts && (
-          <div className="card-soft rounded-2xl p-4 space-y-2.5">
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
-              Akun Demo Capstone (Klik untuk isi cepat)
-            </p>
-            <div className="space-y-2">
-              {DEMO_ACCOUNTS.map((acc) => {
-                const Icon = acc.icon;
-                return (
+              <div className="space-y-1.5">
+                <label
+                  htmlFor="password"
+                  className="block text-xs font-semibold text-ink-secondary"
+                >
+                  Password
+                </label>
+                <div className="relative">
+                  <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" />
+                  <input
+                    id="password"
+                    type={showPassword ? 'text' : 'password'}
+                    autoComplete="current-password"
+                    required
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    placeholder="Masukkan password"
+                    className="w-full h-11 rounded-xl border border-line bg-surface-muted/50 pl-10 pr-11 text-sm text-ink placeholder:text-ink-muted/70 focus:border-accent focus:bg-surface focus:outline-none transition"
+                  />
                   <button
-                    key={acc.username}
                     type="button"
-                    onClick={() => {
-                      setUsername(acc.username);
-                      setPassword(acc.password);
-                      setErrorMessage(null);
-                    }}
-                    className="w-full text-left rounded-xl border border-line bg-surface-muted/60 hover:bg-surface-hover px-3 py-2.5 min-h-[44px] transition flex items-start gap-2.5"
+                    onClick={() => setShowPassword((prev) => !prev)}
+                    aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
+                    className="absolute right-1.5 top-1/2 -translate-y-1/2 h-9 w-9 flex items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-muted transition"
                   >
-                    <Icon className="h-4 w-4 text-ink-secondary shrink-0 mt-0.5" />
-                    <div className="min-w-0 flex-1">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-xs font-bold text-ink">
-                          {acc.label}
-                        </span>
-                        <span
-                          className={`rounded-md border px-1.5 py-0.5 text-[10px] font-mono font-semibold ${acc.badgeClass}`}
-                        >
-                          {acc.username} / {acc.password}
-                        </span>
-                      </div>
-                      <p className="text-[11px] text-ink-muted mt-0.5 leading-snug">
-                        {acc.scope}
-                      </p>
-                    </div>
+                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
                   </button>
-                );
-              })}
-            </div>
-          </div>
-        )}
-      </div>
+                </div>
+              </div>
+
+              <button
+                type="submit"
+                disabled={isSubmitting || !username.trim() || !password}
+                className="w-full h-12 rounded-xl bg-brand text-sm font-semibold text-brand-text shadow-xs hover:bg-brand-hover active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed transition flex items-center justify-center gap-2"
+              >
+                {isSubmitting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <span>Memverifikasi...</span>
+                  </>
+                ) : (
+                  <>
+                    <LogIn className="h-4 w-4" />
+                    <span>Masuk ke Sistem</span>
+                  </>
+                )}
+              </button>
+            </form>
+
+            {showDemoAccounts && (
+              <div className="pt-4 border-t border-line/70 space-y-2.5">
+                <p className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
+                  Pilih Akun Demo
+                </p>
+                <div className="space-y-2">
+                  {DEMO_ACCOUNTS.map((acc) => {
+                    const Icon = acc.icon;
+                    const isSelected = username === acc.username;
+                    return (
+                      <button
+                        key={acc.username}
+                        type="button"
+                        onClick={() => {
+                          setUsername(acc.username);
+                          setPassword(acc.password);
+                          setErrorMessage(null);
+                        }}
+                        className={`w-full text-left rounded-xl px-3.5 py-2.5 min-h-[44px] transition-all flex items-center justify-between gap-3 border ${
+                          isSelected
+                            ? 'bg-accent-soft/60 border-accent shadow-2xs'
+                            : 'bg-surface-muted/45 border-line/80 hover:bg-surface-muted hover:border-line-strong'
+                        }`}
+                      >
+                        <div className="flex items-center gap-2.5 min-w-0">
+                          <div
+                            className={`flex h-8 w-8 items-center justify-center rounded-lg shrink-0 ${
+                              isSelected
+                                ? 'bg-accent text-white'
+                                : 'bg-surface text-ink-secondary border border-line'
+                            }`}
+                          >
+                            <Icon className="h-4 w-4" />
+                          </div>
+                          <div className="min-w-0">
+                            <p className="text-xs font-semibold text-ink">{acc.label}</p>
+                            <p className="text-[11px] text-ink-muted truncate">{acc.scope}</p>
+                          </div>
+                        </div>
+                        <span className="rounded-full bg-surface border border-line px-2.5 py-0.5 font-mono text-[10px] font-semibold text-accent shrink-0">
+                          {acc.username}
+                        </span>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+        </div>
+      </section>
     </main>
   );
 }

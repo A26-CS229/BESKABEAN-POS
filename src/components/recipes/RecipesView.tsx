@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect } from 'react';
 import { useApp } from '@/context/AppContext';
+import { resolveMenuImage } from '@/lib/menuImage';
 import type { MenuItem, RecipeItem } from '@/types';
 import ConfirmModal from '@/components/ui/ConfirmModal';
 import {
@@ -275,19 +276,19 @@ export default function RecipesView() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-line pb-4">
         <div>
-          <h2 className="text-xl font-bold text-ink tracking-tight">
-            Resep Menu (BOM) &amp; Evaluasi HPP Presisi
-          </h2>
-          <p className="text-xs text-ink-muted">
-            Hubungkan setiap menu dengan komponen bahan baku untuk otomatisasi pemotongan stok dan kalkulasi HPP presisi.
+          <p className="font-mono text-[11px] uppercase tracking-widest text-accent font-semibold">
+            Bill of Materials
           </p>
+          <h2 className="font-display text-2xl sm:text-3xl font-semibold text-ink tracking-tight mt-0.5">
+            Resep Menu &amp; Analisis HPP
+          </h2>
         </div>
         <button
           type="button"
           onClick={handleOpenAdd}
-          className="flex items-center justify-center gap-1.5 rounded-xl bg-brand px-4 min-h-[44px] sm:min-h-0 sm:py-2.5 text-xs font-semibold text-brand-text hover:bg-brand-hover transition shadow-2xs w-full sm:w-auto"
+          className="flex items-center justify-center gap-1.5 rounded-md bg-brand px-4 min-h-[42px] text-xs font-semibold text-brand-text hover:bg-brand-hover transition w-full sm:w-auto"
         >
           <Plus className="h-4 w-4 text-highlight" />
           <span>Tambah Menu &amp; Resep</span>
@@ -295,57 +296,55 @@ export default function RecipesView() {
       </div>
 
       {/* Main Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left: Menu Cards */}
-        <div className="space-y-2">
-          <h3 className="font-semibold text-xs uppercase tracking-wider text-ink-muted">
-            Pilih Menu Minuman ({menuItems.length})
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left: Compact Menu Index */}
+        <div className="lg:col-span-4 space-y-2">
+          <h3 className="font-semibold text-[11px] uppercase tracking-wider text-ink-muted">
+            Daftar Menu ({menuItems.length})
           </h3>
-          <div className="space-y-2">
+          <div className="divide-y divide-line border border-line rounded-lg bg-surface overflow-hidden">
             {menuItems.map((menu) => {
               const isSelected = activeMenu?.id === menu.id;
               const hpp = calculateMenuHPP(menu.recipe);
               const margin = menu.price - hpp;
               const marginPct = menu.price > 0 ? ((margin / menu.price) * 100).toFixed(0) : '0';
+              const thumbSrc = resolveMenuImage(menu.name, menu.imageUrl) || undefined;
 
               return (
                 <button
                   key={menu.id}
                   type="button"
                   onClick={() => setSelectedMenu(menu)}
-                  className={`w-full text-left card-soft rounded-xl p-3.5 transition ${
-                    isSelected ? 'border-accent ring-1 ring-accent bg-accent-soft/20' : ''
+                  className={`relative w-full text-left px-3.5 py-3 transition-colors flex items-center justify-between gap-2.5 ${
+                    isSelected ? 'bg-surface-muted/80' : 'hover:bg-surface-muted/40'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-2">
-                    <div className="flex items-center gap-2.5 min-w-0">
-                      <RecipeThumb
-                        key={menu.imageUrl || 'none'}
-                        name={menu.name}
-                        src={menu.imageUrl}
-                        size="sm"
-                      />
-                      <div className="min-w-0">
-                        <span className="rounded bg-surface-muted border border-line px-1.5 py-0.5 text-[10px] font-medium text-ink-secondary uppercase">
-                          {menu.category}
-                        </span>
-                        <h4 className="font-semibold text-ink text-sm mt-0.5 truncate">
-                          {menu.name}
-                        </h4>
-                      </div>
+                  {isSelected && (
+                    <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] bg-accent" aria-hidden="true" />
+                  )}
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <RecipeThumb
+                      key={thumbSrc || 'none'}
+                      name={menu.name}
+                      src={thumbSrc}
+                      size="sm"
+                    />
+                    <div className="min-w-0">
+                      <h4 className="font-semibold text-ink text-sm truncate">
+                        {menu.name}
+                      </h4>
+                      <p className="text-[11px] text-ink-muted font-mono tabular-nums">
+                        HPP Rp {hpp.toLocaleString('id-ID')}
+                      </p>
                     </div>
-                    <span className="font-semibold text-ink text-sm font-mono shrink-0">
-                      Rp {menu.price.toLocaleString('id-ID')}
-                    </span>
                   </div>
-
-                  <div className="mt-2.5 flex items-center justify-between text-xs border-t border-line pt-2 text-ink-muted">
-                    <span>
-                      HPP: <strong className="text-ink font-semibold font-mono">Rp {hpp.toLocaleString('id-ID')}</strong>
-                    </span>
-                    <span className="font-semibold text-status-success-text">
+                  <div className="text-right shrink-0">
+                    <p className="font-mono text-xs font-semibold text-ink tabular-nums">
+                      Rp {menu.price.toLocaleString('id-ID')}
+                    </p>
+                    <p className="font-mono text-[11px] font-semibold text-olive tabular-nums">
                       Margin {marginPct}%
-                    </span>
+                    </p>
                   </div>
                 </button>
               );
@@ -353,22 +352,22 @@ export default function RecipesView() {
           </div>
         </div>
 
-        {/* Right: Detailed BOM & HPP Inspector */}
+        {/* Right: Barista Spec & Cost Sheet */}
         {activeMenu ? (
-          <div className="lg:col-span-2 card-soft rounded-2xl p-5 sm:p-6 space-y-6">
+          <div className="lg:col-span-8 rounded-lg border border-line bg-surface p-5 sm:p-6 space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line pb-4">
-              <div className="flex items-start gap-3">
+              <div className="flex items-start gap-3.5">
                 <RecipeThumb
-                  key={activeMenu.imageUrl || 'none'}
+                  key={resolveMenuImage(activeMenu.name, activeMenu.imageUrl) || 'none'}
                   name={activeMenu.name}
-                  src={activeMenu.imageUrl}
+                  src={resolveMenuImage(activeMenu.name, activeMenu.imageUrl) || undefined}
                   size="lg"
                 />
                 <div>
-                  <span className="rounded-full bg-accent-soft border border-accent-border px-2.5 py-0.5 text-[10px] font-semibold text-accent uppercase">
+                  <span className="rounded-sm bg-accent-soft border border-accent-border px-2 py-0.5 text-[10px] font-semibold text-accent uppercase tracking-wider">
                     {activeMenu.category}
                   </span>
-                  <h3 className="text-xl font-bold text-ink mt-1">
+                  <h3 className="font-display text-2xl font-semibold text-ink mt-1">
                     {activeMenu.name}
                   </h3>
                   <p className="text-xs text-ink-muted mt-0.5">
@@ -381,16 +380,16 @@ export default function RecipesView() {
                 <button
                   type="button"
                   onClick={() => handleOpenEdit(activeMenu)}
-                  className="flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3 min-h-[40px] text-xs font-medium text-ink-secondary hover:bg-surface-hover transition"
+                  className="flex items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3 min-h-[40px] text-xs font-semibold text-ink hover:bg-surface-hover transition"
                 >
                   <Edit3 className="h-3.5 w-3.5 text-accent" />
-                  <span>Edit Formula Resep</span>
+                  <span>Edit Resep</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setDeleteTarget(activeMenu)}
                   aria-label={`Hapus menu ${activeMenu.name}`}
-                  className="flex items-center gap-1 rounded-xl border border-status-danger-border bg-status-danger-bg px-3 min-h-[40px] text-xs font-semibold text-status-danger-text hover:opacity-90 transition"
+                  className="flex items-center gap-1 rounded-md border border-status-danger-border bg-status-danger-bg px-3 min-h-[40px] text-xs font-semibold text-status-danger-text hover:opacity-90 transition"
                 >
                   <Trash2 className="h-3.5 w-3.5" />
                   <span className="hidden sm:inline">Hapus</span>
@@ -398,39 +397,52 @@ export default function RecipesView() {
               </div>
             </div>
 
-            {/* Financial Summary Highlights */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="rounded-xl bg-surface-muted p-3.5 border border-line">
-                <span className="text-[10px] font-semibold text-ink-muted uppercase tracking-wider">
-                  Harga Jual
-                </span>
-                <p className="text-xl font-bold text-ink font-mono mt-0.5">
-                  Rp {activeMenu.price.toLocaleString('id-ID')}
-                </p>
-                <p className="text-[11px] text-ink-muted">Harga konsumen</p>
-              </div>
-
-              <div className="rounded-xl bg-accent-soft/50 p-3.5 border border-accent-border">
-                <span className="text-[10px] font-semibold text-accent uppercase tracking-wider">
-                  Total HPP Bahan Baku
-                </span>
-                <p className="text-xl font-bold text-ink font-mono mt-0.5">
-                  Rp {activeHPP.toLocaleString('id-ID')}
-                </p>
-                <p className="text-[11px] text-ink-muted">Biaya riil komposisi</p>
-              </div>
-
-              <div className="rounded-xl bg-status-success-bg p-3.5 border border-status-success-border">
-                <span className="text-[10px] font-semibold text-status-success-text uppercase tracking-wider">
-                  Gross Profit Margin
-                </span>
-                <p className="text-xl font-bold text-status-success-text mt-0.5">
-                  {activeMarginPct}%{' '}
-                  <span className="text-xs font-normal font-mono">
-                    (Rp {activeMargin.toLocaleString('id-ID')})
+            {/* Cost & Margin Split Strip */}
+            <div className="space-y-3">
+              <div className="grid grid-cols-3 divide-x divide-line border border-line rounded-md bg-surface-muted/40">
+                <div className="p-3.5">
+                  <span className="text-[10px] font-semibold text-ink-muted uppercase tracking-wider">
+                    Harga Jual
                   </span>
-                </p>
-                <p className="text-[11px] text-status-success-text">Laba kotor per cup</p>
+                  <p className="text-lg sm:text-xl font-bold text-ink font-mono tabular-nums mt-0.5">
+                    Rp {activeMenu.price.toLocaleString('id-ID')}
+                  </p>
+                </div>
+                <div className="p-3.5">
+                  <span className="text-[10px] font-semibold text-accent uppercase tracking-wider">
+                    HPP Bahan
+                  </span>
+                  <p className="text-lg sm:text-xl font-bold text-ink font-mono tabular-nums mt-0.5">
+                    Rp {activeHPP.toLocaleString('id-ID')}
+                  </p>
+                </div>
+                <div className="p-3.5">
+                  <span className="text-[10px] font-semibold text-olive uppercase tracking-wider">
+                    Margin Kotor
+                  </span>
+                  <p className="text-lg sm:text-xl font-bold text-olive font-mono tabular-nums mt-0.5">
+                    {activeMarginPct}%{' '}
+                    <span className="text-xs font-medium text-ink-muted hidden sm:inline">
+                      (Rp {activeMargin.toLocaleString('id-ID')})
+                    </span>
+                  </p>
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <div className="h-2 w-full rounded-full bg-olive-soft overflow-hidden flex border border-line">
+                  <div
+                    className="h-full bg-accent"
+                    style={{
+                      width: `${activeMenu.price > 0 ? Math.min(100, Math.round((activeHPP / activeMenu.price) * 100)) : 0}%`,
+                    }}
+                  />
+                  <div className="h-full bg-olive flex-1" />
+                </div>
+                <div className="flex justify-between text-[11px] font-mono text-ink-muted tabular-nums">
+                  <span>Beban HPP ({activeMenu.price > 0 ? Math.round((activeHPP / activeMenu.price) * 100) : 0}%)</span>
+                  <span className="text-olive font-semibold">Laba Kotor ({activeMarginPct}%)</span>
+                </div>
               </div>
             </div>
 
