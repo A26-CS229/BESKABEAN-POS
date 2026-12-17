@@ -1,31 +1,21 @@
-import { NextResponse } from "next/server";
 import { StockMutationType } from "@/generated/prisma/enums";
+import { AppError } from "@/lib/api/errors";
+import { ok, withErrorHandler } from "@/lib/api/response";
+import { requireRole } from "@/lib/auth/guard";
 import { prisma } from "@/lib/prisma";
 import {
   createShortId20,
   serializeIngredient,
   serializeOpnameRecord,
 } from "@/lib/pos-serializers";
+import { opnameSchema, parseBody } from "@/lib/validation";
 
-export async function POST(
-  req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
-  try {
+export const POST = withErrorHandler(
+  "POST /api/ingredients/[id]/opname",
+  async (req: Request, context: { params: Promise<{ id: string }> }) => {
+    const user = await requireRole(["owner", "developer"], "Stock Opname");
     const { id } = await context.params;
-    const body = (await req.json()) as {
-      physicalStock?: number;
-      notes?: string;
-      performedBy?: string;
-    };
-    const physicalStock = Number(body.physicalStock);
-
-    if (!Number.isFinite(physicalStock) || physicalStock < 0) {
-      return NextResponse.json(
-        { error: "Kuantitas fisik harus berupa angka non-negatif." },
-        { status: 400 }
-      );
-    }
+    const body = await parseBody(opnameSchema, req);
 
     const result = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT ingredient_id FROM ingredients WHERE ingredient_id = ${id} FOR UPDATE`;
@@ -35,11 +25,12 @@ export async function POST(
       }
 
       const systemStock = Number(existing.physicalStock);
+      const physicalStock = Number(body.physicalStock.toFixed(3));
       const difference = Number((physicalStock - systemStock).toFixed(3));
       const notes =
-        body.notes?.trim() ||
+        body.notes ||
         (difference === 0 ? "Sesuai (Match)" : "Penyesuaian stock opname");
-      const performedBy = body.performedBy?.trim() || "Barista / PIC Cabang";
+      const performedBy = body.performedBy || user.fullName;
       const now = new Date();
 
       const updatedIng = await tx.ingredient.update({
@@ -70,18 +61,9 @@ export async function POST(
     });
 
     if (!result) {
-      return NextResponse.json(
-        { error: "Bahan baku tidak ditemukan." },
-        { status: 404 }
-      );
+      throw new AppError("NOT_FOUND", "Bahan baku tidak ditemukan.", 404);
     }
 
-    return NextResponse.json(result, { status: 201 });
-  } catch (error) {
-    console.error("POST /api/ingredients/[id]/opname error:", error);
-    return NextResponse.json(
-      { error: "Gagal menyimpan stock opname." },
-      { status: 500 }
-    );
+    return ok(result, 201);
   }
-}
+);

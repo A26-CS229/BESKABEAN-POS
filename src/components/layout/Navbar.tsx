@@ -3,16 +3,30 @@
 import React, { useState, useEffect } from 'react';
 import { useApp } from '@/context/AppContext';
 import {
+  canManageInventory,
+  canResetDemoData,
+  canUseChatbot,
+  ROLE_LABELS,
+} from '@/lib/auth/roles';
+import {
   Coffee,
   AlertTriangle,
   RotateCcw,
   Sparkles,
   Clock,
   ChevronDown,
+  LogOut,
+  UserCircle2,
 } from 'lucide-react';
 
 export default function Navbar() {
-  const { lowStockAlerts, resetToDefaultData, setActiveTab } = useApp();
+  const {
+    currentUser,
+    logout,
+    lowStockAlerts,
+    resetToDefaultData,
+    setActiveTab,
+  } = useApp();
   const [time, setTime] = useState<string>('');
   const [showAlertMenu, setShowAlertMenu] = useState(false);
 
@@ -31,6 +45,19 @@ export default function Navbar() {
     const timer = setInterval(updateTime, 1000);
     return () => clearInterval(timer);
   }, []);
+
+  const canOpenInventory = currentUser
+    ? canManageInventory(currentUser.role)
+    : false;
+  const canOpenChat = currentUser ? canUseChatbot(currentUser.role) : false;
+  const canReset = currentUser ? canResetDemoData(currentUser.role) : false;
+
+  const roleBadgeClass =
+    currentUser?.role === 'developer'
+      ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+      : currentUser?.role === 'owner'
+      ? 'bg-amber-50 text-amber-800 border-amber-200'
+      : 'bg-emerald-50 text-emerald-700 border-emerald-200';
 
   return (
     <header className="sticky top-0 z-40 flex h-16 w-full items-center justify-between border-b border-slate-200 bg-white/95 px-4 sm:px-6 backdrop-blur-md">
@@ -60,12 +87,12 @@ export default function Navbar() {
       </div>
 
       {/* Center: Subtle Clock */}
-      <div className="hidden lg:flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-1 text-xs text-slate-600 font-mono">
+      <div className="hidden xl:flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-1 text-xs text-slate-600 font-mono">
         <Clock className="h-3.5 w-3.5 text-slate-400" />
         <span>{time || 'Memuat jam...'}</span>
       </div>
 
-      {/* Right Actions & Alerts */}
+      {/* Right Actions, Alerts & User Account */}
       <div className="flex items-center gap-2">
         {/* Low Stock Alert Dropdown */}
         {lowStockAlerts.length > 0 && (
@@ -75,7 +102,10 @@ export default function Navbar() {
               className="flex items-center gap-1.5 rounded-xl bg-rose-50 border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition"
             >
               <AlertTriangle className="h-3.5 w-3.5 text-rose-500" />
-              <span>{lowStockAlerts.length} Bahan Menipis</span>
+              <span className="hidden sm:inline">
+                {lowStockAlerts.length} Bahan Menipis
+              </span>
+              <span className="sm:hidden">{lowStockAlerts.length}</span>
               <ChevronDown className="h-3 w-3 opacity-60" />
             </button>
 
@@ -85,15 +115,17 @@ export default function Navbar() {
                   <span className="text-xs font-semibold text-slate-800">
                     Bahan Perlu Diperhatikan
                   </span>
-                  <button
-                    onClick={() => {
-                      setShowAlertMenu(false);
-                      setActiveTab('inventory');
-                    }}
-                    className="text-[10px] text-slate-900 font-semibold hover:underline"
-                  >
-                    Buka Opname &rarr;
-                  </button>
+                  {canOpenInventory && (
+                    <button
+                      onClick={() => {
+                        setShowAlertMenu(false);
+                        setActiveTab('inventory');
+                      }}
+                      className="text-[10px] text-slate-900 font-semibold hover:underline"
+                    >
+                      Buka Opname &rarr;
+                    </button>
+                  )}
                 </div>
                 <div className="mt-2 space-y-1.5 max-h-48 overflow-y-auto">
                   {lowStockAlerts.map((ing) => (
@@ -102,9 +134,12 @@ export default function Navbar() {
                       className="rounded-xl bg-slate-50 p-2 text-xs border border-slate-100 flex items-center justify-between"
                     >
                       <div>
-                        <p className="font-semibold text-slate-900">{ing.name}</p>
+                        <p className="font-semibold text-slate-900">
+                          {ing.name}
+                        </p>
                         <p className="text-[10px] text-slate-500">
-                          Sisa: {ing.stock.toLocaleString('id-ID')} {ing.unit} (Min: {ing.minStock})
+                          Sisa: {ing.stock.toLocaleString('id-ID')} {ing.unit}{' '}
+                          (Min: {ing.minStock})
                         </p>
                       </div>
                       <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[9px] font-semibold text-rose-700">
@@ -118,28 +153,70 @@ export default function Navbar() {
           </div>
         )}
 
-        {/* AI Assistant Quick Pill */}
-        <button
-          onClick={() => setActiveTab('chat')}
-          className="flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 transition shadow-2xs"
-        >
-          <Sparkles className="h-3.5 w-3.5 text-amber-300" />
-          <span className="hidden sm:inline">Tanya AI</span>
-        </button>
+        {/* AI Assistant Quick Pill (Owner & Developer only) */}
+        {canOpenChat && (
+          <button
+            onClick={() => setActiveTab('chat')}
+            className="flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 transition shadow-2xs"
+          >
+            <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+            <span className="hidden sm:inline">Tanya AI</span>
+          </button>
+        )}
 
-        {/* Reset Demo Data Button */}
-        <button
-          onClick={() => {
-            if (confirm('Kembalikan seluruh data simulasi ke setelan awal default BeskaBean?')) {
-              void resetToDefaultData();
-            }
-          }}
-          title="Reset Data Simulasi"
-          className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 transition"
-        >
-          <RotateCcw className="h-3.5 w-3.5 text-slate-400" />
-          <span className="hidden md:inline">Reset Demo</span>
-        </button>
+        {/* Reset Demo Data Button (Developer only) */}
+        {canReset && (
+          <button
+            onClick={async () => {
+              if (
+                confirm(
+                  'Kembalikan seluruh data simulasi ke setelan awal default BeskaBean?'
+                )
+              ) {
+                try {
+                  await resetToDefaultData();
+                } catch (err) {
+                  alert(
+                    err instanceof Error
+                      ? err.message
+                      : 'Gagal mereset data demo.'
+                  );
+                }
+              }
+            }}
+            title="Reset Data Simulasi (Developer)"
+            className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 transition"
+          >
+            <RotateCcw className="h-3.5 w-3.5 text-slate-400" />
+            <span className="hidden md:inline">Reset Demo</span>
+          </button>
+        )}
+
+        {/* Current User Pill + Logout */}
+        {currentUser && (
+          <div className="flex items-center gap-1.5 pl-1 border-l border-slate-200">
+            <div className="hidden md:flex items-center gap-1.5 rounded-xl bg-slate-50 border border-slate-200 px-2.5 py-1">
+              <UserCircle2 className="h-4 w-4 text-slate-500" />
+              <span className="text-xs font-semibold text-slate-800 max-w-[120px] truncate">
+                {currentUser.username}
+              </span>
+              <span
+                className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${roleBadgeClass}`}
+              >
+                {ROLE_LABELS[currentUser.role]}
+              </span>
+            </div>
+
+            <button
+              onClick={() => void logout()}
+              title="Keluar dari akun"
+              className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 transition"
+            >
+              <LogOut className="h-3.5 w-3.5" />
+              <span className="hidden sm:inline">Keluar</span>
+            </button>
+          </div>
+        )}
       </div>
     </header>
   );

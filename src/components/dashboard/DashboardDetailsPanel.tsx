@@ -1960,7 +1960,10 @@ function RestockAndPaymentBand({
 
                     <div className="flex items-center gap-3">
                       <span className={`w-28 text-xs font-medium tabular-nums shrink-0 ${isCritical ? 'text-rose-200' : 'text-amber-200'}`}>
-                        {isCritical ? 'Kritis' : 'Waspada'} &middot; ~{formatDecimal(item.daysUntilDepleted, 1)} hr
+                        {isCritical ? 'Kritis' : 'Waspada'} &middot;{' '}
+                        {item.daysUntilDepleted !== null
+                          ? `~${formatDecimal(item.daysUntilDepleted, 1)} hr`
+                          : 'Stabil'}
                       </span>
                       <HorizontalMetricBar
                         valuePct={Math.min(100, Math.max(8, (item.estimatedRestockCost / maxRestockCost) * 100))}

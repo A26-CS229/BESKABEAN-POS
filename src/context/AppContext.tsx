@@ -1,6 +1,13 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useState,
+  type ReactNode,
+} from 'react';
 import {
   Ingredient,
   MenuItem,
@@ -8,9 +15,18 @@ import {
   StockOpnameRecord,
   CartItem,
   AIForecastItem,
+  ForecastMeta,
   RecipeItem,
 } from '@/types';
 import { BASELINE_DAILY_USAGE_BY_INGREDIENT } from '@/lib/pos-baseline';
+import {
+  canAccessTab,
+  canViewForecast,
+  ROLE_ALLOWED_TABS,
+  ROLE_DEFAULT_TAB,
+  type AppTab,
+  type AuthUser,
+} from '@/lib/auth/roles';
 
 export interface DashboardStats {
   totalRevenue: number;
@@ -19,19 +35,46 @@ export interface DashboardStats {
   totalOrdersCount: number;
 }
 
+function extractApiError(payload: unknown, fallback: string): string {
+  if (!payload || typeof payload !== 'object') return fallback;
+  const obj = payload as {
+    error?: string | { message?: string };
+    message?: string;
+  };
+  if (typeof obj.error === 'string' && obj.error.trim()) return obj.error;
+  if (
+    obj.error &&
+    typeof obj.error === 'object' &&
+    typeof obj.error.message === 'string' &&
+    obj.error.message.trim()
+  ) {
+    return obj.error.message;
+  }
+  if (typeof obj.message === 'string' && obj.message.trim()) return obj.message;
+  return fallback;
+}
+
 interface AppContextType {
+  currentUser: AuthUser | null;
+  isAuthLoading: boolean;
+  allowedTabs: readonly AppTab[];
+  logout: () => Promise<void>;
   ingredients: Ingredient[];
   menuItems: MenuItem[];
   orders: Order[];
   opnameRecords: StockOpnameRecord[];
   dashboardStats: DashboardStats;
   cart: CartItem[];
-  activeTab: string;
+  activeTab: AppTab;
   lowStockAlerts: Ingredient[];
   isLoading: boolean;
   dbError: string | null;
+  forecasts: AIForecastItem[];
+  forecastMeta: ForecastMeta | null;
+  isForecastLoading: boolean;
   setActiveTab: (tab: string) => void;
   refreshPosData: () => Promise<void>;
+  refreshForecasts: (forceRefresh?: boolean) => Promise<void>;
   addToCart: (menuItem: MenuItem) => void;
   removeFromCart: (menuItemId: string) => void;
   updateCartQuantity: (menuItemId: string, delta: number) => void;
@@ -40,7 +83,7 @@ interface AppContextType {
   checkout: (
     paymentMethod: 'cash' | 'qris' | 'transfer',
     cashierName?: string,
-    orderType?: 'Dine In' | 'Take Away'
+    orderType?: 'Dine In' | 'Take Away' | 'Online Delivery'
   ) => Promise<{ success: boolean; message: string; order?: Order }>;
   performStockOpname: (
     ingredientId: string,
@@ -55,7 +98,7 @@ interface AppContextType {
   updateMenuItem: (id: string, data: Partial<MenuItem>) => Promise<void>;
   deleteMenuItem: (id: string) => Promise<void>;
   getAIForecasts: () => AIForecastItem[];
-  resetToDefaultData: () => Promise<void>;
+  resetToDefaultData: (adminToken?: string) => Promise<void>;
 }
 
 const AppContext = createContext<AppContextType | undefined>(undefined);
@@ -68,85 +111,217 @@ const EMPTY_STATS: DashboardStats = {
 };
 
 export function AppProvider({ children }: { children: ReactNode }) {
+  const [currentUser, setCurrentUser] = useState<AuthUser | null>(null);
+  const [isAuthLoading, setIsAuthLoading] = useState<boolean>(true);
   const [ingredients, setIngredients] = useState<Ingredient[]>([]);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [orders, setOrders] = useState<Order[]>([]);
   const [opnameRecords, setOpnameRecords] = useState<StockOpnameRecord[]>([]);
-  const [dashboardStats, setDashboardStats] = useState<DashboardStats>(EMPTY_STATS);
-  const [dailyUsageByIngredient, setDailyUsageByIngredient] = useState<Record<string, number>>(
-    BASELINE_DAILY_USAGE_BY_INGREDIENT
-  );
+  const [dashboardStats, setDashboardStats] =
+    useState<DashboardStats>(EMPTY_STATS);
+  const [dailyUsageByIngredient, setDailyUsageByIngredient] = useState<
+    Record<string, number>
+  >(BASELINE_DAILY_USAGE_BY_INGREDIENT);
+  const [forecasts, setForecasts] = useState<AIForecastItem[]>([]);
+  const [forecastMeta, setForecastMeta] = useState<ForecastMeta | null>(null);
+  const [isForecastLoading, setIsForecastLoading] = useState<boolean>(false);
   const [cart, setCart] = useState<CartItem[]>([]);
-  const [activeTab, setActiveTab] = useState<string>('dashboard');
+  const [activeTab, setActiveTabState] = useState<AppTab>('dashboard');
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [dbError, setDbError] = useState<string | null>(null);
 
-  const applyBootstrapPayload = useCallback((data: {
-    ingredients?: Ingredient[];
-    menuItems?: MenuItem[];
-    orders?: Order[];
-    opnameRecords?: StockOpnameRecord[];
-    stats?: DashboardStats;
-    dailyUsageByIngredient?: Record<string, number>;
-  }) => {
-    setDbError(null);
-    setIngredients(data.ingredients ?? []);
-    setMenuItems(data.menuItems ?? []);
-    setOrders(data.orders ?? []);
-    setOpnameRecords(data.opnameRecords ?? []);
-    setDashboardStats(data.stats ?? EMPTY_STATS);
-    if (data.dailyUsageByIngredient) {
-      setDailyUsageByIngredient(data.dailyUsageByIngredient);
-    }
-  }, []);
+  const allowedTabs: readonly AppTab[] = currentUser
+    ? ROLE_ALLOWED_TABS[currentUser.role]
+    : [];
 
-  const refreshPosData = useCallback(async () => {
-    setIsLoading(true);
-    try {
-      const res = await fetch('/api/pos/bootstrap', { cache: 'no-store' });
-      const data = await res.json();
-      if (!res.ok) {
-        throw new Error(data.error || 'Gagal memuat data POS dari database.');
+  const setActiveTab = useCallback(
+    (tab: string) => {
+      if (!currentUser) return;
+      if (canAccessTab(currentUser.role, tab as AppTab)) {
+        setActiveTabState(tab as AppTab);
       }
-      applyBootstrapPayload(data);
-    } catch (err) {
-      const msg = err instanceof Error ? err.message : 'Gagal terhubung ke database.';
-      setDbError(msg);
-      console.error('Failed to bootstrap POS data:', err);
-    } finally {
-      setIsLoading(false);
-    }
-  }, [applyBootstrapPayload]);
+    },
+    [currentUser]
+  );
+
+  const applyBootstrapPayload = useCallback(
+    (data: {
+      ingredients?: Ingredient[];
+      menuItems?: MenuItem[];
+      orders?: Order[];
+      opnameRecords?: StockOpnameRecord[];
+      stats?: DashboardStats;
+      dailyUsageByIngredient?: Record<string, number>;
+    }) => {
+      setDbError(null);
+      setIngredients(data.ingredients ?? []);
+      setMenuItems(data.menuItems ?? []);
+      setOrders(data.orders ?? []);
+      setOpnameRecords(data.opnameRecords ?? []);
+      setDashboardStats(data.stats ?? EMPTY_STATS);
+      if (data.dailyUsageByIngredient) {
+        setDailyUsageByIngredient(data.dailyUsageByIngredient);
+      }
+    },
+    []
+  );
+
+  const refreshForecasts = useCallback(
+    async (forceRefresh = false, userOverride?: AuthUser | null) => {
+      const effectiveUser = userOverride ?? currentUser;
+      if (!effectiveUser || !canViewForecast(effectiveUser.role)) {
+        return;
+      }
+
+      setIsForecastLoading(true);
+      try {
+        const url = forceRefresh
+          ? '/api/forecast/stock?refresh=true'
+          : '/api/forecast/stock';
+        const res = await fetch(url, { cache: 'no-store' });
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(
+            extractApiError(data, 'Gagal memuat prediksi stok dari server.')
+          );
+        }
+        if (Array.isArray(data.forecasts)) {
+          setForecasts(data.forecasts);
+        }
+        if (data.meta) {
+          setForecastMeta(data.meta);
+        }
+      } catch (err) {
+        console.error('Failed to fetch stock forecasts:', err);
+        setForecastMeta({
+          source: 'fallback',
+          cached: false,
+          modelVersion: 'client-unavailable',
+          generatedAt: new Date().toISOString(),
+          aiServiceAvailable: false,
+          message:
+            'Layanan prediksi AI sedang tidak dapat dihubungi. Silakan muat ulang beberapa saat lagi.',
+        });
+      } finally {
+        setIsForecastLoading(false);
+      }
+    },
+    [currentUser]
+  );
+
+  const refreshPosData = useCallback(
+    async (userOverride?: AuthUser | null) => {
+      const effectiveUser = userOverride ?? currentUser;
+      if (!effectiveUser) return;
+
+      setIsLoading(true);
+      try {
+        const res = await fetch('/api/pos/bootstrap', { cache: 'no-store' });
+        if (res.status === 401) {
+          window.location.replace('/login');
+          return;
+        }
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(
+            extractApiError(data, 'Gagal memuat data POS dari database.')
+          );
+        }
+        applyBootstrapPayload(data);
+        if (canViewForecast(effectiveUser.role)) {
+          void refreshForecasts(false, effectiveUser);
+        }
+      } catch (err) {
+        const msg =
+          err instanceof Error ? err.message : 'Gagal terhubung ke database.';
+        setDbError(msg);
+        console.error('Failed to bootstrap POS data:', err);
+      } finally {
+        setIsLoading(false);
+      }
+    },
+    [applyBootstrapPayload, currentUser, refreshForecasts]
+  );
 
   useEffect(() => {
     let active = true;
-    fetch('/api/pos/bootstrap', { cache: 'no-store' })
-      .then(async (res) => {
+
+    async function initAuthAndBootstrap() {
+      try {
+        const meRes = await fetch('/api/auth/me', { cache: 'no-store' });
+        const meData = (await meRes.json()) as {
+          authenticated?: boolean;
+          user?: AuthUser | null;
+        };
+
+        if (!active) return;
+
+        if (!meRes.ok || !meData.authenticated || !meData.user) {
+          setCurrentUser(null);
+          setIsAuthLoading(false);
+          setIsLoading(false);
+          window.location.replace('/login');
+          return;
+        }
+
+        const user = meData.user;
+        setCurrentUser(user);
+        setActiveTabState(ROLE_DEFAULT_TAB[user.role]);
+        setIsAuthLoading(false);
+
+        const res = await fetch('/api/pos/bootstrap', { cache: 'no-store' });
+        if (!active) return;
+        if (res.status === 401) {
+          window.location.replace('/login');
+          return;
+        }
         const data = await res.json();
         if (!res.ok) {
-          throw new Error(data.error || 'Gagal memuat data POS dari database.');
+          throw new Error(
+            extractApiError(data, 'Gagal memuat data POS dari database.')
+          );
         }
-        return data;
-      })
-      .then((data) => {
-        if (active) applyBootstrapPayload(data);
-      })
-      .catch((err) => {
+        if (active) {
+          applyBootstrapPayload(data);
+          if (canViewForecast(user.role)) {
+            void refreshForecasts(false, user);
+          }
+        }
+      } catch (err) {
         if (!active) return;
-        const msg = err instanceof Error ? err.message : 'Gagal terhubung ke database.';
+        const msg =
+          err instanceof Error ? err.message : 'Gagal terhubung ke server.';
         setDbError(msg);
-        console.error('Failed to bootstrap POS data:', err);
-      })
-      .finally(() => {
-        if (active) setIsLoading(false);
-      });
+        console.error('Failed to initialize auth/POS data:', err);
+      } finally {
+        if (active) {
+          setIsAuthLoading(false);
+          setIsLoading(false);
+        }
+      }
+    }
+
+    void initAuthAndBootstrap();
     return () => {
       active = false;
     };
-  }, [applyBootstrapPayload]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const logout = useCallback(async () => {
+    try {
+      await fetch('/api/auth/logout', { method: 'POST' });
+    } finally {
+      setCurrentUser(null);
+      setCart([]);
+      window.location.replace('/login');
+    }
+  }, []);
 
   // Compute low stock items
-  const lowStockAlerts = ingredients.filter((ing) => ing.stock <= ing.minStock);
+  const lowStockAlerts = ingredients.filter(
+    (ing) => (ing.availableStock ?? ing.stock) <= ing.minStock
+  );
 
   // Calculate HPP for a menu recipe
   const calculateMenuHPP = (recipe: RecipeItem[]): number => {
@@ -163,7 +338,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
       const existing = prev.find((i) => i.menuItem.id === menuItem.id);
       if (existing) {
         return prev.map((i) =>
-          i.menuItem.id === menuItem.id ? { ...i, quantity: i.quantity + 1 } : i
+          i.menuItem.id === menuItem.id
+            ? { ...i, quantity: i.quantity + 1 }
+            : i
         );
       }
       return [...prev, { menuItem, quantity: 1 }];
@@ -193,8 +370,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // Checkout with atomic PostgreSQL transaction & Auto-BOM Deduction
   const checkout = async (
     paymentMethod: 'cash' | 'qris' | 'transfer',
-    cashierName: string = 'Staf Kasir Beska',
-    orderType: 'Dine In' | 'Take Away' = 'Dine In'
+    cashierName?: string,
+    orderType: 'Dine In' | 'Take Away' | 'Online Delivery' = 'Dine In'
   ): Promise<{ success: boolean; message: string; order?: Order }> => {
     if (cart.length === 0) {
       return { success: false, message: 'Keranjang belanja masih kosong.' };
@@ -210,7 +387,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
             quantity: c.quantity,
           })),
           paymentMethod,
-          cashierName,
+          cashierName: cashierName || currentUser?.fullName || 'Staf Kasir Beska',
           orderType,
         }),
       });
@@ -219,7 +396,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (!res.ok || !data.success) {
         return {
           success: false,
-          message: data.error || 'Gagal menyimpan transaksi ke database.',
+          message: extractApiError(
+            data,
+            'Gagal menyimpan transaksi ke database.'
+          ),
         };
       }
 
@@ -236,6 +416,9 @@ export function AppProvider({ children }: { children: ReactNode }) {
         }));
       }
       clearCart();
+      if (currentUser && canViewForecast(currentUser.role)) {
+        void refreshForecasts(false);
+      }
 
       return {
         success: true,
@@ -256,16 +439,20 @@ export function AppProvider({ children }: { children: ReactNode }) {
     ingredientId: string,
     physicalStock: number,
     notes: string,
-    performedBy: string = 'Barista / PIC Cabang'
+    performedBy?: string
   ) => {
     const res = await fetch(`/api/ingredients/${ingredientId}/opname`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ physicalStock, notes, performedBy }),
+      body: JSON.stringify({
+        physicalStock,
+        notes,
+        performedBy: performedBy || currentUser?.fullName || 'Barista / PIC Cabang',
+      }),
     });
     const data = await res.json();
     if (!res.ok) {
-      throw new Error(data.error || 'Gagal menyimpan stock opname.');
+      throw new Error(extractApiError(data, 'Gagal menyimpan stock opname.'));
     }
     if (data.ingredient) {
       setIngredients((prev) =>
@@ -275,6 +462,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (data.opnameRecord) {
       setOpnameRecords((prev) => [data.opnameRecord, ...prev]);
     }
+    void refreshForecasts(false);
   };
 
   // Ingredient Management
@@ -286,7 +474,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
     const body = await res.json();
     if (!res.ok) {
-      throw new Error(body.error || 'Gagal menambah bahan baku.');
+      throw new Error(extractApiError(body, 'Gagal menambah bahan baku.'));
     }
     if (body.ingredient) {
       setIngredients((prev) => [...prev, body.ingredient]);
@@ -294,14 +482,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   const updateIngredient = async (id: string, data: Partial<Ingredient>) => {
+    const restData = { ...data };
+    delete restData.stock;
     const res = await fetch(`/api/ingredients/${id}`, {
       method: 'PATCH',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(data),
+      body: JSON.stringify(restData),
     });
     const body = await res.json();
     if (!res.ok) {
-      throw new Error(body.error || 'Gagal memperbarui bahan baku.');
+      throw new Error(extractApiError(body, 'Gagal memperbarui bahan baku.'));
     }
     if (body.ingredient) {
       setIngredients((prev) =>
@@ -314,17 +504,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const res = await fetch(`/api/ingredients/${id}/restock`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ amount: additionalQty }),
+      body: JSON.stringify({
+        amount: additionalQty,
+        performedBy: currentUser?.fullName,
+      }),
     });
     const body = await res.json();
     if (!res.ok) {
-      throw new Error(body.error || 'Gagal restock bahan baku.');
+      throw new Error(extractApiError(body, 'Gagal restock bahan baku.'));
     }
     if (body.ingredient) {
       setIngredients((prev) =>
         prev.map((i) => (i.id === id ? body.ingredient : i))
       );
     }
+    void refreshForecasts(false);
   };
 
   // Menu Item Management
@@ -336,7 +530,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
     const body = await res.json();
     if (!res.ok) {
-      throw new Error(body.error || 'Gagal menambah menu baru.');
+      throw new Error(extractApiError(body, 'Gagal menambah menu baru.'));
     }
     if (body.menuItem) {
       setMenuItems((prev) => [...prev, body.menuItem]);
@@ -351,7 +545,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     });
     const body = await res.json();
     if (!res.ok) {
-      throw new Error(body.error || 'Gagal memperbarui menu.');
+      throw new Error(extractApiError(body, 'Gagal memperbarui menu.'));
     }
     if (body.menuItem) {
       setMenuItems((prev) =>
@@ -364,48 +558,58 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const res = await fetch(`/api/menus/${id}`, { method: 'DELETE' });
     if (!res.ok) {
       const body = await res.json();
-      throw new Error(body.error || 'Gagal menghapus menu.');
+      throw new Error(extractApiError(body, 'Gagal menghapus menu.'));
     }
     setMenuItems((prev) => prev.filter((m) => m.id !== id));
   };
 
-  // AI Forecasting based on real daily consumption rates from PostgreSQL
+  // Server-backed forecasts with initial local placeholder only before first API fetch completes
   const getAIForecasts = (): AIForecastItem[] => {
+    if (forecasts.length > 0) {
+      return forecasts;
+    }
     return ingredients.map((ing) => {
-      const avgDaily =
-        dailyUsageByIngredient[ing.id] || Math.max(10, Math.round(ing.minStock / 5));
-      const daysLeft = Math.max(0, Number((ing.stock / avgDaily).toFixed(1)));
+      const avgDaily = dailyUsageByIngredient[ing.id] ?? 0;
+      const available = ing.availableStock ?? ing.stock;
+      const daysLeft =
+        avgDaily > 0
+          ? Math.max(0, Number((available / avgDaily).toFixed(1)))
+          : null;
 
       let urgency: 'safe' | 'warning' | 'critical' = 'safe';
-      if (daysLeft <= 2.5 || ing.stock <= ing.minStock) {
+      if (available <= ing.minStock || (daysLeft !== null && daysLeft <= 2.5)) {
         urgency = 'critical';
-      } else if (daysLeft <= 5) {
+      } else if (daysLeft !== null && daysLeft <= 5) {
         urgency = 'warning';
       }
 
-      const targetDays = 14;
-      const targetQuantity = avgDaily * targetDays + ing.minStock;
-      const recommendedQty = Math.max(0, Math.ceil(targetQuantity - ing.stock));
+      const targetQuantity = avgDaily * 10 + ing.minStock;
+      const recommendedQty = Math.max(0, Math.ceil(targetQuantity - available));
 
       return {
         ingredientId: ing.id,
         ingredientName: ing.name,
-        currentStock: ing.stock,
+        currentStock: available,
         unit: ing.unit,
         avgDailyUsage: avgDaily,
         daysUntilDepleted: daysLeft,
         recommendedRestockQty: recommendedQty,
         urgency,
-        confidenceScore: 0.92,
+        confidenceScore: null,
+        source: 'fallback',
       };
     });
   };
 
-  const resetToDefaultData = async () => {
-    const res = await fetch('/api/pos/reset', { method: 'POST' });
+  const resetToDefaultData = async (adminToken?: string) => {
+    const headers: Record<string, string> = {};
+    if (adminToken) {
+      headers['x-admin-token'] = adminToken;
+    }
+    const res = await fetch('/api/pos/reset', { method: 'POST', headers });
     if (!res.ok) {
       const body = await res.json();
-      throw new Error(body.error || 'Gagal mereset data.');
+      throw new Error(extractApiError(body, 'Gagal mereset data.'));
     }
     setCart([]);
     await refreshPosData();
@@ -414,6 +618,10 @@ export function AppProvider({ children }: { children: ReactNode }) {
   return (
     <AppContext.Provider
       value={{
+        currentUser,
+        isAuthLoading,
+        allowedTabs,
+        logout,
         ingredients,
         menuItems,
         orders,
@@ -424,8 +632,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         lowStockAlerts,
         isLoading,
         dbError,
+        forecasts,
+        forecastMeta,
+        isForecastLoading,
         setActiveTab,
         refreshPosData,
+        refreshForecasts,
         addToCart,
         removeFromCart,
         updateCartQuantity,

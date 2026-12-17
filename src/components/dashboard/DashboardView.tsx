@@ -4,6 +4,12 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { useApp } from '@/context/AppContext';
 import {
+  canManageInventory,
+  canUsePos,
+  canViewFullOwnerDashboard,
+  ROLE_LABELS,
+} from '@/lib/auth/roles';
+import {
   AlertCircle,
   BarChart3,
   ChevronDown,
@@ -96,6 +102,8 @@ interface RecentTransactionsTableProps {
   paymentFilter: 'all' | Order['paymentMethod'];
   onChangePaymentFilter: (method: 'all' | Order['paymentMethod']) => void;
   onNavigate: (tab: string) => void;
+  canOpenPos: boolean;
+  showFinancialDetails: boolean;
 }
 
 function RecentTransactionsTable({
@@ -104,6 +112,8 @@ function RecentTransactionsTable({
   paymentFilter,
   onChangePaymentFilter,
   onNavigate,
+  canOpenPos,
+  showFinancialDetails,
 }: RecentTransactionsTableProps) {
   const [searchQuery, setSearchQuery] = useState('');
   const [visibleLimit, setVisibleLimit] = useState<5 | 15 | 50>(5);
@@ -192,14 +202,16 @@ function RecentTransactionsTable({
               </select>
             </div>
 
-            <button
-              type="button"
-              onClick={() => onNavigate('pos')}
-              className="min-h-[44px] cursor-pointer inline-flex items-center gap-2 rounded-xl bg-stone-900 px-4 py-2 text-sm font-semibold text-white hover:bg-stone-800 active:bg-stone-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
-            >
-              <ShoppingCart className="h-4 w-4" aria-hidden="true" />
-              <span>Buka Kasir</span>
-            </button>
+            {canOpenPos && (
+              <button
+                type="button"
+                onClick={() => onNavigate('pos')}
+                className="min-h-[44px] cursor-pointer inline-flex items-center gap-2 rounded-xl bg-stone-900 px-4 py-2 text-sm font-semibold text-white hover:bg-stone-800 active:bg-stone-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+              >
+                <ShoppingCart className="h-4 w-4" aria-hidden="true" />
+                <span>Buka Kasir</span>
+              </button>
+            )}
           </div>
         </div>
       </div>
@@ -361,16 +373,18 @@ function RecentTransactionsTable({
                                   Kasir:{' '}
                                   <strong className="text-stone-900">{order.cashierName}</strong>
                                 </span>
-                                <span>
-                                  Modal bahan{' '}
-                                  <strong className="text-amber-800">
-                                    {formatRupiah(order.totalHPP)}
-                                  </strong>{' '}
-                                  &middot; Untung kotor{' '}
-                                  <strong className="text-emerald-700">
-                                    {formatRupiah(orderMargin)} ({formatPercent(orderMarginPct)})
-                                  </strong>
-                                </span>
+                                {showFinancialDetails && (
+                                  <span>
+                                    Modal bahan{' '}
+                                    <strong className="text-amber-800">
+                                      {formatRupiah(order.totalHPP)}
+                                    </strong>{' '}
+                                    &middot; Untung kotor{' '}
+                                    <strong className="text-emerald-700">
+                                      {formatRupiah(orderMargin)} ({formatPercent(orderMarginPct)})
+                                    </strong>
+                                  </span>
+                                )}
                               </div>
                               <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                                 {order.items.map((item, idx) => {
@@ -386,11 +400,16 @@ function RecentTransactionsTable({
                                           {item.quantity}x {item.menuItemName}
                                         </p>
                                         <p className="text-xs text-stone-600">
-                                          Harga {formatRupiah(item.unitPrice)} &middot; Modal/cup{' '}
-                                          {formatRupiah(item.hppPerUnit)} &middot; Untung kotor{' '}
-                                          <strong className="text-emerald-700">
-                                            {formatRupiah(itemGrossProfit)}
-                                          </strong>
+                                          Harga {formatRupiah(item.unitPrice)}
+                                          {showFinancialDetails && (
+                                            <>
+                                              {' '}&middot; Modal/cup {formatRupiah(item.hppPerUnit)}{' '}
+                                              &middot; Untung kotor{' '}
+                                              <strong className="text-emerald-700">
+                                                {formatRupiah(itemGrossProfit)}
+                                              </strong>
+                                            </>
+                                          )}
                                         </p>
                                       </div>
                                       <span className="font-bold text-stone-900 shrink-0">
@@ -482,12 +501,14 @@ function RecentTransactionsTable({
 
                   {isExpanded && (
                     <div className="pt-2.5 border-t border-stone-200 space-y-2.5">
-                      <p className="text-xs text-stone-700 tabular-nums">
-                        Modal bahan{' '}
-                        <strong className="text-amber-800">{formatRupiah(order.totalHPP)}</strong>{' '}
-                        &middot; Untung kotor{' '}
-                        <strong className="text-emerald-700">{formatRupiah(orderMargin)}</strong>
-                      </p>
+                      {showFinancialDetails && (
+                        <p className="text-xs text-stone-700 tabular-nums">
+                          Modal bahan{' '}
+                          <strong className="text-amber-800">{formatRupiah(order.totalHPP)}</strong>{' '}
+                          &middot; Untung kotor{' '}
+                          <strong className="text-emerald-700">{formatRupiah(orderMargin)}</strong>
+                        </p>
+                      )}
                       {order.items.map((item, idx) => {
                         const itemGrossProfit =
                           item.subtotal - item.hppPerUnit * item.quantity;
@@ -505,11 +526,16 @@ function RecentTransactionsTable({
                               </span>
                             </div>
                             <p className="text-stone-600 leading-relaxed">
-                              Harga {formatRupiah(item.unitPrice)} &middot; Modal/cup{' '}
-                              {formatRupiah(item.hppPerUnit)} &middot; Untung kotor{' '}
-                              <strong className="text-emerald-700">
-                                {formatRupiah(itemGrossProfit)}
-                              </strong>
+                              Harga {formatRupiah(item.unitPrice)}
+                              {showFinancialDetails && (
+                                <>
+                                  {' '}&middot; Modal/cup {formatRupiah(item.hppPerUnit)}{' '}
+                                  &middot; Untung kotor{' '}
+                                  <strong className="text-emerald-700">
+                                    {formatRupiah(itemGrossProfit)}
+                                  </strong>
+                                </>
+                              )}
                             </p>
                           </div>
                         );
@@ -541,9 +567,20 @@ async function requestOwnerAnalytics(
   if (!response.ok) {
     let errorMessage = 'Gagal memuat laporan analitik pemilik. Silakan coba lagi.';
     try {
-      const errBody = (await response.json()) as { error?: string };
-      if (errBody?.error) {
+      const errBody = (await response.json()) as {
+        error?: string | { message?: string };
+        message?: string;
+      };
+      if (typeof errBody?.error === 'string' && errBody.error) {
         errorMessage = errBody.error;
+      } else if (
+        errBody?.error &&
+        typeof errBody.error === 'object' &&
+        errBody.error.message
+      ) {
+        errorMessage = errBody.error.message;
+      } else if (errBody?.message) {
+        errorMessage = errBody.message;
       }
     } catch {
       // Gunakan pesan bawaan jika respons error bukan JSON
@@ -556,6 +593,7 @@ async function requestOwnerAnalytics(
 
 export default function DashboardView() {
   const {
+    currentUser,
     ingredients,
     menuItems,
     orders,
@@ -566,6 +604,14 @@ export default function DashboardView() {
     setActiveTab,
     refreshPosData,
   } = useApp();
+
+  const isFullOwnerView = currentUser
+    ? canViewFullOwnerDashboard(currentUser.role)
+    : false;
+  const canOpenPos = currentUser ? canUsePos(currentUser.role) : false;
+  const canOpenInventory = currentUser
+    ? canManageInventory(currentUser.role)
+    : false;
 
   const [isRefreshing, setIsRefreshing] = useState(false);
   const [hoveredFinSlice, setHoveredFinSlice] = useState<string | null>(null);
@@ -659,9 +705,12 @@ export default function DashboardView() {
     if (prevDataSyncRef.current === dataSyncSignature) return;
     prevDataSyncRef.current = dataSyncSignature;
     loadedPeriodRef.current = null;
-    if (showDetailedAnalytics) {
+    if (!showDetailedAnalytics) return;
+
+    const timer = setTimeout(() => {
       void fetchAnalytics(analyticsPeriod);
-    }
+    }, 0);
+    return () => clearTimeout(timer);
   }, [dataSyncSignature, showDetailedAnalytics, analyticsPeriod, fetchAnalytics]);
 
   const forecasts = getAIForecasts();
@@ -757,10 +806,15 @@ export default function DashboardView() {
           </div>
           <div className="min-w-0">
             <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900">
-              Ringkasan Outlet BeskaBean
+              {isFullOwnerView
+                ? 'Ringkasan Outlet BeskaBean'
+                : 'Dashboard Operasional Kasir'}
             </h1>
             <p className="text-sm sm:text-base text-stone-600 mt-0.5">
-              Outlet UPN Jakarta &middot; Barista Anas
+              Outlet UPN Jakarta &middot;{' '}
+              {currentUser
+                ? `${currentUser.fullName} (${ROLE_LABELS[currentUser.role]})`
+                : 'Barista Anas'}
             </p>
           </div>
         </div>
@@ -780,23 +834,27 @@ export default function DashboardView() {
             />
           </button>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('inventory')}
-            className="min-h-[44px] cursor-pointer inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-900 hover:bg-stone-50 active:bg-stone-100 focus-visible:outline-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
-          >
-            <ClipboardCheck className="h-4 w-4 text-stone-700" aria-hidden="true" />
-            <span>Cek Stok Fisik</span>
-          </button>
+          {canOpenInventory && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('inventory')}
+              className="min-h-[44px] cursor-pointer inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-900 hover:bg-stone-50 active:bg-stone-100 focus-visible:outline-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+            >
+              <ClipboardCheck className="h-4 w-4 text-stone-700" aria-hidden="true" />
+              <span>Cek Stok Fisik</span>
+            </button>
+          )}
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('pos')}
-            className="min-h-[44px] cursor-pointer inline-flex items-center gap-2 rounded-xl bg-stone-900 px-5 py-2 text-sm font-semibold text-white hover:bg-stone-800 active:bg-stone-950 focus-visible:outline-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
-          >
-            <ShoppingCart className="h-4 w-4" aria-hidden="true" />
-            <span>Buka Kasir POS</span>
-          </button>
+          {canOpenPos && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('pos')}
+              className="min-h-[44px] cursor-pointer inline-flex items-center gap-2 rounded-xl bg-stone-900 px-5 py-2 text-sm font-semibold text-white hover:bg-stone-800 active:bg-stone-950 focus-visible:outline-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+            >
+              <ShoppingCart className="h-4 w-4" aria-hidden="true" />
+              <span>Buka Kasir POS</span>
+            </button>
+          )}
         </div>
       </header>
 
@@ -829,17 +887,70 @@ export default function DashboardView() {
             </div>
           </div>
 
-          <button
-            type="button"
-            onClick={() => setActiveTab('inventory')}
-            className="min-h-[44px] shrink-0 cursor-pointer inline-flex items-center justify-center rounded-xl bg-rose-700 px-5 py-2 text-sm font-semibold text-white hover:bg-rose-800 active:bg-rose-900 focus-visible:outline-2 focus-visible:outline-rose-900 transition motion-reduce:transition-none self-start md:self-auto"
-          >
-            Cek Stok Sekarang
-          </button>
+          {canOpenInventory && (
+            <button
+              type="button"
+              onClick={() => setActiveTab('inventory')}
+              className="min-h-[44px] shrink-0 cursor-pointer inline-flex items-center justify-center rounded-xl bg-rose-700 px-5 py-2 text-sm font-semibold text-white hover:bg-rose-800 active:bg-rose-900 focus-visible:outline-2 focus-visible:outline-rose-900 transition motion-reduce:transition-none self-start md:self-auto"
+            >
+              Cek Stok Sekarang
+            </button>
+          )}
         </section>
       )}
 
-      {/* Hero Focal Point: Unified Financial & Margin Overview */}
+      {/* Cashier Operational Overview (shown only for kasir role) */}
+      {!isFullOwnerView && (
+        <section
+          aria-label="Ringkasan Operasional Shift Kasir"
+          className="grid grid-cols-1 sm:grid-cols-3 gap-4"
+        >
+          <article className="rounded-2xl border border-stone-200 bg-white p-5 space-y-1">
+            <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+              Pesanan Selesai
+            </p>
+            <p className="text-3xl font-bold text-stone-900 tabular-nums">
+              {financial.completedOrdersCount.toLocaleString('id-ID')}
+            </p>
+            <p className="text-xs text-stone-600">
+              Tingkat selesai {formatPercent(financial.completionRatePct)} dari{' '}
+              {financial.totalOrdersCount.toLocaleString('id-ID')} pesanan
+            </p>
+          </article>
+
+          <article className="rounded-2xl border border-stone-200 bg-white p-5 space-y-1">
+            <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+              Menu Aktif Siap Jual
+            </p>
+            <p className="text-3xl font-bold text-stone-900 tabular-nums">
+              {menuItems.filter((m) => m.available).length} / {menuItems.length}
+            </p>
+            <p className="text-xs text-stone-600">
+              Tersedia untuk transaksi di layar Kasir POS
+            </p>
+          </article>
+
+          <article className="rounded-2xl border border-stone-200 bg-white p-5 space-y-1">
+            <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+              Transaksi Sampel Terbaru
+            </p>
+            <p className="text-3xl font-bold text-stone-900 tabular-nums">
+              {orders.length}
+            </p>
+            <p className="text-xs text-stone-600">
+              Rata-rata struk terbaru{' '}
+              {orders.length > 0
+                ? formatRupiah(
+                    orders.reduce((s, o) => s + o.totalAmount, 0) / orders.length
+                  )
+                : 'Rp 0'}
+            </p>
+          </article>
+        </section>
+      )}
+
+      {/* Hero Focal Point: Unified Financial & Margin Overview (Owner & Developer only) */}
+      {isFullOwnerView && (
       <section
         aria-label="Ringkasan Total Penjualan, Laba Kotor, dan Modal Bahan"
         className="rounded-2xl border border-stone-200 bg-white p-6 sm:p-8"
@@ -1013,11 +1124,12 @@ export default function DashboardView() {
           </div>
         </div>
       </section>
+      )}
 
       {/* Two Operational Pulse Cards */}
       <section
         aria-label="Ringkasan Kondisi Stok dan Perkiraan Belanja Bahan"
-        className="grid grid-cols-1 md:grid-cols-2 gap-6"
+        className={`grid grid-cols-1 ${isFullOwnerView ? 'md:grid-cols-2' : ''} gap-6`}
       >
         {/* Pulse A: Stock Health */}
         <article className="rounded-2xl border border-stone-200 bg-white p-6 space-y-4">
@@ -1072,13 +1184,16 @@ export default function DashboardView() {
               <strong className="text-amber-700">{stockSummary.warningOnlyLowCount}</strong> menipis &middot;{' '}
               <strong className="text-emerald-700">{stockSummary.safeCount}</strong> aman
             </span>
-            <span className="font-bold text-stone-900">
-              Nilai stok: {formatRupiah(stockSummary.totalInventoryValue)}
-            </span>
+            {isFullOwnerView && (
+              <span className="font-bold text-stone-900">
+                Nilai stok: {formatRupiah(stockSummary.totalInventoryValue)}
+              </span>
+            )}
           </div>
         </article>
 
-        {/* Pulse B: Automatic Restock Estimate */}
+        {/* Pulse B: Automatic Restock Estimate (Owner & Developer only) */}
+        {isFullOwnerView && (
         <article className="rounded-2xl border border-stone-200 bg-white p-6 space-y-4">
           <div className="flex items-start justify-between gap-2">
             <div>
@@ -1138,9 +1253,11 @@ export default function DashboardView() {
             </button>
           </div>
         </article>
+        )}
       </section>
 
-      {/* Single Collapsible Section: Comprehensive Owner Analytics, Stock Health & Margin/Restock/Payment Panels */}
+      {/* Single Collapsible Section: Comprehensive Owner Analytics (Owner & Developer only) */}
+      {isFullOwnerView && (
       <section
         aria-label="Analitik Lengkap dan Ringkasan Operasional"
         className="rounded-2xl border border-stone-200 bg-white"
@@ -1206,6 +1323,7 @@ export default function DashboardView() {
           </div>
         )}
       </section>
+      )}
 
       {/* Recent Transactions Table */}
       <RecentTransactionsTable
@@ -1214,9 +1332,12 @@ export default function DashboardView() {
         paymentFilter={paymentFilter}
         onChangePaymentFilter={setPaymentFilter}
         onNavigate={setActiveTab}
+        canOpenPos={canOpenPos}
+        showFinancialDetails={isFullOwnerView}
       />
 
-      {/* Collapsible Data & Formula Reference Footer */}
+      {/* Collapsible Data & Formula Reference Footer (Owner & Developer only) */}
+      {isFullOwnerView && (
       <footer className="flex flex-col items-end pt-2">
         <button
           type="button"
@@ -1262,6 +1383,7 @@ export default function DashboardView() {
           </div>
         )}
       </footer>
+      )}
     </div>
   );
 }

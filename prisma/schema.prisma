@@ -62,6 +62,45 @@ enum PaymentMethod {
   TRANSFER @map("transfer")
 }
 
+enum ForecastSource {
+  ML       @map("ml")
+  FALLBACK @map("fallback")
+
+  @@map("forecast_source")
+}
+
+enum ForecastUrgency {
+  SAFE     @map("safe")
+  WARNING  @map("warning")
+  CRITICAL @map("critical")
+
+  @@map("forecast_urgency")
+}
+
+enum ChatRole {
+  USER      @map("user")
+  ASSISTANT @map("assistant")
+
+  @@map("chat_role")
+}
+
+enum ChatSource {
+  AE_SERVICE @map("ae_service")
+  GEMINI     @map("gemini")
+  FALLBACK   @map("fallback")
+  GUARDRAIL  @map("guardrail")
+
+  @@map("chat_source")
+}
+
+enum UserRole {
+  OWNER     @map("owner")
+  KASIR     @map("kasir")
+  DEVELOPER @map("developer")
+
+  @@map("user_role")
+}
+
 model Menu {
   id          String   @id @map("menu_id") @db.VarChar(10)
   name        String   @unique @map("menu_name") @db.VarChar(100)
@@ -96,8 +135,9 @@ model Ingredient {
   category             IngredientCategory @default(OTHER)
   lastRestockDate      DateTime?          @map("last_restock_date") @db.Timestamptz
 
-  recipes       Recipe[]
-  inventoryLogs InventoryLog[]
+  recipes         Recipe[]
+  inventoryLogs   InventoryLog[]
+  forecastResults ForecastResult[]
 
   @@map("ingredients")
 }
@@ -182,4 +222,64 @@ model InventoryLog {
   @@index([referenceOrderId])
   @@index([createdAt])
   @@map("inventory_logs")
+}
+
+model ForecastResult {
+  id                    String          @id @map("forecast_id") @db.VarChar(24)
+  ingredientId          String          @map("ingredient_id") @db.VarChar(10)
+  generatedAt           DateTime        @default(now()) @map("generated_at") @db.Timestamptz
+  modelVersion          String          @map("model_version") @db.VarChar(60)
+  source                ForecastSource
+  predictedDailyUsage   Decimal         @map("predicted_daily_usage") @db.Decimal(14, 3)
+  daysUntilDepleted     Decimal?        @map("days_until_depleted") @db.Decimal(10, 2)
+  stockoutDate          DateTime?       @map("stockout_date") @db.Date
+  recommendedRestockQty Decimal         @map("recommended_restock_qty") @db.Decimal(14, 3)
+  urgency               ForecastUrgency
+  confidence            Decimal?        @db.Decimal(5, 4)
+
+  ingredient Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Cascade)
+
+  @@index([ingredientId, generatedAt(sort: Desc)], map: "idx_forecast_results_ingredient_generated")
+  @@map("forecast_results")
+}
+
+model ChatSession {
+  id        String   @id @map("session_id") @db.VarChar(36)
+  userLabel String   @default("PIC / Staf Cabang") @map("user_label") @db.VarChar(100)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  messages ChatMessage[]
+
+  @@map("chat_sessions")
+}
+
+model ChatMessage {
+  id           String      @id @map("message_id") @db.VarChar(24)
+  sessionId    String      @map("session_id") @db.VarChar(36)
+  role         ChatRole
+  content      String      @db.Text
+  isOutOfScope Boolean     @default(false) @map("is_out_of_scope")
+  source       ChatSource?
+  latencyMs    Int?        @map("latency_ms")
+  createdAt    DateTime    @default(now()) @map("created_at") @db.Timestamptz
+
+  session ChatSession @relation(fields: [sessionId], references: [id], onDelete: Cascade)
+
+  @@index([sessionId, createdAt(sort: Asc)], map: "idx_chat_messages_session_created")
+  @@map("chat_messages")
+}
+
+model User {
+  id           String   @id @map("user_id") @db.VarChar(24)
+  username     String   @unique @db.VarChar(50)
+  fullName     String   @map("full_name") @db.VarChar(100)
+  role         UserRole
+  passwordHash String   @map("password_hash") @db.Text
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
+  updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  @@index([role], map: "idx_users_role")
+  @@map("users")
 }

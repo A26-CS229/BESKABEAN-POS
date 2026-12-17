@@ -1,6 +1,9 @@
 import { NextRequest, NextResponse, connection } from "next/server";
 import { Prisma } from "@/generated/prisma/client";
+import { withErrorHandler } from "@/lib/api/response";
+import { requireRole } from "@/lib/auth/guard";
 import { prisma } from "@/lib/prisma";
+import { dashboardQuerySchema, parseQuery } from "@/lib/validation";
 import {
   INDONESIAN_MONTHS_SHORT,
   type AnalyticsChannelBreakdown,
@@ -66,7 +69,35 @@ const buildMonthWindow = (year: number, month1to12: number): DateWindow => {
 const buildYearWindow = (year: number): DateWindow =>
   win(`${year}-01-01`, `${year}-12-31`, `${year + 1}-01-01`);
 
-const resolvePeriodConfig = (raw: string | null, todayWib: string): PeriodConfig => {
+const resolveCustomRangeConfig = (fromDate: string, toDate: string): PeriodConfig => {
+  const startMs = Date.parse(`${fromDate}T00:00:00Z`);
+  const endMs = Date.parse(`${toDate}T00:00:00Z`);
+  const spanDays = Math.max(1, Math.round((endMs - startMs) / 86_400_000) + 1);
+  const granularity: AnalyticsGranularity = spanDays <= 90 ? "day" : "month";
+  const prevEnd = addDaysToDateStr(fromDate, -1);
+  const prevStart = addDaysToDateStr(fromDate, -spanDays);
+
+  return {
+    period: `custom-${fromDate}_${toDate}` as AnalyticsPeriod,
+    periodLabel: `${fromDate} s/d ${toDate}`,
+    granularity,
+    bounds: win(fromDate, toDate, addDaysToDateStr(toDate, 1)),
+    previous: {
+      label: `${prevStart} s/d ${prevEnd}`,
+      ...win(prevStart, prevEnd, fromDate),
+    },
+  };
+};
+
+const resolvePeriodConfig = (
+  raw: string | null,
+  todayWib: string,
+  fromDate?: string,
+  toDate?: string
+): PeriodConfig => {
+  if (fromDate && toDate) {
+    return resolveCustomRangeConfig(fromDate, toDate);
+  }
   const [currYear, currMonth] = todayWib.split("-").map((s) => Number.parseInt(s, 10));
   const key = (raw ?? "all").trim();
 
@@ -626,13 +657,21 @@ function queryAvailableYears() {
   `;
 }
 
-export async function GET(request: NextRequest) {
-  await connection();
+export const GET = withErrorHandler(
+  "GET /api/analytics/dashboard",
+  async (request: NextRequest) => {
+    await connection();
+    await requireRole(["owner", "developer"], "Analitik Keuangan & HPP");
 
-  try {
+    const query = parseQuery(dashboardQuerySchema, request.nextUrl.searchParams);
     const todayWib = getTodayWibDateStr();
     const currentYearStr = todayWib.slice(0, 4);
-    const config = resolvePeriodConfig(request.nextUrl.searchParams.get("period"), todayWib);
+    const config = resolvePeriodConfig(
+      query.period ?? null,
+      todayWib,
+      query.from,
+      query.to
+    );
     const startTs = config.bounds ? toWibStartDate(config.bounds.startDate) : null;
     const endExclusiveTs = config.bounds ? toWibStartDate(config.bounds.endExclusiveDate) : null;
 
@@ -722,11 +761,5 @@ export async function GET(request: NextRequest) {
     };
 
     return NextResponse.json(response);
-  } catch (error) {
-    console.error("GET /api/analytics/dashboard error:", error);
-    return NextResponse.json(
-      { error: "Gagal memuat analitik dashboard dari PostgreSQL." },
-      { status: 500 }
-    );
   }
-}
+);

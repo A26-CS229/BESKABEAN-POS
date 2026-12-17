@@ -1,8 +1,7 @@
-'use client';
+"use client";
 
-import React, { useState, useRef, useEffect } from 'react';
-import { useApp } from '@/context/AppContext';
-import { ChatMessage } from '@/types';
+import React, { useState, useRef, useEffect } from "react";
+import { ChatMessage } from "@/types";
 import {
   Sparkles,
   Send,
@@ -11,27 +10,30 @@ import {
   ShieldCheck,
   Copy,
   Check,
-} from 'lucide-react';
+} from "lucide-react";
+
+function cleanDisplayText(text: string): string {
+  return text.replace(/\*\*/g, "").replace(/\*/g, "");
+}
 
 export default function ChatView() {
-  const { ingredients, menuItems, getAIForecasts } = useApp();
-
+  const [sessionId, setSessionId] = useState<string | undefined>(undefined);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
-      id: 'msg-1',
-      sender: 'assistant',
-      text: 'Halo Barista Anas & Tim BeskaBean! 👋\nSaya Asisten AI Stock Opname & Analisis HPP BeskaBean.\n\nSilakan tanyakan seputar sisa stok bahan baku, rekomendasi pengiriman pasokan dari roastery pusat Palembang, atau kalkulasi HPP dan margin menu.',
-      timestamp: 'Baru saja',
+      id: "msg-1",
+      sender: "assistant",
+      text: "Halo Barista Anas & Tim BeskaBean! 👋\nSaya Asisten AI Stock Opname & Analisis HPP BeskaBean.\n\nSilakan tanyakan seputar sisa stok bahan baku, rekomendasi pengiriman pasokan dari roastery pusat Palembang, atau kalkulasi HPP dan margin menu.",
+      timestamp: "Baru saja",
     },
   ]);
-  const [inputText, setInputText] = useState('');
+  const [inputText, setInputText] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const nextMessageId = useRef(2);
 
   const scrollToBottom = () => {
-    messagesEndRef.current?.scrollIntoView({ behavior: 'smooth' });
+    messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   };
 
   useEffect(() => {
@@ -39,10 +41,22 @@ export default function ChatView() {
   }, [messages, isLoading]);
 
   const quickPrompts = [
-    { label: '⚠️ Bahan Menipis?', text: 'Bahan apa yang sedang menipis atau mau habis?' },
-    { label: '📦 Order Palembang?', text: 'Berapa rekomendasi restock ke Palembang minggu ini?' },
-    { label: '💰 HPP Kopi Susu?', text: 'Berapa rincian HPP Kopi Susu Beska Creamy?' },
-    { label: '⚽ Uji Topik Luar (Evaluasi)', text: 'Siapa juara piala dunia sepak bola? (Tes pertanyaan di luar konteks F&B)' },
+    {
+      label: "⚠️ Bahan Menipis?",
+      text: "Bahan apa yang sedang menipis atau mau habis?",
+    },
+    {
+      label: "📦 Order Palembang?",
+      text: "Berapa rekomendasi restock ke Palembang minggu ini?",
+    },
+    {
+      label: "💰 HPP Kopi Susu?",
+      text: "Berapa rincian HPP Kopi Susu Beska Creamy?",
+    },
+    {
+      label: "⚽ Uji Topik Luar (Evaluasi)",
+      text: "Siapa juara piala dunia sepak bola? (Tes pertanyaan di luar konteks F&B)",
+    },
   ];
 
   const handleSendMessage = async (textToSend?: string) => {
@@ -51,40 +65,47 @@ export default function ChatView() {
 
     const userMsg: ChatMessage = {
       id: `msg-${nextMessageId.current++}`,
-      sender: 'user',
+      sender: "user",
       text,
-      timestamp: new Date().toLocaleTimeString('id-ID', {
-        hour: '2-digit',
-        minute: '2-digit',
+      timestamp: new Date().toLocaleTimeString("id-ID", {
+        hour: "2-digit",
+        minute: "2-digit",
       }),
     };
 
     setMessages((prev) => [...prev, userMsg]);
-    setInputText('');
+    setInputText("");
     setIsLoading(true);
 
     try {
-      const forecasts = getAIForecasts();
-      const res = await fetch('/api/ai/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+      const res = await fetch("/api/ai/chat", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          prompt: text,
-          ingredients,
-          menuItems,
-          forecasts,
+          message: text,
+          ...(sessionId ? { sessionId } : {}),
         }),
       });
 
       const data = await res.json();
+      if (typeof data.sessionId === "string" && data.sessionId) {
+        setSessionId(data.sessionId);
+      }
+
+      const fallbackErr =
+        typeof data.error === "string"
+          ? data.error
+          : data.error?.message || data.message;
 
       const aiMsg: ChatMessage = {
         id: `msg-${nextMessageId.current++}`,
-        sender: 'assistant',
-        text: data.reply || data.error || 'Maaf, terjadi kendala saat merespon.',
-        timestamp: new Date().toLocaleTimeString('id-ID', {
-          hour: '2-digit',
-          minute: '2-digit',
+        sender: "assistant",
+        text: cleanDisplayText(
+          data.reply || fallbackErr || "Maaf, terjadi kendala saat merespon."
+        ),
+        timestamp: new Date().toLocaleTimeString("id-ID", {
+          hour: "2-digit",
+          minute: "2-digit",
         }),
       };
 
@@ -94,9 +115,9 @@ export default function ChatView() {
         ...prev,
         {
           id: `msg-${nextMessageId.current++}`,
-          sender: 'assistant',
-          text: 'Maaf, gagal menghubungi server asisten AI. Silakan coba lagi.',
-          timestamp: 'Gagal',
+          sender: "assistant",
+          text: "Maaf, gagal menghubungi server asisten AI. Silakan coba lagi.",
+          timestamp: "Gagal",
         },
       ]);
     } finally {
@@ -105,14 +126,13 @@ export default function ChatView() {
   };
 
   const copyText = (text: string, idx: number) => {
-    navigator.clipboard.writeText(text);
+    navigator.clipboard.writeText(cleanDisplayText(text));
     setCopiedIndex(idx);
     setTimeout(() => setCopiedIndex(null), 2000);
   };
 
   return (
     <div className="h-[calc(100vh-140px)] flex flex-col rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-      {/* Chat Header */}
       <div className="p-4 sm:p-4.5 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
         <div className="flex items-center gap-3">
           <div className="h-9 w-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-xs">
@@ -139,45 +159,49 @@ export default function ChatView() {
         </div>
       </div>
 
-      {/* Messages Scroll Area */}
       <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3.5">
         {messages.map((msg, idx) => {
-          const isUser = msg.sender === 'user';
+          const isUser = msg.sender === "user";
+          const displayText = cleanDisplayText(msg.text);
           return (
             <div
               key={msg.id}
               className={`flex items-start gap-2.5 ${
-                isUser ? 'flex-row-reverse' : 'flex-row'
+                isUser ? "flex-row-reverse" : "flex-row"
               }`}
             >
               <div
                 className={`h-8 w-8 rounded-xl flex items-center justify-center shrink-0 text-xs ${
                   isUser
-                    ? 'bg-slate-900 text-white'
-                    : 'bg-slate-100 text-slate-700 border border-slate-200'
+                    ? "bg-slate-900 text-white"
+                    : "bg-slate-100 text-slate-700 border border-slate-200"
                 }`}
               >
-                {isUser ? <User className="h-4 w-4" /> : <Bot className="h-4 w-4" />}
+                {isUser ? (
+                  <User className="h-4 w-4" />
+                ) : (
+                  <Bot className="h-4 w-4" />
+                )}
               </div>
 
               <div
                 className={`group relative max-w-[85%] sm:max-w-[70%] rounded-2xl p-3.5 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap ${
                   isUser
-                    ? 'bg-slate-900 text-white rounded-tr-none'
-                    : 'bg-slate-50 text-slate-800 rounded-tl-none border border-slate-200'
+                    ? "bg-slate-900 text-white rounded-tr-none"
+                    : "bg-slate-50 text-slate-800 rounded-tl-none border border-slate-200"
                 }`}
               >
-                {msg.text}
+                {displayText}
 
                 <div
                   className={`mt-1.5 flex items-center justify-between text-[10px] ${
-                    isUser ? 'text-slate-300' : 'text-slate-400'
+                    isUser ? "text-slate-300" : "text-slate-400"
                   }`}
                 >
                   <span>{msg.timestamp}</span>
                   {!isUser && (
                     <button
-                      onClick={() => copyText(msg.text, idx)}
+                      onClick={() => copyText(displayText, idx)}
                       className="opacity-0 group-hover:opacity-100 transition text-slate-400 hover:text-slate-700 flex items-center gap-1"
                     >
                       {copiedIndex === idx ? (
@@ -208,7 +232,9 @@ export default function ChatView() {
               <div className="h-2 w-2 rounded-full bg-slate-600 animate-bounce" />
               <div className="h-2 w-2 rounded-full bg-slate-600 animate-bounce [animation-delay:0.2s]" />
               <div className="h-2 w-2 rounded-full bg-slate-600 animate-bounce [animation-delay:0.4s]" />
-              <span className="ml-1 font-medium text-slate-600">AI sedang menganalisis data stok & resep...</span>
+              <span className="ml-1 font-medium text-slate-600">
+                AI sedang menganalisis data stok & resep...
+              </span>
             </div>
           </div>
         )}
@@ -216,9 +242,10 @@ export default function ChatView() {
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Quick Prompts Bar */}
       <div className="px-4 py-2 bg-slate-50 border-t border-slate-100 flex items-center gap-2 overflow-x-auto">
-        <span className="text-[11px] font-medium text-slate-400 shrink-0">Contoh Prompt:</span>
+        <span className="text-[11px] font-medium text-slate-400 shrink-0">
+          Contoh Prompt:
+        </span>
         {quickPrompts.map((p, idx) => (
           <button
             key={idx}
@@ -231,7 +258,6 @@ export default function ChatView() {
         ))}
       </div>
 
-      {/* Input Form */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
