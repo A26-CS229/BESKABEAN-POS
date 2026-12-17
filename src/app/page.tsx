@@ -10,22 +10,35 @@ import InventoryView from '@/components/inventory/InventoryView';
 import RecipesView from '@/components/recipes/RecipesView';
 import ForecastView from '@/components/forecast/ForecastView';
 import ChatView from '@/components/chat/ChatView';
+import { canAccessTab, ROLE_LABELS } from '@/lib/auth/roles';
+import { ShieldAlert } from 'lucide-react';
 
 function MainContent() {
-  const { activeTab, isLoading, dbError, refreshPosData } = useApp();
+  const {
+    currentUser,
+    isAuthLoading,
+    activeTab,
+    isLoading,
+    dbError,
+    refreshPosData,
+  } = useApp();
 
-  if (isLoading) {
+  if (isAuthLoading || !currentUser || isLoading) {
     return (
       <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full flex items-center justify-center min-h-[60vh]">
         <div className="text-center space-y-2">
           <div className="h-8 w-8 rounded-full border-2 border-slate-300 border-t-slate-900 animate-spin mx-auto" />
           <p className="text-xs font-medium text-slate-500">
-            Memuat data POS dari PostgreSQL Supabase...
+            {isAuthLoading || !currentUser
+              ? 'Memverifikasi sesi pengguna...'
+              : 'Memuat data POS dari PostgreSQL Supabase...'}
           </p>
         </div>
       </main>
     );
   }
+
+  const isAllowed = canAccessTab(currentUser.role, activeTab);
 
   return (
     <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-4">
@@ -40,12 +53,26 @@ function MainContent() {
           </button>
         </div>
       )}
-      {activeTab === 'dashboard' && <DashboardView />}
-      {activeTab === 'pos' && <POSView />}
-      {activeTab === 'inventory' && <InventoryView />}
-      {activeTab === 'recipes' && <RecipesView />}
-      {activeTab === 'forecast' && <ForecastView />}
-      {activeTab === 'chat' && <ChatView />}
+
+      {!isAllowed ? (
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center space-y-2 max-w-lg mx-auto mt-10">
+          <ShieldAlert className="h-8 w-8 text-amber-600 mx-auto" />
+          <h2 className="text-base font-bold text-amber-950">Akses Dibatasi</h2>
+          <p className="text-xs text-amber-800">
+            Peran <strong>{ROLE_LABELS[currentUser.role]}</strong> tidak memiliki
+            izin untuk membuka halaman ini.
+          </p>
+        </div>
+      ) : (
+        <>
+          {activeTab === 'dashboard' && <DashboardView />}
+          {activeTab === 'pos' && <POSView />}
+          {activeTab === 'inventory' && <InventoryView />}
+          {activeTab === 'recipes' && <RecipesView />}
+          {activeTab === 'forecast' && <ForecastView />}
+          {activeTab === 'chat' && <ChatView />}
+        </>
+      )}
     </main>
   );
 }

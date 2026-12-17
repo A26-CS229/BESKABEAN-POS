@@ -1,4 +1,6 @@
-import { NextResponse } from "next/server";
+import { type NextRequest, connection } from "next/server";
+import { ok, withErrorHandler } from "@/lib/api/response";
+import { requireRole } from "@/lib/auth/guard";
 import { prisma } from "@/lib/prisma";
 import { toPrismaIngredientUnit } from "@/lib/pos-baseline";
 import {
@@ -6,56 +8,66 @@ import {
   serializeIngredient,
   toPrismaIngredientCategory,
 } from "@/lib/pos-serializers";
-import type { IngredientCategory } from "@/types";
+import {
+  createIngredientSchema,
+  listIngredientsQuerySchema,
+  parseBody,
+  parseQuery,
+} from "@/lib/validation";
 
-interface CreateIngredientBody {
-  name: string;
-  category?: IngredientCategory;
-  stock?: number;
-  unit?: string;
-  minStock?: number;
-  costPerUnit?: number;
-  lastRestockDate?: string;
-}
+export const GET = withErrorHandler(
+  "GET /api/ingredients",
+  async (request: NextRequest) => {
+    await connection();
+    await requireRole(["owner", "developer"], "Manajemen Bahan Baku");
+    const query = parseQuery(
+      listIngredientsQuerySchema,
+      request.nextUrl.searchParams
+    );
 
-export async function POST(req: Request) {
-  try {
-    const body = (await req.json()) as CreateIngredientBody;
-    const name = body.name?.trim();
-    if (!name) {
-      return NextResponse.json(
-        { error: "Nama bahan baku wajib diisi." },
-        { status: 400 }
-      );
+    const rows = await prisma.ingredient.findMany({
+      where: query.category
+        ? { category: toPrismaIngredientCategory(query.category) }
+        : undefined,
+      orderBy: { id: "asc" },
+    });
+
+    let ingredients = rows.map(serializeIngredient);
+    if (query.status) {
+      ingredients = ingredients.filter((i) => i.status === query.status);
     }
+
+    return ok({
+      ingredients,
+      total: ingredients.length,
+    });
+  }
+);
+
+export const POST = withErrorHandler(
+  "POST /api/ingredients",
+  async (req: Request) => {
+    await requireRole(["owner", "developer"], "Manajemen Bahan Baku");
+    const body = await parseBody(createIngredientSchema, req);
 
     const created = await prisma.ingredient.create({
       data: {
         id: createShortId10("ING"),
-        name,
-        category: toPrismaIngredientCategory(body.category ?? "other"),
-        unit: toPrismaIngredientUnit(body.unit ?? "gr"),
-        unitCost: Math.max(0, Number(body.costPerUnit) || 0),
-        shelfLifeDays: 30,
-        physicalStock: Math.max(0, Number(body.stock) || 0),
+        name: body.name,
+        category: toPrismaIngredientCategory(body.category),
+        unit: toPrismaIngredientUnit(body.unit),
+        unitCost: body.costPerUnit,
+        shelfLifeDays: body.shelfLifeDays ?? 30,
+        physicalStock: body.stock,
         reservedStock: 0,
-        reorderPoint: Math.max(0, Number(body.minStock) || 0),
-        supplierLeadTimeDays: 3,
+        reorderPoint: body.minStock,
+        supplierLeadTimeDays: body.supplierLeadTimeDays ?? 3,
         lastRestockDate: body.lastRestockDate
           ? new Date(`${body.lastRestockDate}T08:00:00+07:00`)
           : new Date(),
       },
     });
 
-    return NextResponse.json(
-      { ingredient: serializeIngredient(created) },
-      { status: 201 }
-    );
-  } catch (error) {
-    console.error("POST /api/ingredients error:", error);
-    return NextResponse.json(
-      { error: "Gagal menambahkan bahan baku." },
-      { status: 500 }
-    );
+    return ok({ ingredient: serializeIngredient(created) }, 201);
   }
-}
+);

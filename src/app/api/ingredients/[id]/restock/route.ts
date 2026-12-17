@@ -1,23 +1,17 @@
-import { NextResponse } from "next/server";
 import { StockMutationType } from "@/generated/prisma/enums";
+import { AppError } from "@/lib/api/errors";
+import { ok, withErrorHandler } from "@/lib/api/response";
+import { requireRole } from "@/lib/auth/guard";
 import { prisma } from "@/lib/prisma";
 import { createShortId20, serializeIngredient } from "@/lib/pos-serializers";
+import { parseBody, restockSchema } from "@/lib/validation";
 
-export async function POST(
-  req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
-  try {
+export const POST = withErrorHandler(
+  "POST /api/ingredients/[id]/restock",
+  async (req: Request, context: { params: Promise<{ id: string }> }) => {
+    const user = await requireRole(["owner", "developer"], "Restock Bahan Baku");
     const { id } = await context.params;
-    const body = (await req.json()) as { amount?: number; notes?: string };
-    const amount = Number(body.amount);
-
-    if (!Number.isFinite(amount) || amount <= 0) {
-      return NextResponse.json(
-        { error: "Jumlah restock harus lebih dari 0." },
-        { status: 400 }
-      );
-    }
+    const body = await parseBody(restockSchema, req);
 
     const updated = await prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT ingredient_id FROM ingredients WHERE ingredient_id = ${id} FOR UPDATE`;
@@ -27,13 +21,18 @@ export async function POST(
       }
 
       const now = new Date();
-      const nextStock = Number((Number(existing.physicalStock) + amount).toFixed(3));
+      const nextStock = Number(
+        (Number(existing.physicalStock) + body.amount).toFixed(3)
+      );
+      const effectiveUnitCost =
+        body.unitCost !== undefined ? body.unitCost : Number(existing.unitCost);
 
       const ing = await tx.ingredient.update({
         where: { id },
         data: {
           physicalStock: nextStock,
           lastRestockDate: now,
+          ...(body.unitCost !== undefined ? { unitCost: body.unitCost } : {}),
         },
       });
 
@@ -42,10 +41,10 @@ export async function POST(
           id: createShortId20("LOG"),
           ingredientId: id,
           mutationType: StockMutationType.RESTOCK,
-          qtyChange: amount,
-          unitCostRecorded: existing.unitCost,
-          performedBy: "Roastery Palembang",
-          notes: body.notes?.trim() || "Restock masuk ke outlet",
+          qtyChange: Number(body.amount.toFixed(3)),
+          unitCostRecorded: effectiveUnitCost,
+          performedBy: body.performedBy ?? user.fullName,
+          notes: body.notes || "Restock masuk ke outlet",
           createdAt: now,
         },
       });
@@ -54,18 +53,9 @@ export async function POST(
     });
 
     if (!updated) {
-      return NextResponse.json(
-        { error: "Bahan baku tidak ditemukan." },
-        { status: 404 }
-      );
+      throw new AppError("NOT_FOUND", "Bahan baku tidak ditemukan.", 404);
     }
 
-    return NextResponse.json({ ingredient: serializeIngredient(updated) });
-  } catch (error) {
-    console.error("POST /api/ingredients/[id]/restock error:", error);
-    return NextResponse.json(
-      { error: "Gagal melakukan restock bahan baku." },
-      { status: 500 }
-    );
+    return ok({ ingredient: serializeIngredient(updated) });
   }
-}
+);

@@ -2,6 +2,7 @@
 
 import React from 'react';
 import { useApp } from '@/context/AppContext';
+import { canAccessTab, ROLE_LABELS, type AppTab } from '@/lib/auth/roles';
 import {
   LayoutDashboard,
   ShoppingCart,
@@ -13,13 +14,27 @@ import {
 } from 'lucide-react';
 
 export default function Sidebar() {
-  const { activeTab, setActiveTab, lowStockAlerts, ingredients } = useApp();
+  const { currentUser, activeTab, setActiveTab, lowStockAlerts, ingredients } =
+    useApp();
 
-  const navItems = [
+  const allNavItems: Array<{
+    id: AppTab;
+    label: string;
+    desc: string;
+    icon: typeof LayoutDashboard;
+    badge: string | null;
+    badgeColor?: string;
+  }> = [
     {
       id: 'dashboard',
-      label: 'Dashboard Overview',
-      desc: 'Ringkasan penjualan, HPP & stok',
+      label:
+        currentUser?.role === 'kasir'
+          ? 'Dashboard Operasional'
+          : 'Dashboard Overview',
+      desc:
+        currentUser?.role === 'kasir'
+          ? 'Ringkasan shift, stok & transaksi'
+          : 'Ringkasan penjualan, HPP & stok',
       icon: LayoutDashboard,
       badge: null,
     },
@@ -37,7 +52,8 @@ export default function Sidebar() {
       desc: 'Pencatatan fisik & restock',
       icon: Boxes,
       badge: lowStockAlerts.length > 0 ? `${lowStockAlerts.length}` : null,
-      badgeColor: 'bg-rose-50 text-rose-700 border border-rose-200 font-semibold',
+      badgeColor:
+        'bg-rose-50 text-rose-700 border border-rose-200 font-semibold',
     },
     {
       id: 'recipes',
@@ -64,14 +80,30 @@ export default function Sidebar() {
     },
   ];
 
-  const healthyIngredientsCount = ingredients.filter((i) => i.stock > i.minStock).length;
-  const healthPercent = Math.round((healthyIngredientsCount / ingredients.length) * 100);
+  const navItems = currentUser
+    ? allNavItems.filter((item) => canAccessTab(currentUser.role, item.id))
+    : [];
+
+  const healthyIngredientsCount = ingredients.filter(
+    (i) => (i.availableStock ?? i.stock) > i.minStock
+  ).length;
+  const healthPercent =
+    ingredients.length > 0
+      ? Math.round((healthyIngredientsCount / ingredients.length) * 100)
+      : 100;
 
   return (
     <aside className="w-full md:w-68 shrink-0 border-r border-slate-200 bg-white p-4 flex flex-col justify-between">
       <div className="space-y-1">
-        <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-          Menu Navigasi
+        <div className="px-3 py-1.5 flex items-center justify-between">
+          <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-400">
+            Menu Navigasi
+          </span>
+          {currentUser && (
+            <span className="rounded-md bg-slate-100 px-1.5 py-0.5 text-[10px] font-semibold text-slate-600">
+              {ROLE_LABELS[currentUser.role]}
+            </span>
+          )}
         </div>
 
         <nav className="space-y-1">
@@ -100,7 +132,9 @@ export default function Sidebar() {
 
                 <div className="flex-1 min-w-0">
                   <div className="flex items-center justify-between gap-1">
-                    <span className="font-semibold text-xs truncate">{item.label}</span>
+                    <span className="font-semibold text-xs truncate">
+                      {item.label}
+                    </span>
                     {item.badge && (
                       <span
                         className={`rounded-full px-2 py-0.5 text-[9px] font-medium shrink-0 ${

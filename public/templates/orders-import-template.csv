@@ -1,0 +1,4 @@
+date,menu_id,qty,channel,payment_method
+2026-12-17,MN01,2,Dine-in,qris
+2026-12-17,MN02,1,Takeaway,cash
+2026-12-17,MN03,3,Online Delivery,transfer

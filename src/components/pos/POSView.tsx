@@ -2,6 +2,7 @@
 
 import React, { useState } from 'react';
 import { useApp } from '@/context/AppContext';
+import { canViewFullOwnerDashboard } from '@/lib/auth/roles';
 import type { Order } from '@/types';
 import {
   Plus,
@@ -46,6 +47,7 @@ function MenuThumbnail({ name, src }: { name: string; src?: string }) {
 
 export default function POSView() {
   const {
+    currentUser,
     menuItems,
     ingredients,
     cart,
@@ -57,6 +59,10 @@ export default function POSView() {
     calculateMenuHPP,
   } = useApp();
 
+  const canSeeHpp = currentUser
+    ? canViewFullOwnerDashboard(currentUser.role)
+    : false;
+
   const [selectedCategory, setSelectedCategory] = useState<string>('All');
   const [searchQuery, setSearchQuery] = useState<string>('');
   const [customerName, setCustomerName] = useState<string>('');
@@ -65,7 +71,9 @@ export default function POSView() {
   const [showBOMDetails, setShowBOMDetails] = useState<boolean>(false);
 
   const [paymentMethod, setPaymentMethod] = useState<'cash' | 'qris' | 'transfer'>('qris');
-  const [cashierName, setCashierName] = useState<string>('Barista Anas');
+  const [cashierName, setCashierName] = useState<string>(
+    currentUser?.fullName || 'Barista Anas'
+  );
   const [checkoutResult, setCheckoutResult] = useState<{
     order?: Order;
     message?: string;
@@ -388,10 +396,12 @@ export default function POSView() {
                 <span>Sub-Total</span>
                 <span>Rp {totalAmount.toLocaleString('id-ID')}</span>
               </div>
-              <div className="flex justify-between text-slate-400 text-[11px]">
-                <span>Estimasi HPP</span>
-                <span>Rp {totalHPP.toLocaleString('id-ID')}</span>
-              </div>
+              {canSeeHpp && (
+                <div className="flex justify-between text-slate-400 text-[11px]">
+                  <span>Estimasi HPP</span>
+                  <span>Rp {totalHPP.toLocaleString('id-ID')}</span>
+                </div>
+              )}
               <div className="flex justify-between font-bold text-sm text-slate-900 pt-1 border-t border-slate-100">
                 <span>Total</span>
                 <span className="font-mono">

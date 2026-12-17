@@ -558,8 +558,10 @@ export function computeForecastSummary(
     const urgDiff = urgencyRank[a.urgency] - urgencyRank[b.urgency];
     if (urgDiff !== 0) return urgDiff;
     if (a.isEmergencyRop !== b.isEmergencyRop) return a.isEmergencyRop ? -1 : 1;
-    if (a.daysUntilDepleted !== b.daysUntilDepleted) {
-      return a.daysUntilDepleted - b.daysUntilDepleted;
+    const daysA = a.daysUntilDepleted ?? Number.POSITIVE_INFINITY;
+    const daysB = b.daysUntilDepleted ?? Number.POSITIVE_INFINITY;
+    if (daysA !== daysB) {
+      return daysA - daysB;
     }
     return (a.ropRatio ?? Number.POSITIVE_INFINITY) - (b.ropRatio ?? Number.POSITIVE_INFINITY);
   });
