@@ -38,7 +38,10 @@ export default function RootLayout({
       lang="id"
       className={`h-full antialiased ${inter.variable} ${outfit.variable} ${jetbrainsMono.variable}`}
     >
-      <body className="min-h-full flex flex-col font-sans bg-canvas text-ink antialiased selection:bg-accent-soft selection:text-accent">
+      <body
+        suppressHydrationWarning
+        className="min-h-full flex flex-col font-sans bg-canvas text-ink antialiased selection:bg-accent-soft selection:text-accent"
+      >
         {children}
       </body>
     </html>

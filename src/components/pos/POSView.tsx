@@ -19,6 +19,8 @@ import {
   QrCode,
   Banknote,
   Landmark,
+  Trash2,
+  UtensilsCrossed,
 } from 'lucide-react';
 
 const rp = (n: number) => `Rp ${n.toLocaleString('id-ID')}`;
@@ -127,15 +129,42 @@ export default function POSView() {
     return matchesCategory && matchesSearch;
   });
 
-  const portionsLeft = (menu: MenuItem) => {
-    if (menu.recipe.length === 0) return Infinity;
-    return Math.min(
-      ...menu.recipe.map((r) => {
-        const ing = ingredients.find((i) => i.id === r.ingredientId);
-        if (!ing || r.amount <= 0) return 0;
-        return Math.floor((ing.availableStock ?? ing.stock) / r.amount);
-      })
-    );
+  const deductionMap: Record<string, number> = {};
+
+  for (const item of cart) {
+    for (const r of item.menuItem.recipe) {
+      deductionMap[r.ingredientId] = (deductionMap[r.ingredientId] || 0) + r.amount * item.quantity;
+    }
+  }
+
+  // Matches backend availableStock (physical - reserved) used by PIC Dashboard & Capacity tab.
+  // Also tracks live remaining makeable portions after subtracting items already in the active cart.
+  const getMenuCapacity = (menu: MenuItem) => {
+    if (menu.recipe.length === 0) {
+      return { dbPortions: Infinity, livePortions: Infinity, bottleneck: null as string | null };
+    }
+    let dbMin = Infinity;
+    let liveMin = Infinity;
+    let bottleneck: string | null = null;
+
+    for (const r of menu.recipe) {
+      const ing = ingredients.find((i) => i.id === r.ingredientId);
+      if (!ing || r.amount <= 0) {
+        return { dbPortions: 0, livePortions: 0, bottleneck: ing?.name ?? 'Bahan baku' };
+      }
+      const available = ing.availableStock ?? ing.stock;
+      const inCart = deductionMap[r.ingredientId] || 0;
+      const dbCap = Math.floor(Math.max(0, available) / r.amount);
+      const liveCap = Math.floor(Math.max(0, available - inCart) / r.amount);
+
+      if (dbCap < dbMin) dbMin = dbCap;
+      if (liveCap < liveMin) {
+        liveMin = liveCap;
+        bottleneck = ing.name;
+      }
+    }
+
+    return { dbPortions: dbMin, livePortions: liveMin, bottleneck };
   };
 
   const totalAmount = cart.reduce((sum, item) => sum + item.menuItem.price * item.quantity, 0);
@@ -152,13 +181,6 @@ export default function POSView() {
     current: number;
     insufficient: boolean;
   }[] = [];
-  const deductionMap: Record<string, number> = {};
-
-  for (const item of cart) {
-    for (const r of item.menuItem.recipe) {
-      deductionMap[r.ingredientId] = (deductionMap[r.ingredientId] || 0) + r.amount * item.quantity;
-    }
-  }
 
   for (const [id, needed] of Object.entries(deductionMap)) {
     const ing = ingredients.find((i) => i.id === id);
@@ -325,32 +347,46 @@ export default function POSView() {
           ) : (
             <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3">
               {filteredMenu.map((menu) => {
-                const portions = portionsLeft(menu);
-                const isOutOfStock = portions <= 0;
-                const isLow = !isOutOfStock && portions <= LOW_PORTION_THRESHOLD;
+                const { dbPortions, livePortions, bottleneck } = getMenuCapacity(menu);
+                const isDbOutOfStock = dbPortions <= 0;
+                const isLimitReached = !isDbOutOfStock && livePortions <= 0;
+                const isLow = !isDbOutOfStock && livePortions > 0 && livePortions <= LOW_PORTION_THRESHOLD;
                 const cartQty = cart.find((c) => c.menuItem.id === menu.id)?.quantity || 0;
+                const capacityTitle =
+                  !Number.isFinite(livePortions)
+                    ? 'Resep belum terhubung ke bahan baku'
+                    : isDbOutOfStock
+                    ? `Stok bahan habis (${bottleneck ?? 'bahan baku'})`
+                    : `Bisa dibuat: ${livePortions} porsi lagi dari stok tersedia (pembatas: ${bottleneck ?? 'bahan baku'})`;
 
                 return (
                   <li key={menu.id}>
                     <button
                       type="button"
-                      disabled={isOutOfStock || isSubmitting}
+                      disabled={isDbOutOfStock || isLimitReached || isSubmitting}
+                      title={capacityTitle}
                       onClick={() => {
                         setErrorMessage(null);
                         addToCart(menu);
                       }}
-                      aria-label={`Tambah ${menu.name}, ${rp(menu.price)}${
-                        isOutOfStock ? ', stok habis' : ''
+                      aria-label={`Tambah ${menu.name}, ${rp(menu.price)}, ${
+                        isDbOutOfStock
+                          ? 'stok habis'
+                          : isLimitReached
+                          ? 'batas stok tercapai di keranjang'
+                          : `tersedia ${livePortions} porsi`
                       }`}
                       className={`group relative flex h-full w-full flex-col overflow-hidden rounded-lg bg-surface text-left transition-all duration-150 ${
-                        isOutOfStock
+                        isDbOutOfStock
                           ? 'opacity-50 cursor-not-allowed border border-line'
+                          : isLimitReached
+                          ? 'border border-accent ring-1 ring-accent cursor-not-allowed'
                           : cartQty > 0
                           ? 'border border-accent ring-1 ring-accent active:scale-[0.98]'
                           : 'border border-line hover:border-line-strong active:scale-[0.98]'
                       } motion-reduce:transition-none`}
                     >
-                      <div className={`relative w-full ${isOutOfStock ? 'grayscale' : ''}`}>
+                      <div className={`relative w-full ${isDbOutOfStock ? 'grayscale' : ''}`}>
                         <ProductImage name={menu.name} src={resolveMenuImage(menu.name, menu.imageUrl)} />
 
                         {cartQty > 0 && (
@@ -365,20 +401,39 @@ export default function POSView() {
                           {menu.name}
                         </p>
 
-                        <div className="flex items-center justify-between gap-2">
+                        <div className="flex items-center justify-between gap-1.5">
                           <span className="font-mono text-[13px] font-semibold text-ink tabular-nums">
                             {rp(menu.price)}
                           </span>
 
-                          {isOutOfStock ? (
-                            <span className="text-[11px] font-semibold text-status-danger-text">
-                              Habis
+                          {Number.isFinite(livePortions) && (
+                            <span
+                              className={`inline-flex items-center gap-1 text-[11px] font-medium whitespace-nowrap tabular-nums ${
+                                isDbOutOfStock
+                                  ? 'text-status-danger-text font-semibold'
+                                  : isLimitReached || isLow
+                                  ? 'text-status-warning-text font-semibold'
+                                  : 'text-ink-muted'
+                              }`}
+                            >
+                              <span
+                                className={`h-1.5 w-1.5 rounded-full shrink-0 ${
+                                  isDbOutOfStock
+                                    ? 'bg-status-danger-text'
+                                    : isLimitReached || isLow
+                                    ? 'bg-status-warning-text'
+                                    : 'bg-accent'
+                                }`}
+                              />
+                              {isDbOutOfStock
+                                ? 'Habis'
+                                : isLimitReached
+                                ? 'Maks. stok'
+                                : isLow
+                                ? `Sisa ${livePortions}`
+                                : `Tersedia ${livePortions}`}
                             </span>
-                          ) : isLow ? (
-                            <span className="text-[11px] font-semibold text-status-warning-text tabular-nums">
-                              Sisa {portions}
-                            </span>
-                          ) : null}
+                          )}
                         </div>
                       </div>
                     </button>
@@ -405,21 +460,18 @@ export default function POSView() {
         aria-label="Ringkasan pesanan"
         className={`${
           isTicketOpen ? 'flex' : 'hidden'
-        } lg:flex fixed lg:static inset-x-0 bottom-0 z-50 max-h-[90dvh] lg:max-h-none flex-col rounded-t-xl lg:rounded-none border-t lg:border-t-0 lg:border-l border-line bg-surface min-h-0`}
+        } lg:flex fixed lg:static inset-x-0 bottom-0 z-50 lg:z-auto max-h-[90dvh] lg:max-h-none flex-col rounded-t-xl lg:rounded-none border-t lg:border-t-0 lg:border-l border-line bg-surface min-h-0`}
       >
         {/* Order Header */}
         <header className="px-4 pt-3.5 pb-3 border-b border-line space-y-2.5">
           <div className="flex items-center justify-between gap-2">
-            <div className="flex items-baseline gap-2">
+            <div className="flex items-center gap-2 min-w-0">
               <h2 className="font-display text-base font-semibold text-ink">Pesanan</h2>
               {totalCartItems > 0 && (
-                <span className="font-mono text-xs text-ink-muted tabular-nums">
-                  {totalCartItems} item
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-accent-soft px-1.5 font-mono text-[11px] font-bold text-accent tabular-nums">
+                  {totalCartItems}
                 </span>
               )}
-            </div>
-
-            <div className="flex items-center gap-2">
               {cart.length > 0 && (
                 <button
                   type="button"
@@ -428,18 +480,25 @@ export default function POSView() {
                     clearCart();
                     setCashGiven(0);
                   }}
-                  className="text-xs font-medium text-ink-muted hover:text-status-danger-text disabled:opacity-40 transition-colors"
+                  title="Kosongkan keranjang pesanan"
+                  className="inline-flex items-center gap-1 rounded-md px-1.5 h-6 text-[11px] font-medium text-ink-muted hover:bg-status-danger-bg hover:text-status-danger-text disabled:opacity-40 transition-colors"
                 >
-                  Kosongkan
+                  <Trash2 className="h-3 w-3" />
+                  <span>Reset</span>
                 </button>
               )}
+            </div>
 
+            <div className="flex items-center gap-1.5 shrink-0">
               <div
                 role="group"
                 aria-label="Tipe pesanan"
-                className="inline-flex rounded-lg bg-surface-muted p-0.5"
+                className="inline-flex rounded-lg bg-surface-muted p-0.5 border border-line/70"
               >
-                {(['Dine In', 'Take Away'] as const).map((t) => {
+                {([
+                  { id: 'Dine In' as const, icon: UtensilsCrossed },
+                  { id: 'Take Away' as const, icon: ShoppingBag },
+                ]).map(({ id: t, icon: ModeIcon }) => {
                   const active = orderType === t;
                   return (
                     <button
@@ -447,13 +506,14 @@ export default function POSView() {
                       type="button"
                       aria-pressed={active}
                       onClick={() => setOrderType(t)}
-                      className={`rounded-md px-2.5 h-7 text-xs font-medium transition-colors ${
+                      className={`inline-flex items-center gap-1.5 rounded-md px-2.5 h-7 text-xs transition-all ${
                         active
                           ? 'bg-surface text-ink font-semibold shadow-2xs'
-                          : 'text-ink-muted hover:text-ink'
+                          : 'text-ink-muted hover:text-ink font-medium'
                       }`}
                     >
-                      {t}
+                      <ModeIcon className={`h-3 w-3 ${active ? 'text-accent' : ''}`} />
+                      <span>{t}</span>
                     </button>
                   );
                 })}
@@ -502,7 +562,10 @@ export default function POSView() {
             </div>
           ) : (
             <ul className="divide-y divide-line">
-              {cart.map((item) => (
+              {cart.map((item) => {
+                const { livePortions } = getMenuCapacity(item.menuItem);
+                const canAddMore = livePortions > 0;
+                return (
                 <li
                   key={item.menuItem.id}
                   className="animate-line-in flex items-center gap-2.5 py-3"
@@ -531,9 +594,10 @@ export default function POSView() {
                     </span>
                     <button
                       type="button"
+                      disabled={!canAddMore}
                       aria-label={`Tambah ${item.menuItem.name}`}
                       onClick={() => updateCartQuantity(item.menuItem.id, 1)}
-                      className="flex h-8 w-8 items-center justify-center rounded-md text-ink-secondary hover:bg-surface-muted transition-colors"
+                      className="flex h-8 w-8 items-center justify-center rounded-md text-ink-secondary hover:bg-surface-muted disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
                     >
                       <Plus className="h-3.5 w-3.5" />
                     </button>
@@ -552,7 +616,8 @@ export default function POSView() {
                     <X className="h-3.5 w-3.5" />
                   </button>
                 </li>
-              ))}
+                );
+              })}
             </ul>
           )}
 

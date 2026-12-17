@@ -41,6 +41,7 @@ function RecipeThumb({
 
   return (
     <div className={`${dims} relative overflow-hidden shrink-0 border border-line bg-surface-muted`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={src}
         alt={name}

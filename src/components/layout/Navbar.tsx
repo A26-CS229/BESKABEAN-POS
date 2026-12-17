@@ -15,6 +15,7 @@ import {
   LogOut,
   Menu,
   X,
+  Bell,
 } from 'lucide-react';
 
 export default function Navbar() {
@@ -69,7 +70,7 @@ export default function Navbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-40 flex h-12 w-full items-center justify-between border-b border-line bg-surface px-3 sm:px-4">
+      <header className="sticky top-0 z-50 flex h-12 w-full items-center justify-between border-b border-line bg-surface px-3 sm:px-4">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
@@ -103,7 +104,7 @@ export default function Navbar() {
         </div>
 
         <div className="flex items-center gap-2">
-          {/* Quiet inline low-stock indicator */}
+          {/* Refined low-stock notification control */}
           {lowStockAlerts.length > 0 && (
             <div className="relative">
               <button
@@ -111,54 +112,65 @@ export default function Navbar() {
                 onClick={() => setShowAlertMenu(!showAlertMenu)}
                 aria-expanded={showAlertMenu}
                 aria-label={`${lowStockAlerts.length} bahan baku menipis`}
-                className="flex items-center gap-2 rounded-lg border border-line bg-surface px-2.5 h-8 text-xs font-medium text-ink hover:bg-surface-muted transition-colors"
+                className="flex items-center gap-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-2.5 h-8 text-xs font-medium text-status-warning-text hover:brightness-95 transition"
               >
-                <span className="h-2 w-2 rounded-full bg-status-warning-text shrink-0" />
-                <span className="tabular-nums">
-                  <strong className="font-semibold">{lowStockAlerts.length}</strong>
-                  <span className="hidden sm:inline text-ink-secondary"> stok menipis</span>
+                <Bell className="h-3.5 w-3.5 shrink-0" strokeWidth={2.1} />
+                <span className="hidden sm:inline font-semibold">Stok Menipis</span>
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-status-warning-text px-1.5 font-mono text-[11px] font-bold text-white tabular-nums">
+                  {lowStockAlerts.length}
                 </span>
-                <ChevronDown className="h-3.5 w-3.5 text-ink-muted hidden sm:inline" />
+                <ChevronDown
+                  className={`h-3.5 w-3.5 opacity-75 hidden sm:inline transition-transform duration-150 ${
+                    showAlertMenu ? 'rotate-180' : ''
+                  }`}
+                />
               </button>
 
               {showAlertMenu && (
-                <div className="absolute right-0 mt-1.5 w-76 rounded-xl bg-surface border border-line p-3 shadow-lg z-50">
-                  <div className="flex items-center justify-between pb-2 border-b border-line">
-                    <span className="text-xs font-semibold text-ink">
-                      Bahan di Bawah Batas Aman
-                    </span>
-                    {canOpenInventory && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setShowAlertMenu(false);
-                          setActiveTab('inventory');
-                        }}
-                        className="text-xs text-accent font-semibold hover:underline"
-                      >
-                        Kelola Stok
-                      </button>
-                    )}
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setShowAlertMenu(false)}
+                    aria-hidden="true"
+                  />
+                  <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl bg-surface border border-line p-3.5 shadow-xl z-50">
+                    <div className="flex items-center justify-between pb-2 border-b border-line">
+                      <span className="text-xs font-semibold text-ink">
+                        Bahan di Bawah Batas Aman
+                      </span>
+                      {canOpenInventory && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowAlertMenu(false);
+                            setActiveTab('inventory');
+                          }}
+                          className="text-xs text-accent font-semibold hover:underline"
+                        >
+                          Kelola Stok
+                        </button>
+                      )}
+                    </div>
+                    <ul className="mt-1.5 divide-y divide-line max-h-60 overflow-y-auto">
+                      {lowStockAlerts.map((ing) => (
+                        <li
+                          key={ing.id}
+                          className="py-2 text-xs flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-medium text-ink truncate">{ing.name}</p>
+                            <p className="text-[11px] text-ink-muted font-mono tabular-nums">
+                              Sisa {ing.stock.toLocaleString('id-ID')} {ing.unit} / min {ing.minStock}
+                            </p>
+                          </div>
+                          <span className="rounded bg-status-warning-bg px-1.5 py-0.5 text-[10px] font-semibold text-status-warning-text shrink-0">
+                            Menipis
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
                   </div>
-                  <ul className="mt-1.5 divide-y divide-line max-h-56 overflow-y-auto">
-                    {lowStockAlerts.map((ing) => (
-                      <li
-                        key={ing.id}
-                        className="py-2 text-xs flex items-center justify-between gap-2"
-                      >
-                        <div className="min-w-0">
-                          <p className="font-medium text-ink truncate">{ing.name}</p>
-                          <p className="text-[11px] text-ink-muted font-mono tabular-nums">
-                            Sisa {ing.stock.toLocaleString('id-ID')} {ing.unit} / min {ing.minStock}
-                          </p>
-                        </div>
-                        <span className="text-[11px] font-semibold text-status-warning-text shrink-0">
-                          Menipis
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                </div>
+                </>
               )}
             </div>
           )}
@@ -177,12 +189,17 @@ export default function Navbar() {
           )}
 
           {currentUser && (
-            <div className="flex items-center gap-2 pl-2 border-l border-line">
-              <div className="hidden md:flex items-center gap-1.5 text-xs">
-                <span className="font-medium text-ink max-w-[110px] truncate">
+            <div className="flex items-center gap-2 pl-2.5 border-l border-line">
+              <div className="hidden md:flex items-center gap-2 rounded-lg bg-surface-muted/70 pl-1.5 pr-2.5 h-8">
+                <span className="flex h-5 w-5 items-center justify-center rounded-md bg-brand text-[10px] font-bold uppercase text-brand-text shrink-0">
+                  {currentUser.username.charAt(0)}
+                </span>
+                <span className="text-xs font-semibold text-ink max-w-[96px] truncate">
                   {currentUser.username}
                 </span>
-                <span className="text-ink-muted">({ROLE_LABELS[currentUser.role]})</span>
+                <span className="rounded bg-surface border border-line px-1.5 py-0.5 text-[10px] font-semibold text-ink-secondary leading-none">
+                  {ROLE_LABELS[currentUser.role]}
+                </span>
               </div>
 
               <button
@@ -190,7 +207,7 @@ export default function Navbar() {
                 onClick={() => void logout()}
                 title="Keluar dari akun"
                 aria-label="Keluar dari akun"
-                className="flex items-center gap-1.5 rounded-lg px-2.5 h-8 text-xs font-medium text-ink-secondary hover:bg-status-danger-bg hover:text-status-danger-text transition-colors"
+                className="flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 h-8 text-xs font-medium text-ink-secondary hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger-text transition-colors"
               >
                 <LogOut className="h-3.5 w-3.5" />
                 <span className="hidden sm:inline">Keluar</span>
