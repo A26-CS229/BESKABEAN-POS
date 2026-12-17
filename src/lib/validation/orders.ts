@@ -42,7 +42,7 @@ export const createOrderSchema = z.object({
     .optional(),
   orderType: orderChannelInputSchema.optional(),
   orderChannel: orderChannelInputSchema.optional(),
-  discountAmount: finiteNumber("Nominal diskon", { min: 0 })
+  discountAmount: finiteNumber("Nominal diskon", { min: 0, max: 999_999_999.99 })
     .optional()
     .default(0),
   notes: z
@@ -65,7 +65,10 @@ export const listOrdersQuerySchema = z
     page: z
       .string()
       .optional()
-      .transform((v) => (v === undefined ? 1 : Number.parseInt(v, 10)))
+      .transform((v) => {
+        if (v === undefined) return 1;
+        return /^\d+$/.test(v.trim()) ? Number.parseInt(v.trim(), 10) : Number.NaN;
+      })
       .refine(
         (n) => Number.isInteger(n) && n >= 1,
         "Parameter page harus bilangan bulat minimal 1."
@@ -73,7 +76,10 @@ export const listOrdersQuerySchema = z
     limit: z
       .string()
       .optional()
-      .transform((v) => (v === undefined ? 50 : Number.parseInt(v, 10)))
+      .transform((v) => {
+        if (v === undefined) return 50;
+        return /^\d+$/.test(v.trim()) ? Number.parseInt(v.trim(), 10) : Number.NaN;
+      })
       .refine(
         (n) => Number.isInteger(n) && n >= 1 && n <= 200,
         "Parameter limit harus bilangan bulat 1 sampai 200."

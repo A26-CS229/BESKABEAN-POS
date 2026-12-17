@@ -46,6 +46,15 @@ export default function Navbar() {
     return () => clearInterval(timer);
   }, []);
 
+  useEffect(() => {
+    if (!showAlertMenu) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setShowAlertMenu(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [showAlertMenu]);
+
   const canOpenInventory = currentUser
     ? canManageInventory(currentUser.role)
     : false;
@@ -60,35 +69,28 @@ export default function Navbar() {
       : 'bg-emerald-50 text-emerald-700 border-emerald-200';
 
   return (
-    <header className="sticky top-0 z-40 flex h-16 w-full items-center justify-between border-b border-slate-200 bg-white/95 px-4 sm:px-6 backdrop-blur-md">
+    <header className="sticky top-0 z-40 flex min-h-[68px] w-full items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-6 py-2">
       {/* Brand & Outlet Info */}
-      <div className="flex items-center gap-3">
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-slate-900 text-amber-400 shadow-xs">
-          <Coffee className="h-4 w-4" />
+      <div className="flex items-center gap-3 min-w-0">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-amber-400 shadow-xs">
+          <Coffee className="h-5 w-5" aria-hidden="true" />
         </div>
 
-        <div>
+        <div className="min-w-0">
           <div className="flex items-center gap-2">
-            <span className="font-bold text-slate-900 tracking-tight text-base">
+            <span className="font-bold text-slate-900 tracking-tight text-lg leading-tight">
               BeskaBean
             </span>
-            <span className="rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-600 uppercase tracking-wide">
-              Roastery
-            </span>
-            <span className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 border border-emerald-200/60">
-              <span className="h-1.5 w-1.5 rounded-full bg-emerald-500"></span>
-              Outlet Buka
-            </span>
           </div>
-          <p className="text-[11px] text-slate-500 font-normal">
-            Cabang UPN Veteran Jakarta &bull; PIC: Anas Gilang Pratama
+          <p className="text-xs sm:text-sm text-slate-600 truncate">
+            Outlet UPN Veteran Jakarta
           </p>
         </div>
       </div>
 
-      {/* Center: Subtle Clock */}
-      <div className="hidden xl:flex items-center gap-2 rounded-lg border border-slate-200 bg-slate-50/70 px-3 py-1 text-xs text-slate-600 font-mono">
-        <Clock className="h-3.5 w-3.5 text-slate-400" />
+      {/* Center: Readable Clock */}
+      <div className="hidden xl:flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-sm text-slate-700 font-mono tabular-nums">
+        <Clock className="h-4 w-4 text-slate-500" aria-hidden="true" />
         <span>{time || 'Memuat jam...'}</span>
       </div>
 
@@ -98,51 +100,54 @@ export default function Navbar() {
         {lowStockAlerts.length > 0 && (
           <div className="relative">
             <button
+              type="button"
+              aria-expanded={showAlertMenu}
+              aria-haspopup="true"
               onClick={() => setShowAlertMenu(!showAlertMenu)}
-              className="flex items-center gap-1.5 rounded-xl bg-rose-50 border border-rose-200 px-3 py-1.5 text-xs font-semibold text-rose-700 hover:bg-rose-100 transition"
+              className="flex min-h-[40px] items-center gap-2 rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2 text-sm font-semibold text-rose-800 hover:bg-rose-100 transition"
             >
-              <AlertTriangle className="h-3.5 w-3.5 text-rose-500" />
+              <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" aria-hidden="true" />
               <span className="hidden sm:inline">
                 {lowStockAlerts.length} Bahan Menipis
               </span>
               <span className="sm:hidden">{lowStockAlerts.length}</span>
-              <ChevronDown className="h-3 w-3 opacity-60" />
+              <ChevronDown className="h-4 w-4 opacity-70" aria-hidden="true" />
             </button>
 
             {showAlertMenu && (
-              <div className="absolute right-0 mt-2 w-72 rounded-2xl bg-white border border-slate-200 p-3 shadow-lg z-50 animate-in fade-in slide-in-from-top-1 duration-150">
-                <div className="flex items-center justify-between pb-2 border-b border-slate-100">
-                  <span className="text-xs font-semibold text-slate-800">
+              <div className="absolute right-0 mt-2 w-80 rounded-2xl bg-white border border-slate-200 p-4 shadow-lg z-50">
+                <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
+                  <span className="text-sm font-bold text-slate-900">
                     Bahan Perlu Diperhatikan
                   </span>
                   {canOpenInventory && (
                     <button
+                      type="button"
                       onClick={() => {
                         setShowAlertMenu(false);
                         setActiveTab('inventory');
                       }}
-                      className="text-[10px] text-slate-900 font-semibold hover:underline"
+                      className="text-xs text-slate-900 font-semibold hover:underline"
                     >
-                      Buka Opname &rarr;
+                      Buka Stok
                     </button>
                   )}
                 </div>
-                <div className="mt-2 space-y-1.5 max-h-48 overflow-y-auto">
+                <div className="mt-2.5 space-y-2 max-h-60 overflow-y-auto">
                   {lowStockAlerts.map((ing) => (
                     <div
                       key={ing.id}
-                      className="rounded-xl bg-slate-50 p-2 text-xs border border-slate-100 flex items-center justify-between"
+                      className="rounded-xl bg-slate-50 p-2.5 text-sm border border-slate-100 flex items-center justify-between gap-2"
                     >
-                      <div>
-                        <p className="font-semibold text-slate-900">
+                      <div className="min-w-0">
+                        <p className="font-semibold text-slate-900 truncate">
                           {ing.name}
                         </p>
-                        <p className="text-[10px] text-slate-500">
-                          Sisa: {ing.stock.toLocaleString('id-ID')} {ing.unit}{' '}
-                          (Min: {ing.minStock})
+                        <p className="text-xs text-slate-600 tabular-nums">
+                          Sisa: {(ing.availableStock ?? ing.stock).toLocaleString('id-ID')} {ing.unit} (Min: {ing.minStock})
                         </p>
                       </div>
-                      <span className="rounded bg-rose-100 px-1.5 py-0.5 text-[9px] font-semibold text-rose-700">
+                      <span className="shrink-0 rounded-md bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-800">
                         Menipis
                       </span>
                     </div>
@@ -156,10 +161,11 @@ export default function Navbar() {
         {/* AI Assistant Quick Pill (Owner & Developer only) */}
         {canOpenChat && (
           <button
+            type="button"
             onClick={() => setActiveTab('chat')}
-            className="flex items-center gap-1.5 rounded-xl bg-slate-900 px-3 py-1.5 text-xs font-medium text-white hover:bg-slate-800 transition shadow-2xs"
+            className="flex min-h-[40px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-slate-800 transition shadow-2xs"
           >
-            <Sparkles className="h-3.5 w-3.5 text-amber-300" />
+            <Sparkles className="h-4 w-4 text-amber-300" aria-hidden="true" />
             <span className="hidden sm:inline">Tanya AI</span>
           </button>
         )}
@@ -167,6 +173,7 @@ export default function Navbar() {
         {/* Reset Demo Data Button (Developer only) */}
         {canReset && (
           <button
+            type="button"
             onClick={async () => {
               if (
                 confirm(
@@ -185,34 +192,36 @@ export default function Navbar() {
               }
             }}
             title="Reset Data Simulasi (Developer)"
-            className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50 transition"
+            className="flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
           >
-            <RotateCcw className="h-3.5 w-3.5 text-slate-400" />
+            <RotateCcw className="h-4 w-4 text-slate-500" aria-hidden="true" />
             <span className="hidden md:inline">Reset Demo</span>
           </button>
         )}
 
         {/* Current User Pill + Logout */}
         {currentUser && (
-          <div className="flex items-center gap-1.5 pl-1 border-l border-slate-200">
-            <div className="hidden md:flex items-center gap-1.5 rounded-xl bg-slate-50 border border-slate-200 px-2.5 py-1">
-              <UserCircle2 className="h-4 w-4 text-slate-500" />
-              <span className="text-xs font-semibold text-slate-800 max-w-[120px] truncate">
+          <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
+            <div className="hidden md:flex items-center gap-2 rounded-xl bg-slate-50 border border-slate-200 px-3 py-1.5">
+              <UserCircle2 className="h-4 w-4 text-slate-600" aria-hidden="true" />
+              <span className="text-sm font-semibold text-slate-900 max-w-[120px] truncate">
                 {currentUser.username}
               </span>
               <span
-                className={`rounded-md border px-1.5 py-0.5 text-[10px] font-semibold ${roleBadgeClass}`}
+                className={`rounded-md border px-2 py-0.5 text-xs font-semibold ${roleBadgeClass}`}
               >
                 {ROLE_LABELS[currentUser.role]}
               </span>
             </div>
 
             <button
+              type="button"
               onClick={() => void logout()}
+              aria-label="Keluar dari akun"
               title="Keluar dari akun"
-              className="flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-medium text-slate-600 hover:bg-rose-50 hover:text-rose-700 hover:border-rose-200 transition"
+              className="flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-rose-50 hover:text-rose-800 hover:border-rose-200 transition"
             >
-              <LogOut className="h-3.5 w-3.5" />
+              <LogOut className="h-4 w-4" aria-hidden="true" />
               <span className="hidden sm:inline">Keluar</span>
             </button>
           </div>

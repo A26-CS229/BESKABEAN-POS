@@ -6,6 +6,7 @@ import {
   createMenuSchema,
   createOrderSchema,
   dashboardQuerySchema,
+  listOrdersQuerySchema,
   opnameSchema,
   parseBody,
   restockSchema,
@@ -157,5 +158,26 @@ describe("Backend Zod Validation (Testing T1, T2, T3, T6)", () => {
     expect(dashboardQuerySchema.safeParse({ period: "invalid-period" }).success).toBe(
       false
     );
+  });
+
+  it("BH-023 & PRB-002: rejects numeric overflow, trailing garbage in pagination, and extreme date ranges", async () => {
+    await expect(
+      parseBody(
+        createIngredientSchema,
+        makeJsonRequest({ name: "Kopi", costPerUnit: 1e15 })
+      )
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 400 });
+
+    expect(listOrdersQuerySchema.safeParse({ page: "1abc" }).success).toBe(false);
+    expect(listOrdersQuerySchema.safeParse({ limit: "10.5" }).success).toBe(false);
+    expect(
+      dashboardQuerySchema.safeParse({ from: "9999-12-01", to: "9999-12-31" }).success
+    ).toBe(false);
+    expect(
+      dashboardQuerySchema.safeParse({ from: "2020-01-01", to: "2025-12-31" }).success
+    ).toBe(false);
+    expect(
+      dashboardQuerySchema.safeParse({ from: "2025-01-01", to: "2025-12-31" }).success
+    ).toBe(true);
   });
 });

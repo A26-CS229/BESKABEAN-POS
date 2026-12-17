@@ -35,19 +35,36 @@ export class AppError extends Error {
 
 interface PrismaLikeError {
   code?: string;
+  cause?: {
+    code?: string;
+  };
   meta?: {
     target?: string[] | string;
     field_name?: string;
   };
 }
 
-function isPrismaLikeError(err: unknown): err is PrismaLikeError {
-  return (
-    typeof err === "object" &&
-    err !== null &&
-    "code" in err &&
-    typeof (err as { code?: unknown }).code === "string"
-  );
+function getErrorCodes(err: unknown): {
+  code?: string;
+  causeCode?: string;
+  meta?: PrismaLikeError["meta"];
+} {
+  if (typeof err !== "object" || err === null) {
+    return {};
+  }
+  const candidate = err as {
+    code?: unknown;
+    cause?: { code?: unknown };
+    meta?: PrismaLikeError["meta"];
+  };
+  const code = typeof candidate.code === "string" ? candidate.code : undefined;
+  const causeCode =
+    candidate.cause &&
+    typeof candidate.cause === "object" &&
+    typeof candidate.cause.code === "string"
+      ? candidate.cause.code
+      : undefined;
+  return { code, causeCode, meta: candidate.meta };
 }
 
 export function mapUnknownError(err: unknown): AppError {
@@ -55,14 +72,17 @@ export function mapUnknownError(err: unknown): AppError {
     return err;
   }
 
-  if (isPrismaLikeError(err)) {
-    switch (err.code) {
+  const { code, causeCode, meta } = getErrorCodes(err);
+  const effectiveCode = code ?? causeCode;
+
+  if (effectiveCode) {
+    switch (effectiveCode) {
       case "P2025":
         return new AppError("NOT_FOUND", "Data yang diminta tidak ditemukan.", 404);
       case "P2002": {
-        const target = Array.isArray(err.meta?.target)
-          ? err.meta.target.join(", ")
-          : err.meta?.target;
+        const target = Array.isArray(meta?.target)
+          ? meta.target.join(", ")
+          : meta?.target;
         const suffix = target ? ` (${target})` : "";
         return new AppError(
           "CONFLICT",
@@ -82,7 +102,21 @@ export function mapUnknownError(err: unknown): AppError {
           "Nilai input terlalu panjang untuk kolom database.",
           400
         );
+      case "P2020":
+      case "22003":
+        return new AppError(
+          "VALIDATION_ERROR",
+          "Nilai numerik melebihi batas kapasitas penyimpanan.",
+          400
+        );
       default:
+        if (causeCode === "P2020" || causeCode === "22003") {
+          return new AppError(
+            "VALIDATION_ERROR",
+            "Nilai numerik melebihi batas kapasitas penyimpanan.",
+            400
+          );
+        }
         break;
     }
   }

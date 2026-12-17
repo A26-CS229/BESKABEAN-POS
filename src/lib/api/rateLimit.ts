@@ -9,16 +9,21 @@ export interface RateLimitResult {
   retryAfterSeconds: number;
 }
 
-const buckets = new Map<string, number[]>();
+interface RateLimitBucket {
+  timestamps: number[];
+  windowMs: number;
+}
 
-function pruneStaleBuckets(now: number, maxWindowMs: number): void {
+const buckets = new Map<string, RateLimitBucket>();
+
+function pruneStaleBuckets(now: number): void {
   if (buckets.size < 500) return;
-  for (const [key, timestamps] of buckets.entries()) {
-    const active = timestamps.filter((t) => now - t < maxWindowMs);
+  for (const [key, bucket] of buckets.entries()) {
+    const active = bucket.timestamps.filter((t) => now - t < bucket.windowMs);
     if (active.length === 0) {
       buckets.delete(key);
     } else {
-      buckets.set(key, active);
+      buckets.set(key, { timestamps: active, windowMs: bucket.windowMs });
     }
   }
 }
@@ -28,15 +33,15 @@ export function checkRateLimit(
   config: RateLimitConfig,
   now = Date.now()
 ): RateLimitResult {
-  pruneStaleBuckets(now, config.windowMs);
+  pruneStaleBuckets(now);
 
-  const existing = buckets.get(key) ?? [];
+  const existing = buckets.get(key)?.timestamps ?? [];
   const active = existing.filter((ts) => now - ts < config.windowMs);
 
   if (active.length >= config.maxRequests) {
     const oldest = active[0];
     const retryAfterMs = Math.max(0, config.windowMs - (now - oldest));
-    buckets.set(key, active);
+    buckets.set(key, { timestamps: active, windowMs: config.windowMs });
     return {
       allowed: false,
       remaining: 0,
@@ -45,7 +50,7 @@ export function checkRateLimit(
   }
 
   active.push(now);
-  buckets.set(key, active);
+  buckets.set(key, { timestamps: active, windowMs: config.windowMs });
   return {
     allowed: true,
     remaining: Math.max(0, config.maxRequests - active.length),

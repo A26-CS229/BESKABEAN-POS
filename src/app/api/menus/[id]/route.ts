@@ -71,6 +71,7 @@ export const PATCH = withErrorHandler(
     const body = await parseBody(updateMenuSchema, req);
 
     const updated = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT menu_id FROM menus WHERE menu_id = ${id} FOR UPDATE`;
       const existing = await tx.menu.findUnique({ where: { id } });
       if (!existing) return null;
 
@@ -179,26 +180,30 @@ export const DELETE = withErrorHandler(
     await requireRole(["owner", "developer"], "Resep Menu & HPP");
     const { id } = await context.params;
 
-    const existing = await prisma.menu.findUnique({
-      where: { id },
-      select: { id: true, name: true },
-    });
-    if (!existing) {
-      throw new AppError("NOT_FOUND", "Menu tidak ditemukan.", 404);
-    }
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT menu_id FROM menus WHERE menu_id = ${id} FOR UPDATE`;
+      const existing = await tx.menu.findUnique({
+        where: { id },
+        select: { id: true, name: true },
+      });
+      if (!existing) {
+        throw new AppError("NOT_FOUND", "Menu tidak ditemukan.", 404);
+      }
 
-    const referencedCount = await prisma.orderItem.count({
-      where: { menuId: id },
-    });
-    if (referencedCount > 0) {
-      throw new AppError(
-        "CONFLICT",
-        `Menu "${existing.name}" masih tercatat pada ${referencedCount} riwayat transaksi. Silakan nonaktifkan menu (available: false) alih-alih menghapus permanen.`,
-        409
-      );
-    }
+      const referencedCount = await tx.orderItem.count({
+        where: { menuId: id },
+      });
+      if (referencedCount > 0) {
+        throw new AppError(
+          "CONFLICT",
+          `Menu "${existing.name}" masih tercatat pada ${referencedCount} riwayat transaksi. Silakan nonaktifkan menu (available: false) alih-alih menghapus permanen.`,
+          409
+        );
+      }
 
-    await prisma.menu.delete({ where: { id } });
+      await tx.menu.delete({ where: { id } });
+    });
+
     return ok({ deletedId: id });
   }
 );

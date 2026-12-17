@@ -52,10 +52,13 @@ export function calculateMenuHppWithMargin(
   recipe: HppRecipeInput[],
   ingredientCostMap: Map<string, HppIngredientCost>
 ): MenuHppResult {
+  let rawTotal = 0;
   const rawLines = recipe.map((item) => {
     const ing = ingredientCostMap.get(item.ingredientId);
     const unitCost = ing?.unitCost ?? 0;
-    const lineCost = round2(item.qtyRequired * unitCost);
+    const rawLineCost = item.qtyRequired * unitCost;
+    rawTotal += rawLineCost;
+    const lineCost = round2(rawLineCost);
     return {
       ingredientId: item.ingredientId,
       ingredientName: ing?.name ?? item.ingredientId,
@@ -66,7 +69,8 @@ export function calculateMenuHppWithMargin(
     };
   });
 
-  const hppPerUnit = round2(rawLines.reduce((sum, l) => sum + l.lineCost, 0));
+  // Round once at total so `hppPerUnit` always matches `calculateMenuHpp`
+  const hppPerUnit = round2(rawTotal);
   const grossMargin = round2(unitPrice - hppPerUnit);
   const marginPct = unitPrice > 0 ? round2((grossMargin / unitPrice) * 100) : 0;
 

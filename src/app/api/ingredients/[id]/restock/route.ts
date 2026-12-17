@@ -21,18 +21,29 @@ export const POST = withErrorHandler(
       }
 
       const now = new Date();
-      const nextStock = Number(
-        (Number(existing.physicalStock) + body.amount).toFixed(3)
-      );
+      const oldStock = Math.max(0, Number(existing.physicalStock));
+      const oldUnitCost = Number(existing.unitCost);
+      const nextStock = Number((oldStock + body.amount).toFixed(3));
       const effectiveUnitCost =
-        body.unitCost !== undefined ? body.unitCost : Number(existing.unitCost);
+        body.unitCost !== undefined ? body.unitCost : oldUnitCost;
+      // Weighted Moving Average valuation aligned with ai-service policy
+      const movingAvgUnitCost =
+        body.unitCost !== undefined
+          ? nextStock > 0
+            ? Math.round(
+                ((oldStock * oldUnitCost + body.amount * body.unitCost) /
+                  nextStock) *
+                  100
+              ) / 100
+            : body.unitCost
+          : undefined;
 
       const ing = await tx.ingredient.update({
         where: { id },
         data: {
           physicalStock: nextStock,
           lastRestockDate: now,
-          ...(body.unitCost !== undefined ? { unitCost: body.unitCost } : {}),
+          ...(movingAvgUnitCost !== undefined ? { unitCost: movingAvgUnitCost } : {}),
         },
       });
 

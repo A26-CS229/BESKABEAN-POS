@@ -3,11 +3,17 @@ import { prisma } from "@/lib/prisma";
 import { fromPrismaIngredientUnit } from "@/lib/pos-baseline";
 import { createShortId24 } from "@/lib/pos-serializers";
 import { requestMlStockForecast } from "@/lib/ai/aiServiceClient";
+import {
+  readPolicyFile,
+  type ReplenishmentPolicyFile,
+} from "@/lib/replenishment-bridge";
 import { computeFallbackForecast } from "@/lib/services/forecastFallback";
 import { getIngredientDailyUsageStats } from "@/lib/services/usageService";
 import type { AIForecastItem, ForecastMeta } from "@/types";
 
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000; // 6 hours
+const MAX_STALE_ML_CACHE_MS = 24 * 60 * 60 * 1000; // 24 hours max age when ML is down
+const FALLBACK_PERSIST_MIN_INTERVAL_MS = 15 * 60 * 1000; // avoid unbounded table bloat
 
 function toPrismaUrgency(u: "safe" | "warning" | "critical"): ForecastUrgency {
   switch (u) {
@@ -20,17 +26,6 @@ function toPrismaUrgency(u: "safe" | "warning" | "critical"): ForecastUrgency {
   }
 }
 
-function fromPrismaUrgency(u: ForecastUrgency): "safe" | "warning" | "critical" {
-  switch (u) {
-    case ForecastUrgency.CRITICAL:
-      return "critical";
-    case ForecastUrgency.WARNING:
-      return "warning";
-    default:
-      return "safe";
-  }
-}
-
 function fromPrismaSource(s: ForecastSource): "ml" | "fallback" {
   return s === ForecastSource.ML ? "ml" : "fallback";
 }
@@ -40,10 +35,14 @@ export interface StockForecastPayload {
   meta: ForecastMeta;
 }
 
+function parseOptionalDateOnly(value?: string | null): Date | null {
+  if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+  const parsed = new Date(`${value}T00:00:00.000Z`);
+  return Number.isNaN(parsed.getTime()) ? null : parsed;
+}
+
 async function persistForecastResults(
   items: AIForecastItem[],
-  source: ForecastSource,
-  modelVersion: string,
   generatedAt: Date
 ): Promise<void> {
   if (items.length === 0) return;
@@ -53,13 +52,11 @@ async function persistForecastResults(
         id: createShortId24("FRC", idx),
         ingredientId: item.ingredientId,
         generatedAt,
-        modelVersion,
-        source,
+        modelVersion: item.modelVersion ?? "safety-stock-formula-v1",
+        source: item.source === "ml" ? ForecastSource.ML : ForecastSource.FALLBACK,
         predictedDailyUsage: item.avgDailyUsage,
         daysUntilDepleted: item.daysUntilDepleted,
-        stockoutDate: item.stockoutDate
-          ? new Date(`${item.stockoutDate}T00:00:00.000Z`)
-          : null,
+        stockoutDate: parseOptionalDateOnly(item.stockoutDate),
         recommendedRestockQty: item.recommendedRestockQty,
         urgency: toPrismaUrgency(item.urgency),
         confidence: item.confidenceScore,
@@ -90,15 +87,16 @@ async function loadLatestCachedForecasts(
     confidence: unknown;
   }>;
   newestGeneratedAt: Date | null;
+  oldestGeneratedAt: Date | null;
 }> {
   if (ingredientIds.length === 0) {
-    return { rows: [], newestGeneratedAt: null };
+    return { rows: [], newestGeneratedAt: null, oldestGeneratedAt: null };
   }
   try {
     const allRecent = await prisma.forecastResult.findMany({
       where: { ingredientId: { in: ingredientIds } },
-      orderBy: [{ generatedAt: "desc" }],
-      take: ingredientIds.length * 3,
+      distinct: ["ingredientId"],
+      orderBy: [{ generatedAt: "desc" }, { id: "desc" }],
     });
 
     const latestByIng = new Map<string, (typeof allRecent)[number]>();
@@ -115,9 +113,16 @@ async function loadLatestCachedForecasts(
             rows[0].generatedAt
           )
         : null;
-    return { rows, newestGeneratedAt };
+    const oldestGeneratedAt =
+      rows.length > 0
+        ? rows.reduce(
+            (oldest, r) => (r.generatedAt < oldest ? r.generatedAt : oldest),
+            rows[0].generatedAt
+          )
+        : null;
+    return { rows, newestGeneratedAt, oldestGeneratedAt };
   } catch {
-    return { rows: [], newestGeneratedAt: null };
+    return { rows: [], newestGeneratedAt: null, oldestGeneratedAt: null };
   }
 }
 
@@ -132,16 +137,24 @@ export async function getStockForecasts(options?: {
   const ingredientIds = ingredients.map((i) => i.id);
   const now = new Date();
 
-  const cached = await loadLatestCachedForecasts(ingredientIds);
+  const [cached, policy] = await Promise.all([
+    loadLatestCachedForecasts(ingredientIds),
+    readPolicyFile().catch((): ReplenishmentPolicyFile | null => null),
+  ]);
   const hasFullCache =
     cached.rows.length === ingredients.length &&
     ingredients.length > 0 &&
+    cached.oldestGeneratedAt !== null &&
     cached.newestGeneratedAt !== null;
+  const allCachedRowsAreMl =
+    hasFullCache && cached.rows.every((r) => r.source === ForecastSource.ML);
   const isCacheFresh =
     hasFullCache &&
-    cached.newestGeneratedAt !== null &&
-    now.getTime() - cached.newestGeneratedAt.getTime() < CACHE_TTL_MS;
+    cached.oldestGeneratedAt !== null &&
+    now.getTime() - cached.oldestGeneratedAt.getTime() < CACHE_TTL_MS;
 
+  // Recompute stock-dependent fields (daysUntilDepleted, urgency, recommendedRestockQty)
+  // against live availableStock so restock/opname/checkout changes reflect immediately.
   const mapCacheToItems = (): AIForecastItem[] => {
     const items: AIForecastItem[] = [];
     for (const ing of ingredients) {
@@ -151,21 +164,23 @@ export async function getStockForecasts(options?: {
         0,
         Number(ing.physicalStock) - Number(ing.reservedStock)
       );
-      items.push({
+      const predictedDaily = Math.max(0, Number(row.predictedDailyUsage));
+      const proc = policy?.ingredient_procurement?.[ing.id];
+      const recalculated = computeFallbackForecast({
         ingredientId: ing.id,
         ingredientName: ing.name,
-        currentStock: Number(available.toFixed(3)),
         unit: fromPrismaIngredientUnit(ing.unit),
-        avgDailyUsage: Number(Number(row.predictedDailyUsage).toFixed(1)),
-        daysUntilDepleted:
-          row.daysUntilDepleted !== null
-            ? Number(Number(row.daysUntilDepleted).toFixed(1))
-            : null,
-        stockoutDate: row.stockoutDate
-          ? row.stockoutDate.toISOString().slice(0, 10)
-          : null,
-        recommendedRestockQty: Number(row.recommendedRestockQty),
-        urgency: fromPrismaUrgency(row.urgency),
+        availableStock: available,
+        reorderPoint: Number(ing.reorderPoint),
+        supplierLeadTimeDays: ing.supplierLeadTimeDays,
+        avgDailyUsage: predictedDaily,
+        stdDevDailyUsage: predictedDaily * 0.2,
+        moq: proc?.moq,
+        orderStep: proc?.order_step,
+        asOfDate: now,
+      });
+      items.push({
+        ...recalculated,
         confidenceScore:
           row.confidence !== null ? Number(row.confidence) : null,
         source: fromPrismaSource(row.source),
@@ -176,7 +191,7 @@ export async function getStockForecasts(options?: {
   };
 
   // Return fresh ML cache if not forced to refresh
-  if (!refresh && isCacheFresh && cached.rows[0]?.source === ForecastSource.ML) {
+  if (!refresh && isCacheFresh && allCachedRowsAreMl) {
     return {
       forecasts: mapCacheToItems(),
       meta: {
@@ -246,6 +261,7 @@ export async function getStockForecasts(options?: {
         };
       }
       const stat = usageStats.get(ing.id);
+      const proc = policy?.ingredient_procurement?.[ing.id];
       return computeFallbackForecast({
         ingredientId: ing.id,
         ingredientName: ing.name,
@@ -255,16 +271,13 @@ export async function getStockForecasts(options?: {
         supplierLeadTimeDays: ing.supplierLeadTimeDays,
         avgDailyUsage: stat?.avgDailyUsage ?? 0,
         stdDevDailyUsage: stat?.stdDevDailyUsage ?? 0,
+        moq: proc?.moq,
+        orderStep: proc?.order_step,
         asOfDate: now,
       });
     });
 
-    await persistForecastResults(
-      mlForecasts,
-      ForecastSource.ML,
-      mlResult.data.model_version,
-      now
-    );
+    await persistForecastResults(mlForecasts, now);
 
     return {
       forecasts: mlForecasts,
@@ -279,10 +292,12 @@ export async function getStockForecasts(options?: {
     };
   }
 
-  // AI service unavailable/unconfigured: prefer last cached ML result if available
-  const hasCachedMl =
-    hasFullCache && cached.rows.every((r) => r.source === ForecastSource.ML);
-  if (hasCachedMl && cached.newestGeneratedAt) {
+  // AI service unavailable/unconfigured: prefer recent cached ML result (< 24h) recalculated against live stock
+  const isStaleMlUsable =
+    allCachedRowsAreMl &&
+    cached.oldestGeneratedAt !== null &&
+    now.getTime() - cached.oldestGeneratedAt.getTime() < MAX_STALE_ML_CACHE_MS;
+  if (isStaleMlUsable && cached.newestGeneratedAt) {
     return {
       forecasts: mapCacheToItems(),
       meta: {
@@ -292,7 +307,7 @@ export async function getStockForecasts(options?: {
         generatedAt: cached.newestGeneratedAt.toISOString(),
         aiServiceAvailable: false,
         message:
-          "Layanan prediksi AI sedang tidak tersedia. Menampilkan hasil prediksi terakhir yang tersimpan di database.",
+          "Layanan prediksi AI sedang tidak tersedia. Menampilkan hasil prediksi terakhir yang disesuaikan dengan stok saat ini.",
       },
     };
   }
@@ -305,6 +320,7 @@ export async function getStockForecasts(options?: {
     );
     const stat = usageStats.get(ing.id);
     const existingIng = ingMap.get(ing.id)!;
+    const proc = policy?.ingredient_procurement?.[existingIng.id];
     return computeFallbackForecast({
       ingredientId: existingIng.id,
       ingredientName: existingIng.name,
@@ -314,16 +330,22 @@ export async function getStockForecasts(options?: {
       supplierLeadTimeDays: existingIng.supplierLeadTimeDays,
       avgDailyUsage: stat?.avgDailyUsage ?? 0,
       stdDevDailyUsage: stat?.stdDevDailyUsage ?? 0,
+      moq: proc?.moq,
+      orderStep: proc?.order_step,
       asOfDate: now,
     });
   });
 
-  await persistForecastResults(
-    fallbackForecasts,
-    ForecastSource.FALLBACK,
-    "safety-stock-formula-v1",
-    now
-  );
+  const recentlyPersistedFallback =
+    hasFullCache &&
+    cached.newestGeneratedAt !== null &&
+    cached.rows.every((r) => r.source === ForecastSource.FALLBACK) &&
+    now.getTime() - cached.newestGeneratedAt.getTime() <
+      FALLBACK_PERSIST_MIN_INTERVAL_MS;
+
+  if (!recentlyPersistedFallback) {
+    await persistForecastResults(fallbackForecasts, now);
+  }
 
   return {
     forecasts: fallbackForecasts,

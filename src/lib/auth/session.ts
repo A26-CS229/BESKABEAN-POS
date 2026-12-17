@@ -15,13 +15,16 @@ const DEV_FALLBACK_SECRET = "beskabean-pos-local-dev-secret-change-in-prod-32b";
 
 function getSessionSecret(): string {
   const configured = process.env.AUTH_SESSION_SECRET?.trim();
-  if (configured && configured.length >= 16) {
+  if (process.env.NODE_ENV === "production") {
+    if (!configured || configured.length < 32) {
+      throw new Error(
+        "[auth] AUTH_SESSION_SECRET must be configured with at least 32 characters in production."
+      );
+    }
     return configured;
   }
-  if (process.env.NODE_ENV === "production") {
-    console.warn(
-      "[auth] AUTH_SESSION_SECRET is missing or too short (<16 chars) in production; set AUTH_SESSION_SECRET in Vercel Environment Variables."
-    );
+  if (configured && configured.length >= 16) {
+    return configured;
   }
   return configured || DEV_FALLBACK_SECRET;
 }

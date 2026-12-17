@@ -15,7 +15,7 @@ import {
   Clock,
   Coffee,
   PieChart,
-  Sparkles,
+  TrendingUp,
 } from 'lucide-react';
 
 export const CATEGORY_SHORT_LABELS: Record<IngredientCategory, string> = {
@@ -121,7 +121,7 @@ function regimeLabel(isWeekend: boolean, isPayday: boolean): string {
 }
 
 // ============================================================================
-// 1. HERO PREDICTIVE TIME-SERIES CHART (TAB 1 LEFT — 7 COLUMNS)
+// 1. HERO PREDICTIVE TIME-SERIES CHART (TAB 1 LEFT - 7 COLUMNS)
 //    Mode A: Continuous 21d Actual -> 14d Calendar-Aware P50 + P90 Band
 //    Mode B: Calendar-Aware 14d Stock Trajectory (No Order vs With Order P50/P90)
 // ============================================================================
@@ -177,11 +177,11 @@ export function PredictiveTimeSeriesChart({
 
   // SVG Layout constants
   const width = 620;
-  const height = 224;
-  const padL = 48;
+  const height = 240;
+  const padL = 54;
   const padR = 14;
-  const padT = 16;
-  const padB = 28;
+  const padT = 20;
+  const padB = 30;
   const plotW = width - padL - padR;
   const plotH = height - padT - padB;
 
@@ -340,16 +340,16 @@ export function PredictiveTimeSeriesChart({
           <div className="min-w-0">
             <div className="flex items-center gap-1.5">
               <Activity className="h-4 w-4 text-amber-600 shrink-0" />
-              <h3 className="text-sm font-bold text-slate-900 truncate">
+              <h3 className="text-base font-bold text-slate-900 truncate">
                 {isDemandMode
                   ? 'Tren Aktual & Prediksi Permintaan (14 Hari)'
-                  : 'Simulasi Saldo Stok 14 Hari (Kalender-Aware)'}
+                  : 'Simulasi Saldo Stok 14 Hari'}
               </h3>
             </div>
-            <p className="text-[11px] text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-600 mt-0.5">
               {isDemandMode
-                ? 'Menangkap gelombang lonjakan Akhir Pekan & Tanggal Gajian beserta batas risiko P90.'
-                : 'Penurunan stok mengikuti prediksi harian (lebih curam saat akhir pekan & gajian).'}
+                ? 'Menangkap lonjakan akhir pekan dan gajian beserta batas atas P90.'
+                : 'Simulasi penurunan stok harian dengan memperhitungkan hari ramai.'}
             </p>
           </div>
 
@@ -361,7 +361,7 @@ export function PredictiveTimeSeriesChart({
                 onSelectIngredient(e.target.value);
                 setHoverIdx(null);
               }}
-              className="rounded-lg border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900/10"
+              className="rounded-lg border border-slate-200 bg-slate-50 px-3 py-2 min-h-[38px] text-xs font-semibold text-slate-800 focus:outline-none focus:ring-2 focus:ring-slate-900/15"
             >
               {items.map((it) => (
                 <option key={it.ingredientId} value={it.ingredientId}>
@@ -370,14 +370,14 @@ export function PredictiveTimeSeriesChart({
               ))}
             </select>
 
-            <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px]">
+            <div className="inline-flex rounded-lg bg-slate-100 p-1 text-xs">
               <button
                 type="button"
                 onClick={() => {
                   setChartMode('demand');
                   setHoverIdx(null);
                 }}
-                className={`rounded-md px-2.5 py-1 font-semibold transition ${
+                className={`rounded-md px-3 py-1.5 font-semibold transition ${
                   isDemandMode
                     ? 'bg-slate-900 text-white'
                     : 'text-slate-600 hover:text-slate-900'
@@ -391,7 +391,7 @@ export function PredictiveTimeSeriesChart({
                   setChartMode('stock');
                   setHoverIdx(null);
                 }}
-                className={`rounded-md px-2.5 py-1 font-semibold transition ${
+                className={`rounded-md px-3 py-1.5 font-semibold transition ${
                   !isDemandMode
                     ? 'bg-slate-900 text-white'
                     : 'text-slate-600 hover:text-slate-900'
@@ -404,7 +404,7 @@ export function PredictiveTimeSeriesChart({
         </div>
 
         {/* Dynamic Live Hover Readout Strip (zero layout shift) */}
-        <div className="mt-2.5 rounded-xl bg-slate-50 border border-slate-200/70 px-3 py-2 flex flex-wrap items-center justify-between gap-2 text-[11px]">
+        <div className="mt-3 rounded-xl bg-slate-50 border border-slate-200/80 px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs">
           {hoveredDemand ? (
             <>
               <div className="flex items-center gap-2">
@@ -412,10 +412,10 @@ export function PredictiveTimeSeriesChart({
                   {formatShortDate(hoveredDemand.date)}
                 </span>
                 <span
-                  className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                  className={`rounded px-2 py-0.5 text-xs font-semibold ${
                     hoveredDemand.isWeekend || hoveredDemand.isPayday
-                      ? 'bg-amber-100 text-amber-800'
-                      : 'bg-slate-200/70 text-slate-600'
+                      ? 'bg-amber-100 text-amber-900'
+                      : 'bg-slate-200/80 text-slate-700'
                   }`}
                 >
                   {regimeLabel(hoveredDemand.isWeekend, hoveredDemand.isPayday)}
@@ -437,7 +437,7 @@ export function PredictiveTimeSeriesChart({
                       {Math.round(hoveredDemand.predP50 ?? 0).toLocaleString('id-ID')}{' '}
                       {selectedItem.unit}
                     </strong>{' '}
-                    <span className="text-slate-400">
+                    <span className="text-slate-600">
                       (Batas ramai P90:{' '}
                       {Math.round(hoveredDemand.predP90 ?? 0).toLocaleString('id-ID')})
                     </span>
@@ -454,10 +454,10 @@ export function PredictiveTimeSeriesChart({
                     : `H+${hoveredStock.dayOffset} (${formatShortDate(hoveredStock.date)})`}
                 </span>
                 <span
-                  className={`rounded px-1.5 py-0.5 text-[10px] font-semibold ${
+                  className={`rounded px-2 py-0.5 text-xs font-semibold ${
                     hoveredStock.isWeekend || hoveredStock.isPayday
-                      ? 'bg-amber-100 text-amber-800'
-                      : 'bg-slate-200/70 text-slate-600'
+                      ? 'bg-amber-100 text-amber-900'
+                      : 'bg-slate-200/80 text-slate-700'
                   }`}
                 >
                   {regimeLabel(hoveredStock.isWeekend, hoveredStock.isPayday)}
@@ -504,7 +504,7 @@ export function PredictiveTimeSeriesChart({
                   </strong>
                 </span>
               </div>
-              <span className="text-[10px] text-slate-400">
+              <span className="text-xs text-slate-600">
                 Arahkan kursor ke grafik untuk angka harian
               </span>
             </>
@@ -512,10 +512,10 @@ export function PredictiveTimeSeriesChart({
         </div>
 
         {/* Main Interactive SVG Chart */}
-        <div className="mt-2" onMouseLeave={() => setHoverIdx(null)}>
+        <div className="mt-2.5" onMouseLeave={() => setHoverIdx(null)}>
           <svg
             viewBox={`0 0 ${width} ${height}`}
-            className="w-full h-56 overflow-visible select-none"
+            className="w-full h-60 overflow-visible select-none"
             role="img"
             aria-label={`Grafik prediktif untuk ${selectedItem.ingredientName}`}
           >
@@ -552,10 +552,10 @@ export function PredictiveTimeSeriesChart({
                   strokeDasharray={i === 0 ? undefined : '3 3'}
                 />
                 <text
-                  x={padL - 6}
-                  y={tk.y + 3}
+                  x={padL - 8}
+                  y={tk.y + 4}
                   textAnchor="end"
-                  className="fill-slate-400 text-[9.5px] font-mono"
+                  className="fill-slate-600 text-xs font-mono"
                 >
                   {formatQtyCompact(tk.val)}
                 </text>
@@ -579,9 +579,9 @@ export function PredictiveTimeSeriesChart({
                     />
                     <text
                       x={xAt(splitIndex)}
-                      y={padT - 4}
+                      y={padT - 6}
                       textAnchor="middle"
-                      className="fill-slate-600 text-[9px] font-semibold"
+                      className="fill-slate-700 text-xs font-semibold"
                     >
                       Hari Ini
                     </text>
@@ -652,9 +652,9 @@ export function PredictiveTimeSeriesChart({
                     />
                     <text
                       x={width - padR}
-                      y={Math.max(padT + 9, yStock(selectedItem.shelfLifeCapQty) - 3)}
+                      y={Math.max(padT + 11, yStock(selectedItem.shelfLifeCapQty) - 4)}
                       textAnchor="end"
-                      className="fill-violet-700 text-[9px] font-semibold"
+                      className="fill-violet-700 text-xs font-semibold"
                     >
                       Batas Anti-Basi ({formatQtyCompact(selectedItem.shelfLifeCapQty)})
                     </text>
@@ -674,9 +674,9 @@ export function PredictiveTimeSeriesChart({
                   />
                   <text
                     x={width - padR}
-                    y={Math.max(padT + 9, yStock(selectedItem.dynamicRop) - 3)}
+                    y={Math.max(padT + 11, yStock(selectedItem.dynamicRop) - 4)}
                     textAnchor="end"
-                    className="fill-amber-700 text-[9px] font-semibold"
+                    className="fill-amber-800 text-xs font-semibold"
                   >
                     Batas Aman ({formatQtyCompact(selectedItem.dynamicRop)})
                   </text>
@@ -722,11 +722,11 @@ export function PredictiveTimeSeriesChart({
                     <text
                       x={xAt(arrivalIdx)}
                       y={Math.max(
-                        padT + 10,
-                        yStock(stockSeries[arrivalIdx].stockWithOrderP50) - 7
+                        padT + 12,
+                        yStock(stockSeries[arrivalIdx].stockWithOrderP50) - 8
                       )}
                       textAnchor="middle"
-                      className="fill-emerald-800 text-[9px] font-bold"
+                      className="fill-emerald-800 text-xs font-bold"
                     >
                       PO Tiba (H+{selectedItem.supplierLeadTimeDays})
                     </text>
@@ -745,10 +745,10 @@ export function PredictiveTimeSeriesChart({
                       strokeWidth="1.5"
                     />
                     <text
-                      x={Math.min(width - padR - 26, Math.max(padL + 26, xAt(stockoutIdx)))}
-                      y={yStock(0) - 7}
+                      x={Math.min(width - padR - 36, Math.max(padL + 36, xAt(stockoutIdx)))}
+                      y={yStock(0) - 8}
                       textAnchor="middle"
-                      className="fill-rose-700 text-[9px] font-bold"
+                      className="fill-rose-700 text-xs font-bold"
                     >
                       Habis {formatShortDate(stockSeries[stockoutIdx].date)}
                     </text>
@@ -818,7 +818,7 @@ export function PredictiveTimeSeriesChart({
                   x={xAt(idx)}
                   y={height - 6}
                   textAnchor="middle"
-                  className="fill-slate-400 text-[9.5px] font-mono"
+                  className="fill-slate-600 text-xs font-mono"
                 >
                   {formatShortDate(dtStr)}
                 </text>
@@ -848,7 +848,7 @@ export function PredictiveTimeSeriesChart({
       </div>
 
       {/* Clean Legend */}
-      <div className="mt-2 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
+      <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
         {isDemandMode ? (
           <div className="flex flex-wrap items-center gap-3">
             <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
@@ -895,7 +895,7 @@ export function PredictiveTimeSeriesChart({
 }
 
 // ============================================================================
-// 2. COMPACT STOCK RUNWAY TRIAGE (TAB 1 RIGHT — 5 COLUMNS)
+// 2. COMPACT STOCK RUNWAY TRIAGE (TAB 1 RIGHT - 5 COLUMNS)
 // ============================================================================
 
 interface StockRunwayChartProps {
@@ -942,21 +942,21 @@ export function StockRunwayChart({
           <div>
             <div className="flex items-center gap-1.5">
               <BarChart3 className="h-4 w-4 text-slate-700" />
-              <h3 className="text-sm font-bold text-slate-900">Prioritas Ketahanan Stok</h3>
+              <h3 className="text-base font-bold text-slate-900">Prioritas Ketahanan Stok</h3>
             </div>
-            <p className="text-[11px] text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-600 mt-0.5">
               Klik bahan untuk menampilkan kurva prediksinya di kiri.
             </p>
           </div>
           {belowLeadTimeCount > 0 && (
-            <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 border border-rose-200 px-2 py-0.5 text-[10px] font-semibold text-rose-700">
-              <Clock className="h-3 w-3" />
+            <span className="inline-flex items-center gap-1 rounded-full bg-rose-50 border border-rose-200 px-2.5 py-0.5 text-xs font-semibold text-rose-700">
+              <Clock className="h-3.5 w-3.5" />
               {belowLeadTimeCount} &le; kirim
             </span>
           )}
         </div>
 
-        <div className="mt-2 space-y-1">
+        <div className="mt-2.5 space-y-1.5">
           {sortedItems.map((item) => {
             const clampedDays = Math.min(item.daysUntilDepleted, maxAxisDays);
             const barWidthPct = Math.max(4, (clampedDays / maxAxisDays) * 100);
@@ -969,7 +969,7 @@ export function StockRunwayChart({
             return (
               <div
                 key={item.ingredientId}
-                className={`group rounded-xl px-2 py-1.5 transition border flex items-center gap-2 ${
+                className={`group rounded-xl px-2.5 py-2 transition border flex items-center gap-2 ${
                   isSelected
                     ? 'bg-slate-900 text-white border-slate-900'
                     : 'border-transparent hover:bg-slate-50 hover:border-slate-200'
@@ -982,7 +982,7 @@ export function StockRunwayChart({
                 >
                   <div className="col-span-5 min-w-0">
                     <p
-                      className={`truncate text-[11px] font-semibold ${
+                      className={`truncate text-xs font-semibold ${
                         isSelected ? 'text-white' : 'text-slate-800'
                       }`}
                     >
@@ -993,7 +993,7 @@ export function StockRunwayChart({
                   <div className="col-span-5">
                     <div className="relative h-4 flex items-center">
                       <div
-                        className={`w-full h-2 rounded-full overflow-hidden ${
+                        className={`w-full h-2.5 rounded-full overflow-hidden ${
                           isSelected ? 'bg-white/20' : 'bg-slate-100'
                         }`}
                       >
@@ -1014,7 +1014,7 @@ export function StockRunwayChart({
 
                   <div className="col-span-2 text-right">
                     <span
-                      className={`font-mono text-[11px] font-bold ${
+                      className={`font-mono text-xs font-bold ${
                         isSelected ? 'text-amber-300' : urgencyTextColor(item.urgency)
                       }`}
                     >
@@ -1028,13 +1028,14 @@ export function StockRunwayChart({
                     type="button"
                     onClick={() => onJumpToDetail(item.ingredientId)}
                     title="Buka rincian perhitungan order di tabel"
-                    className={`shrink-0 rounded p-0.5 transition ${
+                    aria-label={`Buka rincian order ${item.ingredientName}`}
+                    className={`shrink-0 rounded-md p-1 transition ${
                       isSelected
-                        ? 'text-slate-300 hover:text-white'
-                        : 'text-slate-300 hover:text-slate-700'
+                        ? 'text-slate-200 hover:text-white'
+                        : 'text-slate-500 hover:text-slate-900 hover:bg-slate-100'
                     }`}
                   >
-                    <ArrowUpRight className="h-3.5 w-3.5" />
+                    <ArrowUpRight className="h-4 w-4" />
                   </button>
                 )}
               </div>
@@ -1043,9 +1044,9 @@ export function StockRunwayChart({
         </div>
       </div>
 
-      <div className="mt-2 pt-2 border-t border-slate-100 flex items-center justify-between text-[10px] text-slate-500">
+      <div className="mt-2.5 pt-2.5 border-t border-slate-100 flex items-center justify-between text-xs text-slate-600">
         <span className="inline-flex items-center gap-1.5">
-          <span className="inline-block h-2.5 w-0.5 bg-slate-900 rounded-full" />
+          <span className="inline-block h-3 w-0.5 bg-slate-900 rounded-full" />
           Garis = batas waktu kirim
         </span>
         <span>&nearr; ke detail order</span>
@@ -1145,21 +1146,21 @@ export function BudgetBreakdownChart({
           <div>
             <div className="flex items-center gap-1.5">
               <PieChart className="h-4 w-4 text-slate-700" />
-              <h3 className="text-sm font-bold text-slate-900">Alokasi Estimasi Belanja PO</h3>
+              <h3 className="text-base font-bold text-slate-900">Alokasi Estimasi Belanja PO</h3>
             </div>
-            <p className="text-[11px] text-slate-500 mt-0.5">
+            <p className="text-xs text-slate-600 mt-0.5">
               Pos pengeluaran terbesar berdasarkan saran order aktif.
             </p>
           </div>
 
-          <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px]">
+          <div className="inline-flex rounded-lg bg-slate-100 p-1 text-xs">
             <button
               type="button"
               onClick={() => {
                 setMode('category');
                 setHoveredId(null);
               }}
-              className={`rounded-md px-2 py-1 font-semibold transition ${
+              className={`rounded-md px-2.5 py-1.5 font-semibold transition ${
                 mode === 'category'
                   ? 'bg-slate-900 text-white'
                   : 'text-slate-600 hover:text-slate-900'
@@ -1173,7 +1174,7 @@ export function BudgetBreakdownChart({
                 setMode('supplier');
                 setHoveredId(null);
               }}
-              className={`rounded-md px-2 py-1 font-semibold transition ${
+              className={`rounded-md px-2.5 py-1.5 font-semibold transition ${
                 mode === 'supplier'
                   ? 'bg-slate-900 text-white'
                   : 'text-slate-600 hover:text-slate-900'
@@ -1185,12 +1186,12 @@ export function BudgetBreakdownChart({
         </div>
 
         {slices.length === 0 ? (
-          <div className="py-12 text-center text-xs text-slate-500">
-            Seluruh stok aman — tidak ada estimasi belanja PO saat ini.
+          <div className="py-12 text-center text-sm text-slate-600">
+            Seluruh stok aman, tidak ada estimasi belanja PO saat ini.
           </div>
         ) : (
           <div className="mt-4 flex flex-col items-center gap-4">
-            <div className="relative h-36 w-36 shrink-0">
+            <div className="relative h-40 w-40 shrink-0">
               <svg viewBox="0 0 140 140" className="h-full w-full -rotate-90">
                 <circle
                   cx="70"
@@ -1222,14 +1223,14 @@ export function BudgetBreakdownChart({
                 })}
               </svg>
               <div className="absolute inset-0 flex flex-col items-center justify-center text-center px-3 pointer-events-none">
-                <span className="text-[10px] font-medium text-slate-400 truncate max-w-[96px]">
+                <span className="text-xs font-medium text-slate-600 truncate max-w-[104px]">
                   {activeSlice ? activeSlice.label : 'Total PO'}
                 </span>
                 <span className="text-sm font-mono font-bold text-slate-900 mt-0.5">
                   {formatRpCompact(activeSlice ? activeSlice.amountRp : totalSliceAmount)}
                 </span>
                 {activeSlice && (
-                  <span className="text-[10px] font-semibold text-amber-700">
+                  <span className="text-xs font-semibold text-amber-700">
                     {activeSlice.pct.toFixed(1)}%
                   </span>
                 )}
@@ -1244,31 +1245,31 @@ export function BudgetBreakdownChart({
                     key={slice.id}
                     onMouseEnter={() => setHoveredId(slice.id)}
                     onMouseLeave={() => setHoveredId(null)}
-                    className={`rounded-xl px-2.5 py-1.5 transition cursor-default ${
+                    className={`rounded-xl px-3 py-2 transition cursor-default ${
                       isActive ? 'bg-slate-50' : ''
                     }`}
                   >
-                    <div className="flex items-center justify-between gap-2 text-xs">
+                    <div className="flex items-center justify-between gap-2 text-sm">
                       <div className="flex items-center gap-2 min-w-0">
                         <span
-                          className="h-2.5 w-2.5 rounded-full shrink-0"
+                          className="h-3 w-3 rounded-full shrink-0"
                           style={{ backgroundColor: slice.color }}
                         />
                         <div className="min-w-0">
-                          <p className="font-semibold text-slate-800 truncate">{slice.label}</p>
-                          <p className="text-[10px] text-slate-400">{slice.sublabel}</p>
+                          <p className="font-semibold text-slate-900 truncate">{slice.label}</p>
+                          <p className="text-xs text-slate-600">{slice.sublabel}</p>
                         </div>
                       </div>
                       <div className="text-right shrink-0">
                         <p className="font-mono font-bold text-slate-900">
                           {formatRpFull(slice.amountRp)}
                         </p>
-                        <p className="text-[10px] font-mono text-slate-500">
+                        <p className="text-xs font-mono text-slate-600">
                           {slice.pct.toFixed(1)}%
                         </p>
                       </div>
                     </div>
-                    <div className="mt-1 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                    <div className="mt-1.5 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
                       <div
                         className="h-full rounded-full transition-all duration-300"
                         style={{
@@ -1286,9 +1287,9 @@ export function BudgetBreakdownChart({
       </div>
 
       {slices.length > 0 && (
-        <div className="mt-3 pt-2.5 border-t border-slate-100 text-[10px] text-slate-500 flex items-center justify-between">
+        <div className="mt-3 pt-2.5 border-t border-slate-100 text-xs text-slate-600 flex items-center justify-between">
           <span>
-            Pos terbesar: <strong className="text-slate-800">{slices[0].label}</strong> (
+            Pos terbesar: <strong className="text-slate-900">{slices[0].label}</strong> (
             {slices[0].pct.toFixed(0)}%)
           </span>
           <span>Arahkan kursor untuk sorot</span>
@@ -1299,7 +1300,7 @@ export function BudgetBreakdownChart({
 }
 
 // ============================================================================
-// 4. GROUPED BAR CHART PER MENU (TAB 2 LEFT — REALISTIS VS MAKS | SEKARANG VS PO)
+// 4. GROUPED BAR CHART PER MENU (TAB 2 LEFT - REALISTIS VS MAKS | SEKARANG VS PO)
 // ============================================================================
 
 interface ProductionCapacityChartProps {
@@ -1338,23 +1339,22 @@ export function ProductionCapacityChart({
           <div>
             <div className="flex items-center gap-1.5">
               <Coffee className="h-4 w-4 text-slate-700" />
-              <h3 className="text-sm font-bold text-slate-900">
+              <h3 className="text-base font-bold text-slate-900">
                 {isRealVsMax
                   ? 'Kapasitas Porsi per Menu (Realistis vs Maks)'
                   : 'Kapasitas Realistis per Menu (Sekarang vs Setelah PO)'}
               </h3>
             </div>
-            <p className="text-[11px] text-slate-500 mt-0.5">
-              Grouped bar berdampingan diurutkan paling terbatas di atas &bull; klik baris untuk
-              cek bahan pembatas.
+            <p className="text-xs text-slate-600 mt-0.5">
+              Diurutkan dari menu paling terbatas. Klik baris untuk cek bahan pembatas.
             </p>
           </div>
 
-          <div className="inline-flex rounded-lg bg-slate-100 p-0.5 text-[11px] shrink-0">
+          <div className="inline-flex rounded-lg bg-slate-100 p-1 text-xs shrink-0">
             <button
               type="button"
               onClick={() => setCompareMode('real_vs_max')}
-              className={`rounded-md px-2 py-1 font-semibold transition ${
+              className={`rounded-md px-2.5 py-1.5 font-semibold transition ${
                 isRealVsMax
                   ? 'bg-slate-900 text-white'
                   : 'text-slate-600 hover:text-slate-900'
@@ -1365,7 +1365,7 @@ export function ProductionCapacityChart({
             <button
               type="button"
               onClick={() => setCompareMode('now_vs_po')}
-              className={`rounded-md px-2 py-1 font-semibold transition ${
+              className={`rounded-md px-2.5 py-1.5 font-semibold transition ${
                 !isRealVsMax
                   ? 'bg-slate-900 text-white'
                   : 'text-slate-600 hover:text-slate-900'
@@ -1392,7 +1392,7 @@ export function ProductionCapacityChart({
                 key={m.menuId}
                 type="button"
                 onClick={() => onSelectMenu(m.menuId)}
-                className={`group w-full text-left rounded-xl px-2.5 py-2 transition border ${
+                className={`group w-full text-left rounded-xl px-3 py-2.5 transition border ${
                   isSelected
                     ? 'bg-amber-50/80 border-amber-300'
                     : 'border-transparent hover:bg-slate-50 hover:border-slate-200'
@@ -1400,19 +1400,19 @@ export function ProductionCapacityChart({
               >
                 <div className="grid grid-cols-12 items-center gap-2.5">
                   <div className="col-span-4 min-w-0">
-                    <p className="truncate text-xs font-semibold text-slate-800 group-hover:text-slate-950">
+                    <p className="truncate text-sm font-semibold text-slate-900 group-hover:text-slate-950">
                       {m.menuName}
                     </p>
-                    <p className="truncate text-[10px] text-slate-400">
+                    <p className="truncate text-xs text-slate-600">
                       Pembatas: {m.bottleneckIngredientName}
                     </p>
                   </div>
 
                   {/* True Grouped Bars: 2 separate parallel bars sharing 1 scale */}
-                  <div className="col-span-7 space-y-1">
+                  <div className="col-span-7 space-y-1.5">
                     {/* Bar 1: Est. Realistis (Stok Bersama) */}
                     <div className="flex items-center gap-2">
-                      <div className="flex-1 h-2 rounded-full bg-slate-100 overflow-hidden">
+                      <div className="flex-1 h-2.5 rounded-full bg-slate-100 overflow-hidden">
                         <div
                           className={`h-full rounded-full transition-all duration-300 ${realisticBarColor(
                             m.maxIndependentPortions
@@ -1421,14 +1421,14 @@ export function ProductionCapacityChart({
                           title={`Est. Realistis: ${bar1Val} porsi`}
                         />
                       </div>
-                      <span className="w-10 text-right font-mono text-[10px] font-bold text-slate-900 shrink-0">
+                      <span className="w-11 text-right font-mono text-xs font-bold text-slate-900 shrink-0">
                         {bar1Val}
                       </span>
                     </div>
 
                     {/* Bar 2: Maks Independen OR Setelah PO */}
                     <div className="flex items-center gap-2">
-                      <div className="flex-1 h-2 rounded-full bg-slate-100 overflow-hidden">
+                      <div className="flex-1 h-2.5 rounded-full bg-slate-100 overflow-hidden">
                         <div
                           className={`h-full rounded-full transition-all duration-300 ${
                             isRealVsMax ? 'bg-sky-500/80' : 'bg-emerald-500'
@@ -1442,7 +1442,7 @@ export function ProductionCapacityChart({
                         />
                       </div>
                       <span
-                        className={`w-10 text-right font-mono text-[10px] font-semibold shrink-0 ${
+                        className={`w-11 text-right font-mono text-xs font-semibold shrink-0 ${
                           isRealVsMax ? 'text-sky-700' : 'text-emerald-700'
                         }`}
                       >
@@ -1452,7 +1452,7 @@ export function ProductionCapacityChart({
                   </div>
 
                   <div className="col-span-1 flex justify-end">
-                    <ArrowUpRight className="h-3.5 w-3.5 text-slate-300 group-hover:text-slate-700 transition" />
+                    <ArrowUpRight className="h-4 w-4 text-slate-500 group-hover:text-slate-900 transition" />
                   </div>
                 </div>
               </button>
@@ -1461,7 +1461,7 @@ export function ProductionCapacityChart({
         </div>
       </div>
 
-      <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-[10px] text-slate-500">
+      <div className="mt-3 pt-2.5 border-t border-slate-100 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
         <div className="flex flex-wrap items-center gap-3">
           <span className="inline-flex items-center gap-1.5 font-medium text-slate-700">
             <span className="h-2 w-3 rounded-full bg-slate-900" />
@@ -1520,29 +1520,29 @@ export function RestockImpactCard({ summary, onGoToPo }: RestockImpactCardProps)
       <div className="space-y-4">
         <div className="pb-3 border-b border-slate-100">
           <div className="flex items-center gap-1.5">
-            <Sparkles className="h-4 w-4 text-amber-600" />
-            <h3 className="text-sm font-bold text-slate-900">
+            <TrendingUp className="h-4 w-4 text-amber-600" />
+            <h3 className="text-base font-bold text-slate-900">
               Dampak Saran Restock PO ke Produksi
             </h3>
           </div>
-          <p className="text-[11px] text-slate-500 mt-0.5">
-            Perbandingan kapasitas produksi dari stok saat ini vs setelah pesanan PO tiba.
+          <p className="text-xs text-slate-600 mt-0.5">
+            Perbandingan kapasitas produksi saat ini vs setelah pesanan PO tiba.
           </p>
         </div>
 
-        <div className="space-y-2">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-slate-700">Total Kapasitas Produksi</span>
-            <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-bold text-emerald-700">
+        <div className="space-y-2.5">
+          <div className="flex items-center justify-between text-sm">
+            <span className="font-semibold text-slate-800">Total Kapasitas Produksi</span>
+            <span className="rounded-full bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-bold text-emerald-700">
               +{summary.additionalPortionsAfterRestock.toLocaleString('id-ID')} porsi
             </span>
           </div>
 
-          <div className="space-y-1.5 text-[11px]">
+          <div className="space-y-2 text-xs">
             <div>
-              <div className="flex justify-between text-slate-500 mb-0.5">
+              <div className="flex justify-between text-slate-600 mb-1">
                 <span>Stok Saat Ini</span>
-                <span className="font-mono font-bold text-slate-800">
+                <span className="font-mono font-bold text-slate-900">
                   {summary.totalRealisticPortionsCurrent.toLocaleString('id-ID')} porsi
                 </span>
               </div>
@@ -1555,7 +1555,7 @@ export function RestockImpactCard({ summary, onGoToPo }: RestockImpactCardProps)
             </div>
 
             <div>
-              <div className="flex justify-between text-slate-600 mb-0.5">
+              <div className="flex justify-between text-slate-700 mb-1">
                 <span>Setelah Saran PO Tiba</span>
                 <span className="font-mono font-bold text-emerald-700">
                   {summary.totalRealisticPortionsPostRestock.toLocaleString('id-ID')} porsi
@@ -1568,19 +1568,19 @@ export function RestockImpactCard({ summary, onGoToPo }: RestockImpactCardProps)
           </div>
         </div>
 
-        <div className="space-y-2 pt-3 border-t border-slate-100">
-          <div className="flex items-center justify-between text-xs">
-            <span className="font-semibold text-slate-700">Potensi Omzet Produksi</span>
-            <span className="rounded-full bg-amber-50 border border-amber-200 px-2 py-0.5 text-[10px] font-bold text-amber-800">
+        <div className="space-y-2.5 pt-3 border-t border-slate-100">
+          <div className="flex items-center justify-between text-sm">
+            <span className="font-semibold text-slate-800">Potensi Omzet Produksi</span>
+            <span className="rounded-full bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-xs font-bold text-amber-800">
               +{formatRpCompact(summary.additionalRevenueAfterRestockRp)}
             </span>
           </div>
 
-          <div className="space-y-1.5 text-[11px]">
+          <div className="space-y-2 text-xs">
             <div>
-              <div className="flex justify-between text-slate-500 mb-0.5">
+              <div className="flex justify-between text-slate-600 mb-1">
                 <span>Stok Saat Ini (Modal {formatRpCompact(summary.totalHppCurrentRp)})</span>
-                <span className="font-mono font-bold text-slate-800">
+                <span className="font-mono font-bold text-slate-900">
                   {formatRpFull(summary.totalPotentialRevenueCurrentRp)}
                 </span>
               </div>
@@ -1593,7 +1593,7 @@ export function RestockImpactCard({ summary, onGoToPo }: RestockImpactCardProps)
             </div>
 
             <div>
-              <div className="flex justify-between text-slate-600 mb-0.5">
+              <div className="flex justify-between text-slate-700 mb-1">
                 <span>Setelah PO (Modal {formatRpCompact(summary.totalHppPostRestockRp)})</span>
                 <span className="font-mono font-bold text-slate-900">
                   {formatRpFull(summary.totalPotentialRevenuePostRestockRp)}
@@ -1606,9 +1606,9 @@ export function RestockImpactCard({ summary, onGoToPo }: RestockImpactCardProps)
           </div>
         </div>
 
-        <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3 text-[11px] space-y-1">
-          <p className="font-semibold text-slate-800">Pergeseran Batas Menu Lengkap:</p>
-          <p className="text-slate-600">
+        <div className="rounded-xl bg-slate-50 border border-slate-200/80 p-3.5 text-xs space-y-1">
+          <p className="font-semibold text-slate-900">Pergeseran Batas Menu Lengkap:</p>
+          <p className="text-slate-700 leading-relaxed">
             Saat ini menu pertama habis di ~
             <strong className="text-rose-700">
               {summary.strictFullMenuPortionsCurrent.toLocaleString('id-ID')} porsi
@@ -1626,10 +1626,10 @@ export function RestockImpactCard({ summary, onGoToPo }: RestockImpactCardProps)
       <button
         type="button"
         onClick={onGoToPo}
-        className="mt-4 w-full rounded-xl bg-slate-900 py-2 text-xs font-semibold text-white hover:bg-slate-800 transition flex items-center justify-center gap-1.5"
+        className="mt-4 w-full rounded-xl bg-slate-900 py-2.5 min-h-[42px] text-sm font-semibold text-white hover:bg-slate-800 transition flex items-center justify-center gap-1.5"
       >
         <span>Lihat Draft PO Pemasok</span>
-        <ArrowUpRight className="h-3.5 w-3.5" />
+        <ArrowUpRight className="h-4 w-4" />
       </button>
     </div>
   );

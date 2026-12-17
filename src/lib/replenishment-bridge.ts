@@ -1,5 +1,6 @@
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { readFile, writeFile, mkdir, rename, unlink } from "node:fs/promises";
 import path from "node:path";
+import { AppError } from "@/lib/api/errors";
 import type { IngredientCategory } from "@/types";
 import type {
   CategoryOrderGroup,
@@ -482,6 +483,31 @@ export async function readPolicyFile(): Promise<ReplenishmentPolicyFile> {
   }
 }
 
+/**
+ * Strict read used before mutating `replenishment_policy.json` so a transient
+ * parse/IO failure never overwrites existing suppliers with empty `DEFAULT_POLICY`.
+ */
+export async function readPolicyFileStrict(): Promise<ReplenishmentPolicyFile> {
+  const raw = await readFile(POLICY_FILE_PATH, "utf-8");
+  return JSON.parse(raw) as ReplenishmentPolicyFile;
+}
+
+let policyWriteQueue: Promise<void> = Promise.resolve();
+
+export async function withPolicyWriteLock<T>(fn: () => Promise<T>): Promise<T> {
+  const previous = policyWriteQueue;
+  let release!: () => void;
+  policyWriteQueue = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await previous;
+  try {
+    return await fn();
+  } finally {
+    release();
+  }
+}
+
 export async function writePolicyFile(
   policy: ReplenishmentPolicyFile
 ): Promise<ReplenishmentPolicyFile> {
@@ -489,9 +515,31 @@ export async function writePolicyFile(
     ...policy,
     updated_at: new Date().toISOString(),
   };
-  await mkdir(path.dirname(POLICY_FILE_PATH), { recursive: true });
-  await writeFile(POLICY_FILE_PATH, JSON.stringify(next, null, 2) + "\n", "utf-8");
-  return next;
+  let tmpPath: string | null = null;
+  try {
+    const dir = path.dirname(POLICY_FILE_PATH);
+    await mkdir(dir, { recursive: true });
+    tmpPath = `${POLICY_FILE_PATH}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+    await writeFile(tmpPath, JSON.stringify(next, null, 2) + "\n", "utf-8");
+    await rename(tmpPath, POLICY_FILE_PATH);
+    return next;
+  } catch (err) {
+    if (tmpPath) {
+      await unlink(tmpPath).catch(() => undefined);
+    }
+    const code =
+      typeof err === "object" && err !== null && "code" in err
+        ? (err as { code?: unknown }).code
+        : undefined;
+    if (code === "EROFS" || code === "EACCES") {
+      throw new AppError(
+        "INTERNAL_ERROR",
+        "Penyimpanan konfigurasi pemasok tidak didukung pada filesystem read-only.",
+        500
+      );
+    }
+    throw err;
+  }
 }
 
 export async function readLatestArtifact(): Promise<RawArtifactPayload | null> {
@@ -539,6 +587,7 @@ export function buildHybridForecastResponse(
   const rules = policy.warehouse_rules;
   const emergencyRatio = rules.emergency_rop_ratio_threshold ?? 0.65;
   const maxSlRatio = rules.max_shelf_life_coverage_ratio ?? 0.7;
+  const wibTodayStr = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
 
   const items: HybridForecastItem[] = liveIngredients.map((ing) => {
     const art = artifactMap.get(ing.id);
@@ -615,8 +664,11 @@ export function buildHybridForecastResponse(
       const roundedQty = roundToMoqAndStep(rawOrderQty, moq, orderStep);
       const expectedOnArrival = Math.max(0, availableStock - predLeadTimeP50);
       const postArrivalStock = expectedOnArrival + roundedQty;
+      const perishableThreshold = rules.perishable_shelf_life_threshold_days ?? 30;
 
-      if (shelfLifeDays <= 30 && postArrivalStock > shelfLifeCapQty) {
+      if (roundedQty <= 0) {
+        recommendedRestockQty = 0;
+      } else if (shelfLifeDays <= perishableThreshold && postArrivalStock > shelfLifeCapQty) {
         const maxSafeOrder = Math.max(0, shelfLifeCapQty - expectedOnArrival);
         if (maxSafeOrder >= moq) {
           recommendedRestockQty = Math.max(
@@ -640,9 +692,8 @@ export function buildHybridForecastResponse(
     const shrinkTol = rules.shrinkage_tolerance_pct ?? 2.5;
     const shrinkMultiplier = 1 + Math.min(Math.max(0, rolling7dShrinkageRatePct), shrinkTol) / 100;
 
-    // Continuous 21d actual history + 14d calendar-aware Hybrid forecast series
-    const refDateStr =
-      artifact?.forecast_reference_date ?? new Date().toISOString().slice(0, 10);
+    // Continuous 21d actual history + 14d calendar-aware Hybrid forecast series (WIB date)
+    const refDateStr = artifact?.forecast_reference_date ?? wibTodayStr;
     const demandHistory21d: DailyActualPoint[] = (art?.demand_history_21d ?? []).map((p) => ({
       date: p.date,
       actualQty: Number(p.actual_qty),
@@ -650,9 +701,12 @@ export function buildHybridForecastResponse(
       isPayday: Boolean(p.is_payday),
     }));
 
-    const demandForecast14d: DailyForecastPoint[] =
+    const hasArtifactForecastSeries = Boolean(
       art?.demand_forecast_14d && art.demand_forecast_14d.length > 0
-        ? art.demand_forecast_14d.map((p) => ({
+    );
+    const demandForecast14d: DailyForecastPoint[] =
+      hasArtifactForecastSeries
+        ? art!.demand_forecast_14d!.map((p) => ({
             date: p.date,
             dayOffset: p.day_offset,
             predP50: Number(p.pred_p50),
@@ -699,10 +753,12 @@ export function buildHybridForecastResponse(
     let simWithP50 = availableStock;
     let simWithP90 = availableStock;
     let projectedStockoutDate: string | null = null;
+    // Apply shrinkage multiplier only on raw ML forecast series (fallback avgDailyUsage already includes shrinkage)
+    const effectiveSimShrinkMult = hasArtifactForecastSeries ? shrinkMultiplier : 1;
 
     for (const pt of demandForecast14d) {
-      const demP50 = pt.predP50 * shrinkMultiplier;
-      const demP90 = pt.predP90 * shrinkMultiplier;
+      const demP50 = pt.predP50 * effectiveSimShrinkMult;
+      const demP90 = pt.predP90 * effectiveSimShrinkMult;
       simNoP50 = Math.max(0, simNoP50 - demP50);
       if (simNoP50 <= 0 && projectedStockoutDate === null) {
         projectedStockoutDate = pt.date;
@@ -768,7 +824,7 @@ export function buildHybridForecastResponse(
       projectedStockoutDate,
       skuTestWapePct: art?.sku_test_wape_pct ?? null,
       urgency,
-      confidenceScore: art?.confidence_score ?? 0.9,
+      confidenceScore: art?.confidence_score ?? 0,
       demandHistory21d,
       demandForecast14d,
       stockSimulation14d,
@@ -841,7 +897,7 @@ export function buildHybridForecastResponse(
       artifact?.model_architecture ??
       "Hybrid (Per-SKU Holt-Winters + RidgeCV TS & Global Panel XGBoost P50/P90)",
     generatedAt: new Date().toISOString(),
-    forecastReferenceDate: artifact?.forecast_reference_date ?? new Date().toISOString().slice(0, 10),
+    forecastReferenceDate: artifact?.forecast_reference_date ?? wibTodayStr,
     sourceMode,
     valuationMethodDefault: rules.default_valuation_method ?? "moving_average",
     summary: {

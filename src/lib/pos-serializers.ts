@@ -25,15 +25,27 @@ function randomToken(len: number): string {
   return Array.from(bytes, (byte) => (byte % 36).toString(36).toUpperCase()).join("");
 }
 
+let shortIdCounter = 0;
+
+function nextShortIdCounter(): number {
+  shortIdCounter = (shortIdCounter + 1) % 1296;
+  return shortIdCounter;
+}
+
 /** Max 10 chars for varchar(10) columns (menu_id, ingredient_id, recipe_id). */
 export function createShortId10(prefix: "MN" | "ING" | "RCP", seq = 0): string {
-  const seqChar = (seq % 36).toString(36).toUpperCase();
-  return `${prefix}${Date.now().toString(36).toUpperCase().slice(-4)}${seqChar}${randomToken(2)}`;
+  const mixed = (((seq + nextShortIdCounter()) % 1296) + 1296) % 1296;
+  const seqStr = mixed.toString(36).toUpperCase().padStart(2, "0");
+  return `${prefix}${Date.now().toString(36).toUpperCase().slice(-3)}${seqStr}${randomToken(2)}`.slice(
+    0,
+    10
+  );
 }
 
 /** Max 24 chars for varchar(24) columns (forecast_id, message_id). */
 export function createShortId24(prefix: "FRC" | "MSG", seq = 0): string {
-  const seqStr = (seq % 1296).toString(36).toUpperCase().padStart(2, "0");
+  const mixed = (((seq + nextShortIdCounter()) % 1296) + 1296) % 1296;
+  const seqStr = mixed.toString(36).toUpperCase().padStart(2, "0");
   return `${prefix}-${Date.now().toString(36).toUpperCase()}${seqStr}${randomToken(11)}`.slice(
     0,
     24
@@ -42,7 +54,8 @@ export function createShortId24(prefix: "FRC" | "MSG", seq = 0): string {
 
 /** Max 20 chars for varchar(20) columns (order_id, item_id, log_id). */
 export function createShortId20(prefix: "ORD" | "ITM" | "LOG" | "OPN", seq = 0): string {
-  const seqStr = (seq % 1296).toString(36).toUpperCase().padStart(2, "0");
+  const mixed = (((seq + nextShortIdCounter()) % 1296) + 1296) % 1296;
+  const seqStr = mixed.toString(36).toUpperCase().padStart(2, "0");
   return `${prefix}-${Date.now().toString(36).toUpperCase()}${seqStr}${randomToken(7)}`.slice(
     0,
     20

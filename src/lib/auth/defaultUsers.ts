@@ -1,7 +1,25 @@
+import { timingSafeEqual } from "crypto";
 import { UserRole } from "@/generated/prisma/enums";
 import { prisma } from "@/lib/prisma";
 import { hashPassword, verifyPassword } from "./password";
 import type { AppUserRole, AuthUser } from "./roles";
+
+function constantTimeEquals(a: string, b: string): boolean {
+  const aBuf = Buffer.from(a, "utf8");
+  const bBuf = Buffer.from(b, "utf8");
+  if (aBuf.length !== bBuf.length) {
+    return false;
+  }
+  return timingSafeEqual(aBuf, bBuf);
+}
+
+function hasExplicitSeedPasswords(): boolean {
+  return Boolean(
+    process.env.SEED_OWNER_PASSWORD?.trim() &&
+      process.env.SEED_KASIR_PASSWORD?.trim() &&
+      process.env.SEED_DEVELOPER_PASSWORD?.trim()
+  );
+}
 
 export interface DefaultAccountSpec {
   id: string;
@@ -92,6 +110,12 @@ export async function authenticateUser(
   try {
     const existingCount = await prisma.user.count();
     if (existingCount === 0) {
+      if (process.env.NODE_ENV === "production" && !hasExplicitSeedPasswords()) {
+        console.error(
+          "[auth] Refusing to auto-seed hardcoded default passwords in production. Run db:seed:users with strong SEED_*_PASSWORD env vars."
+        );
+        return null;
+      }
       await seedDefaultUsers();
     }
 
@@ -119,11 +143,12 @@ export async function authenticateUser(
         ? String((err as { code?: unknown }).code)
         : "";
 
-    // Only allow fallback if users table hasn't been migrated yet (P2021) or explicitly enabled
+    // Never fall back to hardcoded passwords in production unless explicitly opted in with explicit env passwords
     const allowFallback =
-      code === "P2021" ||
-      process.env.ALLOW_UNMIGRATED_DEMO_AUTH === "true" ||
-      process.env.NODE_ENV !== "production";
+      process.env.NODE_ENV !== "production" ||
+      (code === "P2021" &&
+        process.env.ALLOW_UNMIGRATED_DEMO_AUTH === "true" &&
+        hasExplicitSeedPasswords());
 
     if (!allowFallback) {
       throw err;
@@ -133,7 +158,9 @@ export async function authenticateUser(
       `[auth] Database users table unavailable (${code || "conn"}), verifying against default accounts fallback.`
     );
     const match = getDefaultAccounts().find(
-      (acc) => acc.username === username && acc.password === passwordInput
+      (acc) =>
+        acc.username === username &&
+        constantTimeEquals(acc.password, passwordInput)
     );
     if (!match) return null;
 

@@ -12,11 +12,14 @@ import {
 import {
   AlertCircle,
   BarChart3,
+  Check,
   ChevronDown,
   ChevronUp,
   ClipboardCheck,
   Coffee,
+  Copy,
   Info,
+  Printer,
   ReceiptText,
   RefreshCw,
   Search,
@@ -24,6 +27,11 @@ import {
   ShoppingCart,
   X,
 } from 'lucide-react';
+import {
+  extractCustomerNameFromNotes,
+  formatReceiptWhatsApp,
+  printThermalReceipt,
+} from '@/lib/pos-receipt';
 import type { Order } from '@/types';
 import { DonutChart, InfoTooltip, type DonutSlice } from './ChartPrimitives';
 import {
@@ -118,6 +126,32 @@ function RecentTransactionsTable({
   const [searchQuery, setSearchQuery] = useState('');
   const [visibleLimit, setVisibleLimit] = useState<5 | 15 | 50>(5);
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
+  const [copiedOrderId, setCopiedOrderId] = useState<string | null>(null);
+
+  const handleReprintOrder = (order: Order) => {
+    printThermalReceipt({
+      order,
+      customerName: extractCustomerNameFromNotes(order.notes),
+      isReprint: true,
+    });
+  };
+
+  const handleCopyOrderReceipt = async (order: Order) => {
+    const text = formatReceiptWhatsApp({
+      order,
+      customerName: extractCustomerNameFromNotes(order.notes),
+      isReprint: true,
+    });
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedOrderId(order.id);
+      window.setTimeout(() => {
+        setCopiedOrderId((prev) => (prev === order.id ? null : prev));
+      }, 2500);
+    } catch {
+      // Clipboard unavailable
+    }
+  };
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const filteredOrders = orders.filter((order) => {
@@ -157,12 +191,18 @@ function RecentTransactionsTable({
               </span>
             </div>
             <p className="text-sm sm:text-base text-stone-600 mt-1">
-              Klik nomor transaksi untuk melihat rincian menu, modal per cup, dan untung kotornya.
+              {showFinancialDetails
+                ? 'Klik nomor transaksi untuk melihat rincian menu, modal per cup, dan untung kotornya.'
+                : 'Klik nomor transaksi untuk melihat rincian menu, jumlah pesanan, dan nama kasir.'}
             </p>
           </div>
           <InfoTooltip
             label="Penjelasan daftar transaksi terbaru"
-            content="Menampilkan maksimal 50 transaksi terbaru dari data awal sistem. Status akhir pesanan (COMPLETED, PENDING, PAID_RESERVED, atau CANCELLED) belum dikirim dari data awal, sehingga kolom Modal Bahan hanya menandakan apakah biaya resep sudah tercatat atau masih nol."
+            content={
+              showFinancialDetails
+                ? 'Menampilkan maksimal 50 transaksi terbaru dari data awal sistem. Status akhir pesanan (COMPLETED, PENDING, PAID_RESERVED, atau CANCELLED) belum dikirim dari data awal, sehingga kolom Modal Bahan hanya menandakan apakah biaya resep sudah tercatat atau masih nol.'
+                : 'Menampilkan maksimal 50 transaksi terbaru dari sistem untuk memantau rincian menu dan cara bayar pesanan.'
+            }
           />
         </div>
 
@@ -279,8 +319,12 @@ function RecentTransactionsTable({
                   <th className="py-3 px-2">Menu Dipesan</th>
                   <th className="py-3 px-2">Cara Bayar</th>
                   <th className="py-3 px-2 text-right whitespace-nowrap">Total</th>
-                  <th className="py-3 px-2 text-right">Untung Kotor</th>
-                  <th className="py-3 pl-2 pr-0 text-center">Modal Bahan</th>
+                  {showFinancialDetails && (
+                    <>
+                      <th className="py-3 px-2 text-right">Untung Kotor</th>
+                      <th className="py-3 pl-2 pr-0 text-center">Modal Bahan</th>
+                    </>
+                  )}
                 </tr>
               </thead>
               <tbody className="divide-y divide-stone-100">
@@ -329,62 +373,93 @@ function RecentTransactionsTable({
                         <td className="py-2.5 px-2 text-right font-bold text-stone-900 tabular-nums whitespace-nowrap">
                           {formatRupiah(order.totalAmount)}
                         </td>
-                        <td className="py-2.5 px-2 text-right tabular-nums whitespace-nowrap">
-                          <div className="inline-flex items-center gap-2">
-                            <div className="w-14 h-2 rounded-full bg-stone-200 overflow-hidden hidden 2xl:block">
-                              <div
-                                className={`h-full rounded-full ${
-                                  isTight ? 'bg-amber-700' : 'bg-emerald-700'
-                                }`}
-                                style={{
-                                  width: `${Math.min(100, Math.max(0, orderMarginPct))}%`,
-                                }}
-                              />
-                            </div>
-                            <span
-                              className={`font-bold ${
-                                isTight ? 'text-amber-800' : 'text-emerald-700'
-                              }`}
-                            >
-                              {formatPercent(orderMarginPct)}
-                            </span>
-                          </div>
-                        </td>
-                        <td className="py-2.5 pl-2 pr-0 text-center whitespace-nowrap">
-                          {order.totalHPP > 0 ? (
-                            <span className="inline-flex rounded-lg bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-700 border border-stone-200">
-                              Tercatat
-                            </span>
-                          ) : (
-                            <span className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800 border border-amber-200">
-                              <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
-                              Rp 0
-                            </span>
-                          )}
-                        </td>
+                        {showFinancialDetails && (
+                          <>
+                            <td className="py-2.5 px-2 text-right tabular-nums whitespace-nowrap">
+                              <div className="inline-flex items-center gap-2">
+                                <div className="w-14 h-2 rounded-full bg-stone-200 overflow-hidden hidden 2xl:block">
+                                  <div
+                                    className={`h-full rounded-full ${
+                                      isTight ? 'bg-amber-700' : 'bg-emerald-700'
+                                    }`}
+                                    style={{
+                                      width: `${Math.min(100, Math.max(0, orderMarginPct))}%`,
+                                    }}
+                                  />
+                                </div>
+                                <span
+                                  className={`font-bold ${
+                                    isTight ? 'text-amber-800' : 'text-emerald-700'
+                                  }`}
+                                >
+                                  {formatPercent(orderMarginPct)}
+                                </span>
+                              </div>
+                            </td>
+                            <td className="py-2.5 pl-2 pr-0 text-center whitespace-nowrap">
+                              {order.totalHPP > 0 ? (
+                                <span className="inline-flex rounded-lg bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-700 border border-stone-200">
+                                  Tercatat
+                                </span>
+                              ) : (
+                                <span className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800 border border-amber-200">
+                                  <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
+                                  Rp 0
+                                </span>
+                              )}
+                            </td>
+                          </>
+                        )}
                       </tr>
 
                       {isExpanded && (
                         <tr className="bg-stone-50">
-                          <td colSpan={7} className="px-5 py-4">
+                          <td colSpan={showFinancialDetails ? 7 : 5} className="px-5 py-4">
                             <div className="rounded-xl border border-stone-200 bg-white p-4 space-y-3">
                               <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-stone-700 pb-2.5 border-b border-stone-200 tabular-nums">
                                 <span>
                                   Kasir:{' '}
                                   <strong className="text-stone-900">{order.cashierName}</strong>
                                 </span>
-                                {showFinancialDetails && (
-                                  <span>
-                                    Modal bahan{' '}
-                                    <strong className="text-amber-800">
-                                      {formatRupiah(order.totalHPP)}
-                                    </strong>{' '}
-                                    &middot; Untung kotor{' '}
-                                    <strong className="text-emerald-700">
-                                      {formatRupiah(orderMargin)} ({formatPercent(orderMarginPct)})
-                                    </strong>
-                                  </span>
-                                )}
+                                <div className="flex flex-wrap items-center gap-2">
+                                  {showFinancialDetails && (
+                                    <span className="mr-1">
+                                      Modal bahan{' '}
+                                      <strong className="text-amber-800">
+                                        {formatRupiah(order.totalHPP)}
+                                      </strong>{' '}
+                                      &middot; Untung kotor{' '}
+                                      <strong className="text-emerald-700">
+                                        {formatRupiah(orderMargin)} ({formatPercent(orderMarginPct)})
+                                      </strong>
+                                    </span>
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={() => handleReprintOrder(order)}
+                                    className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-stone-800 hover:bg-stone-100 transition"
+                                  >
+                                    <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                                    <span>Cetak Ulang</span>
+                                  </button>
+                                  <button
+                                    type="button"
+                                    onClick={() => void handleCopyOrderReceipt(order)}
+                                    className="min-h-[36px] inline-flex items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-stone-800 hover:bg-stone-100 transition"
+                                  >
+                                    {copiedOrderId === order.id ? (
+                                      <>
+                                        <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                                        <span className="text-emerald-700">Tersalin!</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                                        <span>Salin WA</span>
+                                      </>
+                                    )}
+                                  </button>
+                                </div>
                               </div>
                               <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
                                 {order.items.map((item, idx) => {
@@ -477,30 +552,59 @@ function RecentTransactionsTable({
                       <strong className="text-stone-900">
                         {formatRupiah(order.totalAmount)}
                       </strong>
-                      <div className="flex items-center gap-2">
-                        <span
-                          className={`font-bold ${
-                            isTight ? 'text-amber-800' : 'text-emerald-700'
-                          }`}
-                        >
-                          Untung kotor {formatPercent(orderMarginPct)}
-                        </span>
-                        {order.totalHPP > 0 ? (
-                          <span className="rounded-md bg-stone-200/80 px-2 py-0.5 text-xs font-semibold text-stone-700">
-                            Tercatat
+                      {showFinancialDetails && (
+                        <div className="flex items-center gap-2">
+                          <span
+                            className={`font-bold ${
+                              isTight ? 'text-amber-800' : 'text-emerald-700'
+                            }`}
+                          >
+                            Untung kotor {formatPercent(orderMarginPct)}
                           </span>
-                        ) : (
-                          <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 text-xs font-semibold text-amber-800">
-                            <AlertCircle className="h-3 w-3" aria-hidden="true" />
-                            Rp 0
-                          </span>
-                        )}
-                      </div>
+                          {order.totalHPP > 0 ? (
+                            <span className="rounded-md bg-stone-200/80 px-2 py-0.5 text-xs font-semibold text-stone-700">
+                              Tercatat
+                            </span>
+                          ) : (
+                            <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                              <AlertCircle className="h-3 w-3" aria-hidden="true" />
+                              Rp 0
+                            </span>
+                          )}
+                        </div>
+                      )}
                     </div>
                   </button>
 
                   {isExpanded && (
                     <div className="pt-2.5 border-t border-stone-200 space-y-2.5">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => handleReprintOrder(order)}
+                          className="min-h-[38px] flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-800 hover:bg-stone-100 transition"
+                        >
+                          <Printer className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Cetak Ulang Struk</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => void handleCopyOrderReceipt(order)}
+                          className="min-h-[38px] flex-1 inline-flex items-center justify-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-1.5 text-xs font-semibold text-stone-800 hover:bg-stone-100 transition"
+                        >
+                          {copiedOrderId === order.id ? (
+                            <>
+                              <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                              <span className="text-emerald-700">Tersalin!</span>
+                            </>
+                          ) : (
+                            <>
+                              <Copy className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>Salin Struk WA</span>
+                            </>
+                          )}
+                        </button>
+                      </div>
                       {showFinancialDetails && (
                         <p className="text-xs text-stone-700 tabular-nums">
                           Modal bahan{' '}
@@ -713,12 +817,30 @@ export default function DashboardView() {
     return () => clearTimeout(timer);
   }, [dataSyncSignature, showDetailedAnalytics, analyticsPeriod, fetchAnalytics]);
 
-  const forecasts = getAIForecasts();
+  const forecasts = isFullOwnerView ? getAIForecasts() : [];
 
   const financial = computeFinancialSummary(dashboardStats, orders);
   const stockSummary = computeStockHealthSummary(ingredients, forecasts);
-  const forecastSummary = computeForecastSummary(forecasts, ingredients);
-  const menuSummary = computeMenuProfitabilitySummary(menuItems, calculateMenuHPP);
+  const forecastSummary = isFullOwnerView
+    ? computeForecastSummary(forecasts, ingredients)
+    : {
+        criticalCount: 0,
+        warningCount: 0,
+        safeCount: 0,
+        actionableCount: 0,
+        totalEstimatedRestockCost: 0,
+        rows: [],
+      };
+  const menuSummary = isFullOwnerView
+    ? computeMenuProfitabilitySummary(menuItems, calculateMenuHPP)
+    : {
+        activeCount: 0,
+        avgGrossMarginPct: 0,
+        lowestMarginMenu: null,
+        highestMarginMenu: null,
+        menus: [],
+        categories: [],
+      };
   const recentOrdersSummary = computeRecentOrdersSummary(orders);
 
   const handleRefresh = async () => {
@@ -1142,7 +1264,7 @@ export default function DashboardView() {
             </div>
             <InfoTooltip
               label="Penjelasan kondisi stok dan batas aman"
-              content="Batas Aman Stok (di sistem disebut ROP atau Reorder Point) adalah jumlah minimal bahan sebelum perlu dipesan ulang. Status Kritis berarti stok tinggal 65% atau kurang dari batas aman, Menipis di antara 65% sampai 100%, dan Aman di atas 100%. Perhitungan memakai stok fisik gudang saat ini."
+              content="Batas Aman Stok (di sistem disebut ROP atau Reorder Point) adalah jumlah minimal bahan sebelum perlu dipesan ulang. Status Kritis berarti stok tinggal 65% atau kurang dari batas aman, Menipis di antara 65% sampai 100%, dan Aman di atas 100%. Perhitungan memakai stok siap pakai (stok fisik dikurangi stok terpesan jika ada)."
             />
           </div>
 
@@ -1365,7 +1487,7 @@ export default function DashboardView() {
             <div>
               <p className="font-bold text-stone-900 mb-1.5">2. Kondisi Stok &amp; Perkiraan Belanja</p>
               <p>
-                Status stok membandingkan stok fisik gudang terhadap Batas Aman Stok (ROP), karena data stok cadangan (reserved stock) belum tersedia dari server. Perkiraan belanja dihitung otomatis memakai rata-rata pemakaian harian (perhitungan rutin berbasis data pakai, bukan model AI/ML).
+                Status stok membandingkan stok siap pakai (stok fisik dikurangi stok cadangan/terpesan dari server) terhadap Batas Aman Stok (ROP). Perkiraan belanja dihitung otomatis memakai rata-rata pemakaian harian (perhitungan rutin berbasis data pakai, bukan model AI/ML).
               </p>
             </div>
             <div>

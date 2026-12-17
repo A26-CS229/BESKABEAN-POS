@@ -173,6 +173,7 @@ model Order {
   totalAmount    Decimal       @default(0) @map("total_amount") @db.Decimal(14, 2)
   totalHpp       Decimal       @default(0) @map("total_hpp") @db.Decimal(14, 2)
   notes          String?
+  idempotencyKey String?       @unique @map("idempotency_key") @db.VarChar(128)
 
   items         OrderItem[]
   inventoryLogs InventoryLog[]
@@ -216,7 +217,7 @@ model InventoryLog {
   performedBy      String?           @map("performed_by")
 
   ingredient     Ingredient @relation(fields: [ingredientId], references: [id], onDelete: Restrict)
-  referenceOrder Order?     @relation(fields: [referenceOrderId], references: [id], onDelete: SetNull)
+  referenceOrder Order?     @relation(fields: [referenceOrderId], references: [id], onDelete: Restrict)
 
   @@index([ingredientId])
   @@index([referenceOrderId])
@@ -245,12 +246,15 @@ model ForecastResult {
 
 model ChatSession {
   id        String   @id @map("session_id") @db.VarChar(36)
+  userId    String?  @map("user_id") @db.VarChar(24)
   userLabel String   @default("PIC / Staf Cabang") @map("user_label") @db.VarChar(100)
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt DateTime @updatedAt @map("updated_at") @db.Timestamptz
 
+  user     User?         @relation(fields: [userId], references: [id], onDelete: SetNull)
   messages ChatMessage[]
 
+  @@index([userId], map: "idx_chat_sessions_user_id")
   @@map("chat_sessions")
 }
 
@@ -279,6 +283,8 @@ model User {
   isActive     Boolean  @default(true) @map("is_active")
   createdAt    DateTime @default(now()) @map("created_at") @db.Timestamptz
   updatedAt    DateTime @updatedAt @map("updated_at") @db.Timestamptz
+
+  chatSessions ChatSession[]
 
   @@index([role], map: "idx_users_role")
   @@map("users")

@@ -442,8 +442,9 @@ export function computeStockHealthSummary(
 
   const rows: StockHealthRow[] = ingredients.map((ing) => {
     const forecast = forecastMap.get(ing.id);
-    const isLow = ing.stock <= ing.minStock;
-    const isEmergency = ing.minStock > 0 && ing.stock <= ing.minStock * 0.65;
+    const available = ing.availableStock ?? ing.stock;
+    const isLow = available <= ing.minStock;
+    const isEmergency = ing.minStock > 0 && available <= ing.minStock * 0.65;
 
     let severity: StockSeverity = 'safe';
     if (isEmergency) {
@@ -455,13 +456,13 @@ export function computeStockHealthSummary(
       lowCount += 1;
     }
 
-    const ropRatio = ing.minStock > 0 ? ing.stock / ing.minStock : null;
+    const ropRatio = ing.minStock > 0 ? available / ing.minStock : null;
     const ropPercent = ropRatio !== null ? ropRatio * 100 : null;
     // Scale bar so 100% ROP aligns consistently at 66.7% width (max visual scale 150% ROP)
     const barWidthPercent =
       ropRatio !== null
         ? Math.min(100, Math.max(4, (ropRatio / 1.5) * 100))
-        : ing.stock > 0
+        : available > 0
           ? 100
           : 4;
 

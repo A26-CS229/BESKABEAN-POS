@@ -46,10 +46,10 @@ export const POST = withErrorHandler(
     const hasAdminTokenHeader = Boolean(req.headers.get("x-admin-token")?.trim());
 
     if (sessionUser?.role === "developer") {
-      // Developer has full access, unless explicitly disabled via ENABLE_DEMO_RESET=false in prod
+      // Fail-closed in production: developer reset requires explicit ENABLE_DEMO_RESET=true
       if (
         process.env.NODE_ENV === "production" &&
-        process.env.ENABLE_DEMO_RESET === "false"
+        process.env.ENABLE_DEMO_RESET !== "true"
       ) {
         throw new AppError(
           "FORBIDDEN",

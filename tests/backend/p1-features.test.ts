@@ -1,6 +1,77 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { AuthUser } from "@/lib/auth/roles";
+
+const p1MockState = vi.hoisted(() => ({
+  user: {
+    id: "USR-OWNER-01",
+    username: "owner",
+    fullName: "Owner BeskaBean",
+    role: "owner",
+  } as AuthUser,
+  importedOrdersByKey: new Map<string, string>(),
+  importOrderSeq: 0,
+}));
 
 vi.mock("@/lib/prisma", () => ({ prisma: {} }));
+
+vi.mock("@/lib/auth/guard", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/auth/guard")>();
+  return {
+    ...actual,
+    requireRole: vi.fn(async () => p1MockState.user),
+  };
+});
+
+vi.mock("@/lib/services/orderService", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/services/orderService")>();
+  return {
+    ...actual,
+    createOrderWithBomDeduction: vi.fn(
+      async (input: {
+        idempotencyKey?: string;
+        items: Array<{ menuItemId: string; quantity: number }>;
+        paymentMethod: "cash" | "qris" | "transfer";
+      }) => {
+        const key = input.idempotencyKey ?? "";
+        const existingId = key
+          ? p1MockState.importedOrdersByKey.get(key)
+          : undefined;
+        const isReplay = Boolean(existingId);
+        const orderId = existingId ?? `ORD-IMP-${++p1MockState.importOrderSeq}`;
+        if (key && !existingId) {
+          p1MockState.importedOrdersByKey.set(key, orderId);
+        }
+        return {
+          order: {
+            id: orderId,
+            timestamp: "2026-12-17 12:00:00",
+            items: [],
+            totalAmount: 24000,
+            totalHPP: 7000,
+            paymentMethod: input.paymentMethod,
+            cashierName: "Owner BeskaBean (CSV Import)",
+          },
+          ingredients: [],
+          lowStockAlerts: [],
+          idempotentReplay: isReplay,
+        };
+      }
+    ),
+  };
+});
+
+vi.mock("@/lib/services/chatService", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("@/lib/services/chatService")>();
+  return {
+    ...actual,
+    processChatMessage: vi.fn(async (input: { sessionId?: string }) => ({
+      sessionId: input.sessionId ?? "11111111-1111-4111-8111-111111111111",
+      reply: "Stok aman.",
+      source: "fallback" as const,
+      isOutOfScope: false,
+    })),
+  };
+});
 
 import {
   checkRateLimit,
@@ -146,5 +217,175 @@ describe("Security & Reliability Helpers (F4 rate limit, F6 idempotency)", () =>
   it("formats idempotency marker cleanly without bracket injection", () => {
     expect(buildIdempotencyMarker("order-key-123")).toBe("[idem:order-key-123]");
     expect(buildIdempotencyMarker("  [bad]key  ")).toBe("[idem:badkey]");
+  });
+});
+
+describe("CSV Order Import Validation & Idempotency Regression (BH-017 / FND-004)", () => {
+  beforeEach(() => {
+    p1MockState.user = {
+      id: "USR-OWNER-01",
+      username: "owner",
+      fullName: "Owner BeskaBean",
+      role: "owner",
+    };
+    p1MockState.importedOrdersByKey.clear();
+    p1MockState.importOrderSeq = 0;
+  });
+
+  it("rejects invalid calendar dates (2026-02-31, 2026-99-99) and partial integer '5abc', returning { success: false } on 400 when succeeded === 0", async () => {
+    const { POST } = await import("@/app/api/orders/import/route");
+    const csv = [
+      "date,menu_id,qty,channel,payment_method",
+      "2026-02-31,MN01,2,Dine In,cash",
+      "2026-99-99,MN01,1,Dine In,qris",
+      "2026-12-10,MN01,5abc,Take Away,cash",
+    ].join("\n");
+
+    const res = await POST(
+      new Request("http://localhost/api/orders/import", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ csv }),
+      })
+    );
+    const body = (await res.json()) as {
+      success: boolean;
+      error: { code: string; details?: Array<{ field: string; message: string }> };
+    };
+
+    expect(res.status).toBe(400);
+    expect(body.success).toBe(false);
+    expect(body.error.code).toBe("VALIDATION_ERROR");
+    expect(body.error.details).toHaveLength(3);
+  });
+
+  it("deduplicates identical CSV re-uploads via deterministic idempotencyKey and returns replayed count with 200 on full replay", async () => {
+    const { POST } = await import("@/app/api/orders/import/route");
+    const csv = [
+      "date,menu_id,qty,channel,payment_method",
+      "2026-12-10,MN01,2,Dine In,cash",
+      "2026-12-10,MN02,1,Take Away,qris",
+    ].join("\n");
+
+    const firstRes = await POST(
+      new Request("http://localhost/api/orders/import", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ csv }),
+      })
+    );
+    const firstBody = (await firstRes.json()) as {
+      success: boolean;
+      summary: { totalRows: number; succeeded: number; failed: number; replayed: number };
+      results: Array<{ orderId?: string; idempotentReplay?: boolean }>;
+    };
+
+    expect(firstRes.status).toBe(201);
+    expect(firstBody.success).toBe(true);
+    expect(firstBody.summary).toEqual({
+      totalRows: 2,
+      succeeded: 2,
+      failed: 0,
+      replayed: 0,
+    });
+
+    const replayRes = await POST(
+      new Request("http://localhost/api/orders/import", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ csv: `\uFEFF${csv.replace(/\n/g, "\r\n")}` }),
+      })
+    );
+    const replayBody = (await replayRes.json()) as {
+      success: boolean;
+      summary: { totalRows: number; succeeded: number; failed: number; replayed: number };
+      results: Array<{ orderId?: string; idempotentReplay?: boolean }>;
+    };
+
+    expect(replayRes.status).toBe(200);
+    expect(replayBody.success).toBe(true);
+    expect(replayBody.summary).toEqual({
+      totalRows: 2,
+      succeeded: 2,
+      failed: 0,
+      replayed: 2,
+    });
+    expect(replayBody.results.every((r) => r.idempotentReplay === true)).toBe(true);
+    expect(replayBody.results.map((r) => r.orderId)).toEqual(
+      firstBody.results.map((r) => r.orderId)
+    );
+  });
+});
+
+describe("Rate Limit Pruning & User-Scoped Chat Limiter Regression (BH-018)", () => {
+  beforeEach(() => {
+    resetRateLimitBuckets();
+    p1MockState.user = {
+      id: "USR-OWNER-01",
+      username: "owner",
+      fullName: "Owner BeskaBean",
+      role: "owner",
+    };
+  });
+
+  it("preserves per-bucket windowMs when pruning >= 500 buckets", () => {
+    const t0 = 10_000;
+    expect(
+      checkRateLimit("long-bucket", { maxRequests: 1, windowMs: 120_000 }, t0).allowed
+    ).toBe(true);
+
+    for (let i = 0; i < 500; i++) {
+      checkRateLimit(`short-${i}`, { maxRequests: 1, windowMs: 1_000 }, t0);
+    }
+
+    expect(
+      checkRateLimit("short-0", { maxRequests: 1, windowMs: 1_000 }, t0 + 5_000).allowed
+    ).toBe(true);
+    expect(
+      checkRateLimit("long-bucket", { maxRequests: 1, windowMs: 120_000 }, t0 + 5_000)
+        .allowed
+    ).toBe(false);
+  });
+
+  it("POST /api/ai/chat rate-limits strictly by user.id regardless of rotating X-Forwarded-For", async () => {
+    const { POST } = await import("@/app/api/ai/chat/route");
+    p1MockState.user = {
+      id: "USR-OWNER-RATELIMIT",
+      username: "owner",
+      fullName: "Owner Rate",
+      role: "owner",
+    };
+
+    for (let i = 0; i < 10; i++) {
+      const res = await POST(
+        new Request("http://localhost/api/ai/chat", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-forwarded-for": `198.51.100.${i + 1}`,
+          },
+          body: JSON.stringify({ message: "Stok kopi bagaimana?" }),
+        })
+      );
+      expect(res.status).toBe(200);
+    }
+
+    const blockedRes = await POST(
+      new Request("http://localhost/api/ai/chat", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-forwarded-for": "203.0.113.250",
+        },
+        body: JSON.stringify({ message: "Stok kopi bagaimana?" }),
+      })
+    );
+    const blockedBody = (await blockedRes.json()) as {
+      success: boolean;
+      error: { code: string };
+    };
+    expect(blockedRes.status).toBe(429);
+    expect(blockedBody.success).toBe(false);
+    expect(blockedBody.error.code).toBe("RATE_LIMITED");
   });
 });

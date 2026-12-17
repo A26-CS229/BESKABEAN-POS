@@ -2,13 +2,14 @@ import { connection } from "next/server";
 import { ok, withErrorHandler } from "@/lib/api/response";
 import { requireRole } from "@/lib/auth/guard";
 import { prisma } from "@/lib/prisma";
+import { assertChatSessionOwnership } from "@/lib/services/chatService";
 import { chatHistoryQuerySchema, parseQuery } from "@/lib/validation";
 
 export const GET = withErrorHandler(
   "GET /api/ai/chat/history",
   async (req: Request) => {
     await connection();
-    await requireRole(["owner", "developer"], "Riwayat AI Chatbot");
+    const user = await requireRole(["owner", "developer"], "Riwayat AI Chatbot");
 
     const url = new URL(req.url);
     const { sessionId, limit } = parseQuery(
@@ -16,9 +17,11 @@ export const GET = withErrorHandler(
       url.searchParams
     );
 
-    const rows = await prisma.chatMessage.findMany({
+    await assertChatSessionOwnership(sessionId, user.id);
+
+    const recentRows = await prisma.chatMessage.findMany({
       where: { sessionId },
-      orderBy: { createdAt: "asc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: limit,
       select: {
         id: true,
@@ -30,6 +33,7 @@ export const GET = withErrorHandler(
         createdAt: true,
       },
     });
+    const rows = recentRows.reverse();
 
     return ok({
       sessionId,

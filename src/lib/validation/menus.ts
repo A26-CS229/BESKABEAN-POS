@@ -15,7 +15,7 @@ export const recipeItemSchema = z.object({
     .trim()
     .min(1, "ID bahan baku resep wajib diisi.")
     .max(10, "ID bahan baku resep maksimal 10 karakter."),
-  amount: finiteNumber("Takaran bahan resep", { positive: true }),
+  amount: finiteNumber("Takaran bahan resep", { positive: true, max: 999_999_999 }),
 });
 
 export const recipeArraySchema = z
@@ -41,7 +41,7 @@ export const createMenuSchema = z.object({
     .min(1, "Nama menu wajib diisi.")
     .max(100, "Nama menu maksimal 100 karakter."),
   category: menuCategorySchema.optional().default("Signature Coffee"),
-  price: finiteNumber("Harga jual menu", { min: 0 }),
+  price: finiteNumber("Harga jual menu", { min: 0, max: 999_999_999.99 }),
   description: z
     .string({ error: "Deskripsi menu harus berupa teks." })
     .trim()
@@ -68,7 +68,7 @@ export const updateMenuSchema = z
       .max(100, "Nama menu maksimal 100 karakter.")
       .optional(),
     category: menuCategorySchema.optional(),
-    price: finiteNumber("Harga jual menu", { min: 0 }).optional(),
+    price: finiteNumber("Harga jual menu", { min: 0, max: 999_999_999.99 }).optional(),
     description: z
       .string({ error: "Deskripsi menu harus berupa teks." })
       .trim()

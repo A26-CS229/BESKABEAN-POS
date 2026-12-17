@@ -83,7 +83,8 @@ interface AppContextType {
   checkout: (
     paymentMethod: 'cash' | 'qris' | 'transfer',
     cashierName?: string,
-    orderType?: 'Dine In' | 'Take Away' | 'Online Delivery'
+    orderType?: 'Dine In' | 'Take Away' | 'Online Delivery',
+    options?: { notes?: string; idempotencyKey?: string }
   ) => Promise<{ success: boolean; message: string; order?: Order }>;
   performStockOpname: (
     ingredientId: string,
@@ -323,13 +324,14 @@ export function AppProvider({ children }: { children: ReactNode }) {
     (ing) => (ing.availableStock ?? ing.stock) <= ing.minStock
   );
 
-  // Calculate HPP for a menu recipe
+  // Calculate HPP for a menu recipe (matches backend hppService.calculateMenuHpp rounding)
   const calculateMenuHPP = (recipe: RecipeItem[]): number => {
-    return recipe.reduce((total, item) => {
+    const total = recipe.reduce((acc, item) => {
       const ing = ingredients.find((i) => i.id === item.ingredientId);
-      if (!ing) return total;
-      return total + item.amount * ing.costPerUnit;
+      if (!ing) return acc;
+      return acc + item.amount * ing.costPerUnit;
     }, 0);
+    return Math.round(total * 100) / 100;
   };
 
   // Cart operations
@@ -367,20 +369,31 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const clearCart = () => setCart([]);
 
-  // Checkout with atomic PostgreSQL transaction & Auto-BOM Deduction
+  // Checkout with atomic PostgreSQL transaction, Auto-BOM Deduction & Idempotency-Key
   const checkout = async (
     paymentMethod: 'cash' | 'qris' | 'transfer',
     cashierName?: string,
-    orderType: 'Dine In' | 'Take Away' | 'Online Delivery' = 'Dine In'
+    orderType: 'Dine In' | 'Take Away' | 'Online Delivery' = 'Dine In',
+    options?: { notes?: string; idempotencyKey?: string }
   ): Promise<{ success: boolean; message: string; order?: Order }> => {
     if (cart.length === 0) {
       return { success: false, message: 'Keranjang belanja masih kosong.' };
     }
 
+    const idempotencyKey =
+      options?.idempotencyKey?.trim() ||
+      (typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+        ? crypto.randomUUID()
+        : `pos-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`);
+    const trimmedNotes = options?.notes?.trim();
+
     try {
       const res = await fetch('/api/orders', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': idempotencyKey,
+        },
         body: JSON.stringify({
           items: cart.map((c) => ({
             menuItemId: c.menuItem.id,
@@ -389,6 +402,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           paymentMethod,
           cashierName: cashierName || currentUser?.fullName || 'Staf Kasir Beska',
           orderType,
+          ...(trimmedNotes ? { notes: trimmedNotes } : {}),
         }),
       });
       const data = await res.json();
@@ -406,7 +420,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (data.ingredients) {
         setIngredients(data.ingredients);
       }
-      if (data.order) {
+      if (data.order && !data.idempotentReplay) {
         setOrders((prev) => [data.order, ...prev].slice(0, 50));
         setDashboardStats((prev) => ({
           totalRevenue: prev.totalRevenue + data.order.totalAmount,
@@ -479,6 +493,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     if (body.ingredient) {
       setIngredients((prev) => [...prev, body.ingredient]);
     }
+    void refreshForecasts(false);
   };
 
   const updateIngredient = async (id: string, data: Partial<Ingredient>) => {
@@ -498,6 +513,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         prev.map((i) => (i.id === id ? body.ingredient : i))
       );
     }
+    void refreshForecasts(false);
   };
 
   const restockIngredient = async (id: string, additionalQty: number) => {

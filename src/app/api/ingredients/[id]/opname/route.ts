@@ -25,7 +25,21 @@ export const POST = withErrorHandler(
       }
 
       const systemStock = Number(existing.physicalStock);
+      const reservedStock = Number(existing.reservedStock);
       const physicalStock = Number(body.physicalStock.toFixed(3));
+      if (physicalStock < reservedStock) {
+        throw new AppError(
+          "VALIDATION_ERROR",
+          `Stok fisik opname (${physicalStock} ${existing.unit}) tidak boleh lebih kecil dari stok yang sedang direservasi (${reservedStock} ${existing.unit}).`,
+          400,
+          [
+            {
+              field: "physicalStock",
+              message: "Stok fisik tidak boleh lebih kecil dari stok yang direservasi.",
+            },
+          ]
+        );
+      }
       const difference = Number((physicalStock - systemStock).toFixed(3));
       const notes =
         body.notes ||

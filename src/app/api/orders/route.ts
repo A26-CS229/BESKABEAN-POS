@@ -67,6 +67,8 @@ export const GET = withErrorHandler("GET /api/orders", async (req: Request) => {
     }
     return {
       ...serialized,
+      totalHPP: 0,
+      items: serialized.items.map((it) => ({ ...it, hppPerUnit: 0 })),
       discountAmount: Number(row.discountAmount),
       notes: row.notes,
     };
@@ -98,12 +100,27 @@ export const POST = withErrorHandler("POST /api/orders", async (req: Request) =>
     idempotencyKey,
   });
 
+  const hideFinancials = user.role === "kasir";
+  const responseOrder = hideFinancials
+    ? {
+        ...result.order,
+        totalHPP: 0,
+        items: result.order.items.map((it) => ({ ...it, hppPerUnit: 0 })),
+      }
+    : result.order;
+  const responseIngredients = hideFinancials
+    ? result.ingredients.map((ing) => ({ ...ing, costPerUnit: 0 }))
+    : result.ingredients;
+
   return ok(
     {
       message: result.idempotentReplay
         ? "Transaksi dengan Idempotency-Key ini sudah pernah diproses sebelumnya."
         : "Transaksi berhasil disimpan ke PostgreSQL dan stok bahan baku otomatis dipotong!",
-      ...result,
+      order: responseOrder,
+      ingredients: responseIngredients,
+      lowStockAlerts: result.lowStockAlerts,
+      idempotentReplay: result.idempotentReplay,
     },
     result.idempotentReplay ? 200 : 201
   );

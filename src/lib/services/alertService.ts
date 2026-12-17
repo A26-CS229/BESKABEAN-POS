@@ -12,14 +12,17 @@ export interface ActiveAlertsResponse {
   };
 }
 
-export async function getActiveAlerts(): Promise<ActiveAlertsResponse> {
+export async function getActiveAlerts(options?: {
+  includeForecast?: boolean;
+}): Promise<ActiveAlertsResponse> {
+  const includeForecast = options?.includeForecast ?? true;
   const [ingredientsRaw, forecastPayload] = await Promise.all([
     prisma.ingredient.findMany({ orderBy: { id: "asc" } }),
-    getStockForecasts(),
+    includeForecast ? getStockForecasts() : Promise.resolve(null),
   ]);
 
   const forecastMap = new Map(
-    forecastPayload.forecasts.map((f) => [f.ingredientId, f])
+    (forecastPayload?.forecasts ?? []).map((f) => [f.ingredientId, f])
   );
 
   const alerts: LowStockAlertItem[] = [];
@@ -63,8 +66,12 @@ export async function getActiveAlerts(): Promise<ActiveAlertsResponse> {
           status === "HABIS" || isEmergency || isForecastCritical
             ? "critical"
             : "warning",
-        daysUntilDepleted: forecast?.daysUntilDepleted ?? null,
-        recommendedRestockQty: forecast?.recommendedRestockQty ?? 0,
+        ...(includeForecast
+          ? {
+              daysUntilDepleted: forecast?.daysUntilDepleted ?? null,
+              recommendedRestockQty: forecast?.recommendedRestockQty ?? 0,
+            }
+          : {}),
         reason: reasons.join(" "),
       });
     }

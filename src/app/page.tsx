@@ -26,12 +26,12 @@ function MainContent() {
   if (isAuthLoading || !currentUser || isLoading) {
     return (
       <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full flex items-center justify-center min-h-[60vh]">
-        <div className="text-center space-y-2">
-          <div className="h-8 w-8 rounded-full border-2 border-slate-300 border-t-slate-900 animate-spin mx-auto" />
-          <p className="text-xs font-medium text-slate-500">
+        <div className="text-center space-y-3">
+          <div className="h-9 w-9 rounded-full border-2 border-slate-300 border-t-slate-900 animate-spin mx-auto" />
+          <p className="text-sm font-medium text-slate-700">
             {isAuthLoading || !currentUser
               ? 'Memverifikasi sesi pengguna...'
-              : 'Memuat data POS dari PostgreSQL Supabase...'}
+              : 'Memuat data gerai BeskaBean...'}
           </p>
         </div>
       </main>
@@ -41,13 +41,17 @@ function MainContent() {
   const isAllowed = canAccessTab(currentUser.role, activeTab);
 
   return (
-    <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-4">
+    <main className="flex-1 p-4 sm:p-6 lg:p-8 max-w-7xl mx-auto w-full space-y-5">
       {dbError && (
-        <div className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-xs text-rose-800 flex items-center justify-between gap-3">
+        <div
+          role="alert"
+          className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-900 flex items-center justify-between gap-3"
+        >
           <span>{dbError}</span>
           <button
+            type="button"
             onClick={() => void refreshPosData()}
-            className="shrink-0 rounded-lg bg-rose-700 px-3 py-1 font-semibold text-white hover:bg-rose-800 transition"
+            className="shrink-0 min-h-[40px] rounded-lg bg-rose-700 px-4 py-2 text-sm font-semibold text-white hover:bg-rose-800 transition"
           >
             Muat Ulang
           </button>
@@ -55,10 +59,10 @@ function MainContent() {
       )}
 
       {!isAllowed ? (
-        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center space-y-2 max-w-lg mx-auto mt-10">
-          <ShieldAlert className="h-8 w-8 text-amber-600 mx-auto" />
-          <h2 className="text-base font-bold text-amber-950">Akses Dibatasi</h2>
-          <p className="text-xs text-amber-800">
+        <div className="rounded-2xl border border-amber-200 bg-amber-50 p-8 text-center space-y-3 max-w-lg mx-auto mt-10">
+          <ShieldAlert className="h-9 w-9 text-amber-700 mx-auto" aria-hidden="true" />
+          <h2 className="text-lg font-bold text-amber-950">Akses Dibatasi</h2>
+          <p className="text-sm text-amber-900 leading-relaxed">
             Peran <strong>{ROLE_LABELS[currentUser.role]}</strong> tidak memiliki
             izin untuk membuka halaman ini.
           </p>

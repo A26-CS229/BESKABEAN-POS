@@ -35,6 +35,30 @@ export const dashboardQuerySchema = z
         message: "Tanggal mulai (from) tidak boleh lebih besar dari tanggal akhir (to).",
       });
     }
+    if (data.from && data.to) {
+      const fromYear = Number.parseInt(data.from.slice(0, 4), 10);
+      const toYear = Number.parseInt(data.to.slice(0, 4), 10);
+      if (fromYear < 2000 || toYear > 2100) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["from"],
+          message: "Rentang tahun kustom harus antara 2000 dan 2100.",
+        });
+      } else {
+        const spanDays =
+          Math.round(
+            (Date.parse(`${data.to}T00:00:00Z`) - Date.parse(`${data.from}T00:00:00Z`)) /
+              86_400_000
+          ) + 1;
+        if (spanDays > 730) {
+          ctx.addIssue({
+            code: z.ZodIssueCode.custom,
+            path: ["to"],
+            message: "Rentang tanggal kustom maksimal 730 hari.",
+          });
+        }
+      }
+    }
   });
 
 export const ingredientUsageQuerySchema = z

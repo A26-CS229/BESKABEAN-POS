@@ -1,5 +1,5 @@
 import { AppError } from "@/lib/api/errors";
-import { checkRateLimit, getClientIp } from "@/lib/api/rateLimit";
+import { checkRateLimit } from "@/lib/api/rateLimit";
 import { ok, withErrorHandler } from "@/lib/api/response";
 import { requireRole } from "@/lib/auth/guard";
 import { processChatMessage } from "@/lib/services/chatService";
@@ -15,7 +15,8 @@ export const POST = withErrorHandler(
   async (req: Request) => {
     const user = await requireRole(["owner", "developer"], "AI Chatbot");
 
-    const clientKey = `ai-chat:${user.id}:${getClientIp(req)}`;
+    // Key strictly by authenticated user.id so spoofed X-Forwarded-For headers cannot bypass limits
+    const clientKey = `ai-chat:${user.id}`;
     const rate = checkRateLimit(clientKey, CHAT_RATE_LIMIT);
     if (!rate.allowed) {
       throw new AppError(
@@ -29,6 +30,7 @@ export const POST = withErrorHandler(
     const result = await processChatMessage({
       message: body.message,
       sessionId: body.sessionId,
+      userId: user.id,
     });
 
     return ok({

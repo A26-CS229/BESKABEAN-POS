@@ -53,96 +53,77 @@ export const GET = withErrorHandler(
     }
     const whereSql = Prisma.join(viewFilters, " AND ");
 
-    let rows: MenuProfitabilityRow[] = [];
-    let source: "view" | "live_query" = "view";
-
-    try {
-      rows = await prisma.$queryRaw<MenuProfitabilityRow[]>`
+    // Always compute from immutable checkout snapshots (`order_items.hpp_per_unit`) so
+    // subsequent recipe edits never rewrite historical HPP, and divide net margin by net revenue.
+    const source = "live_query" as const;
+    const rows = await prisma.$queryRaw<MenuProfitabilityRow[]>`
+      WITH order_totals AS (
         SELECT
-          year::INT AS year,
-          menu_id,
-          menu_name,
-          category,
-          semester,
-          qty_sold::INT AS qty_sold,
-          gross_revenue::FLOAT AS gross_revenue,
-          total_hpp_teoritis::FLOAT AS total_hpp_teoritis,
-          total_net_margin::FLOAT AS total_net_margin,
-          avg_hpp_per_unit::FLOAT AS avg_hpp_per_unit,
-          gross_margin_pct::FLOAT AS gross_margin_pct,
-          net_margin_pct::FLOAT AS net_margin_pct
-        FROM v_menu_profitability
-        WHERE ${whereSql}
-        ORDER BY year DESC, semester ASC, gross_revenue DESC
-      `;
-    } catch {
-      // Fallback if v_menu_profitability view hasn't been applied to the DB yet
-      source = "live_query";
-      rows = await prisma.$queryRaw<MenuProfitabilityRow[]>`
-        WITH order_totals AS (
-          SELECT
-            o.order_id,
-            o.order_channel::TEXT AS order_channel,
-            o.discount_amount,
-            CASE o.order_channel::TEXT
-              WHEN 'Takeaway' THEN 1000.00
-              WHEN 'Online Delivery' THEN 1500.00
-              ELSE 0.00
-            END AS packaging_extra_cost,
-            CASE
-              WHEN EXTRACT(MONTH FROM (o.created_at AT TIME ZONE 'Asia/Jakarta')) <= 6 THEN 'H1 (Jan-Jun)'
-              ELSE 'H2 (Jul-Des)'
-            END AS semester,
-            EXTRACT(YEAR FROM (o.created_at AT TIME ZONE 'Asia/Jakarta'))::INT AS year,
-            SUM(oi.subtotal) AS order_gross_revenue
-          FROM orders o
-          INNER JOIN order_items oi ON oi.order_id = o.order_id
-          WHERE o.status = 'COMPLETED'
-          GROUP BY o.order_id, o.order_channel, o.discount_amount, o.created_at
-        ),
-        item_enriched AS (
-          SELECT
-            ot.year,
-            ot.semester,
-            oi.menu_id,
-            COALESCE(m.menu_name, oi.menu_name) AS menu_name,
-            COALESCE(m.category, 'Lainnya') AS category,
-            oi.qty,
-            oi.subtotal,
-            (oi.qty * oi.hpp_per_unit) AS item_hpp_teoritis,
-            (
-              oi.subtotal
-              - (oi.qty * oi.hpp_per_unit)
-              - (ot.discount_amount * (oi.subtotal / NULLIF(ot.order_gross_revenue, 0)))
-              - (ot.packaging_extra_cost * (oi.subtotal / NULLIF(ot.order_gross_revenue, 0)))
-              - CASE WHEN ot.order_channel = 'Online Delivery' THEN oi.subtotal * 0.20 ELSE 0 END
-            ) AS item_net_margin
-          FROM order_items oi
-          INNER JOIN order_totals ot ON ot.order_id = oi.order_id
-          LEFT JOIN menus m ON m.menu_id = oi.menu_id
-        ),
-        grouped AS (
-          SELECT
-            ie.year,
-            ie.menu_id,
-            ie.menu_name,
-            ie.category,
-            ie.semester,
-            SUM(ie.qty)::INT AS qty_sold,
-            ROUND(SUM(ie.subtotal), 2)::FLOAT AS gross_revenue,
-            ROUND(SUM(ie.item_hpp_teoritis), 2)::FLOAT AS total_hpp_teoritis,
-            ROUND(SUM(ie.item_net_margin), 2)::FLOAT AS total_net_margin,
-            ROUND(SUM(ie.item_hpp_teoritis) / NULLIF(SUM(ie.qty), 0), 2)::FLOAT AS avg_hpp_per_unit,
-            ROUND((SUM(ie.subtotal) - SUM(ie.item_hpp_teoritis)) / NULLIF(SUM(ie.subtotal), 0) * 100, 2)::FLOAT AS gross_margin_pct,
-            ROUND(SUM(ie.item_net_margin) / NULLIF(SUM(ie.subtotal), 0) * 100, 2)::FLOAT AS net_margin_pct
-          FROM item_enriched ie
-          GROUP BY ie.year, ie.menu_id, ie.menu_name, ie.category, ie.semester
-        )
-        SELECT * FROM grouped
-        WHERE ${whereSql}
-        ORDER BY year DESC, semester ASC, gross_revenue DESC
-      `;
-    }
+          o.order_id,
+          o.order_channel::TEXT AS order_channel,
+          o.discount_amount,
+          CASE o.order_channel::TEXT
+            WHEN 'Takeaway' THEN 1000.00
+            WHEN 'Online Delivery' THEN 1500.00
+            ELSE 0.00
+          END AS packaging_extra_cost,
+          CASE
+            WHEN EXTRACT(MONTH FROM (o.created_at AT TIME ZONE 'Asia/Jakarta')) <= 6 THEN 'H1 (Jan-Jun)'
+            ELSE 'H2 (Jul-Des)'
+          END AS semester,
+          EXTRACT(YEAR FROM (o.created_at AT TIME ZONE 'Asia/Jakarta'))::INT AS year,
+          SUM(oi.subtotal) AS order_gross_revenue
+        FROM orders o
+        INNER JOIN order_items oi ON oi.order_id = o.order_id
+        WHERE o.status = 'COMPLETED'
+        GROUP BY o.order_id, o.order_channel, o.discount_amount, o.created_at
+      ),
+      item_enriched AS (
+        SELECT
+          ot.year,
+          ot.semester,
+          oi.menu_id,
+          COALESCE(m.menu_name, oi.menu_name) AS menu_name,
+          COALESCE(m.category, 'Lainnya') AS category,
+          oi.qty,
+          oi.subtotal,
+          GREATEST(
+            0,
+            oi.subtotal - (ot.discount_amount * (oi.subtotal / NULLIF(ot.order_gross_revenue, 0)))
+          ) AS item_net_revenue,
+          (oi.qty * oi.hpp_per_unit) AS item_hpp_teoritis,
+          (
+            oi.subtotal
+            - (oi.qty * oi.hpp_per_unit)
+            - (ot.discount_amount * (oi.subtotal / NULLIF(ot.order_gross_revenue, 0)))
+            - (ot.packaging_extra_cost * (oi.subtotal / NULLIF(ot.order_gross_revenue, 0)))
+            - CASE WHEN ot.order_channel = 'Online Delivery' THEN oi.subtotal * 0.20 ELSE 0 END
+          ) AS item_net_margin
+        FROM order_items oi
+        INNER JOIN order_totals ot ON ot.order_id = oi.order_id
+        LEFT JOIN menus m ON m.menu_id = oi.menu_id
+      ),
+      grouped AS (
+        SELECT
+          ie.year,
+          ie.menu_id,
+          ie.menu_name,
+          ie.category,
+          ie.semester,
+          SUM(ie.qty)::INT AS qty_sold,
+          ROUND(SUM(ie.subtotal), 2)::FLOAT AS gross_revenue,
+          ROUND(SUM(ie.item_hpp_teoritis), 2)::FLOAT AS total_hpp_teoritis,
+          ROUND(SUM(ie.item_net_margin), 2)::FLOAT AS total_net_margin,
+          ROUND(SUM(ie.item_hpp_teoritis) / NULLIF(SUM(ie.qty), 0), 2)::FLOAT AS avg_hpp_per_unit,
+          ROUND((SUM(ie.item_net_revenue) - SUM(ie.item_hpp_teoritis)) / NULLIF(SUM(ie.item_net_revenue), 0) * 100, 2)::FLOAT AS gross_margin_pct,
+          ROUND(SUM(ie.item_net_margin) / NULLIF(SUM(ie.item_net_revenue), 0) * 100, 2)::FLOAT AS net_margin_pct
+        FROM item_enriched ie
+        GROUP BY ie.year, ie.menu_id, ie.menu_name, ie.category, ie.semester
+      )
+      SELECT * FROM grouped
+      WHERE ${whereSql}
+      ORDER BY year DESC, semester ASC, gross_revenue DESC
+    `;
 
     return ok({
       source,

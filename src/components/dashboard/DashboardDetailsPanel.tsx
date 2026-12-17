@@ -1260,13 +1260,13 @@ function StockHealthCard({ stockSummary, onNavigate }: { stockSummary: StockHeal
           chartMode === 'rop'
             ? isTruncated
               ? `Ringkasan ${TOP_URGENT_STOCK_LIMIT} bahan paling prioritas dibanding batas aman (100%). Bahan di bawah 65% masuk zona kritis.`
-              : 'Posisi stok fisik tiap bahan dibanding batas aman (100%). Bahan di bawah 65% masuk zona kritis.'
+              : 'Posisi stok siap pakai tiap bahan dibanding batas aman (100%). Bahan di bawah 65% masuk zona kritis.'
             : isTruncated
               ? `Ringkasan ${TOP_URGENT_STOCK_LIMIT} bahan paling cepat habis berdasarkan rata-rata pemakaian harian di outlet.`
               : 'Perkiraan berapa hari lagi stok bertahan berdasarkan rata-rata pemakaian harian di outlet.'
         }
         tooltipLabel="Penjelasan cara hitung kondisi stok"
-        tooltipContent="Status dihitung dari stok fisik dibanding batas aman (titik pesan ulang / ROP), karena data stok terpesan belum tersedia di ringkasan ini. Zona merah berarti stok 65% atau kurang (kritis), kuning di atas 65% sampai 100% (mulai menipis), dan hijau di atas 100% (aman). Pada mode Sisa Hari Pakai, perkiraan otomatis membagi stok fisik dengan rata-rata pemakaian harian: 2,5 hari atau kurang masuk kritis, hingga 5 hari waspada, dan di atas 5 hari aman."
+        tooltipContent="Status dihitung dari stok siap pakai (stok fisik dikurangi stok terpesan dari server) dibanding batas aman (titik pesan ulang / ROP). Zona merah berarti stok 65% atau kurang (kritis), kuning di atas 65% sampai 100% (mulai menipis), dan hijau di atas 100% (aman). Pada mode Sisa Hari Pakai, perkiraan otomatis membagi stok siap pakai dengan rata-rata pemakaian harian: 2,5 hari atau kurang masuk kritis, hingga 5 hari waspada, dan di atas 5 hari aman."
         actions={
           <SegmentedControl
             options={[

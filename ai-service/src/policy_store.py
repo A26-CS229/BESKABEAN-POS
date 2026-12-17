@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from typing import Any
@@ -22,9 +24,16 @@ def load_policy(path: Path = POLICY_PATH) -> dict[str, Any]:
 def save_policy(policy: dict[str, Any], path: Path = POLICY_PATH) -> dict[str, Any]:
     policy["updated_at"] = datetime.now(WIB).isoformat(timespec="seconds")
     path.parent.mkdir(parents=True, exist_ok=True)
-    with path.open("w", encoding="utf-8") as fh:
-        json.dump(policy, fh, indent=2, ensure_ascii=False)
-        fh.write("\n")
+    fd, tmp_name = tempfile.mkstemp(prefix=".policy_", suffix=".tmp", dir=str(path.parent))
+    try:
+        with os.fdopen(fd, "w", encoding="utf-8") as fh:
+            json.dump(policy, fh, indent=2, ensure_ascii=False, allow_nan=False)
+            fh.write("\n")
+        os.replace(tmp_name, path)
+    except Exception:
+        if os.path.exists(tmp_name):
+            os.unlink(tmp_name)
+        raise
     return policy
 
 
@@ -131,9 +140,12 @@ def update_ingredient_procurement(
     path: Path = POLICY_PATH,
 ) -> dict[str, Any]:
     pol = load_policy(path)
+    norm_ing_id = ingredient_id.strip().upper()
+    if not norm_ing_id:
+        raise ValueError("ingredient_id wajib diisi.")
     supplier_ids = {s["supplier_id"] for s in pol.get("suppliers", [])}
     current = pol.get("ingredient_procurement", {}).get(
-        ingredient_id,
+        norm_ing_id,
         {
             "category": "other",
             "supplier_id": next(iter(supplier_ids), "SUP01"),
@@ -144,23 +156,27 @@ def update_ingredient_procurement(
         },
     )
 
-    if "supplier_id" in updates and updates["supplier_id"] not in supplier_ids:
-        raise ValueError(f"Supplier {updates['supplier_id']} tidak ditemukan.")
-    if "category" in updates and updates["category"] not in VALID_CATEGORIES:
-        raise ValueError(f"Kategori {updates['category']} tidak valid.")
+    norm_updates = dict(updates)
+    if "supplier_id" in norm_updates and norm_updates["supplier_id"] is not None:
+        norm_updates["supplier_id"] = str(norm_updates["supplier_id"]).strip().upper()
+
+    if "supplier_id" in norm_updates and norm_updates["supplier_id"] not in supplier_ids:
+        raise ValueError(f"Supplier {norm_updates['supplier_id']} tidak ditemukan.")
+    if "category" in norm_updates and norm_updates["category"] not in VALID_CATEGORIES:
+        raise ValueError(f"Kategori {norm_updates['category']} tidak valid.")
 
     merged = {
-        "category": updates.get("category", current["category"]),
-        "supplier_id": updates.get("supplier_id", current["supplier_id"]),
-        "moq": max(1.0, float(updates.get("moq", current["moq"]))),
-        "order_step": max(1.0, float(updates.get("order_step", current["order_step"]))),
+        "category": norm_updates.get("category", current["category"]),
+        "supplier_id": norm_updates.get("supplier_id", current["supplier_id"]),
+        "moq": max(1.0, float(norm_updates.get("moq", current["moq"]))),
+        "order_step": max(1.0, float(norm_updates.get("order_step", current["order_step"]))),
         "review_period_days": max(
-            1, int(updates.get("review_period_days", current["review_period_days"]))
+            1, int(norm_updates.get("review_period_days", current["review_period_days"]))
         ),
         "max_coverage_days": max(
-            1, int(updates.get("max_coverage_days", current["max_coverage_days"]))
+            1, int(norm_updates.get("max_coverage_days", current["max_coverage_days"]))
         ),
     }
-    pol.setdefault("ingredient_procurement", {})[ingredient_id] = merged
+    pol.setdefault("ingredient_procurement", {})[norm_ing_id] = merged
     save_policy(pol, path)
     return merged

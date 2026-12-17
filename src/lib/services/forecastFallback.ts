@@ -30,7 +30,22 @@ export interface FallbackForecastInput {
   avgDailyUsage: number;
   stdDevDailyUsage: number;
   moq?: number;
+  orderStep?: number;
   asOfDate?: Date;
+}
+
+function roundUpToMoqAndStep(
+  rawQty: number,
+  moq?: number,
+  orderStep?: number
+): number {
+  if (!Number.isFinite(rawQty) || rawQty <= 0) return 0;
+  if (orderStep !== undefined && Number.isFinite(orderStep) && orderStep > 0) {
+    const baseMoq = moq && moq > 0 ? Math.max(moq, orderStep) : orderStep;
+    if (rawQty <= baseMoq) return baseMoq;
+    return Math.ceil(rawQty / orderStep) * orderStep;
+  }
+  return roundUpToMoq(rawQty, moq);
 }
 
 export function roundUpToMoq(rawQty: number, moq?: number): number {
@@ -39,9 +54,15 @@ export function roundUpToMoq(rawQty: number, moq?: number): number {
   return Math.ceil(rawQty / moq) * moq;
 }
 
-function addDaysIso(baseDate: Date, days: number): string {
+function addDaysIso(baseDate: Date, days: number): string | null {
+  if (!Number.isFinite(days) || days < 0 || days > 3650) {
+    return null;
+  }
   const wibMs = baseDate.getTime() + 7 * 3600_000;
   const target = new Date(wibMs + Math.floor(days) * 86_400_000);
+  if (Number.isNaN(target.getTime())) {
+    return null;
+  }
   return target.toISOString().slice(0, 10);
 }
 
@@ -66,13 +87,6 @@ export function computeFallbackForecast(
   const stockoutDate =
     daysUntilDepleted !== null ? addDaysIso(now, daysUntilDepleted) : null;
 
-  const safetyStock = SAFETY_STOCK_Z_95 * stdDev * Math.sqrt(leadTime);
-  const targetStock =
-    avgDaily * (leadTime + DEFAULT_ORDER_CYCLE_DAYS) + safetyStock;
-  const rawDeficit = Math.max(0, targetStock - available);
-  const recommendedRestockQty =
-    rawDeficit > 0 ? roundUpToMoq(rawDeficit, moq) : 0;
-
   let urgency: "safe" | "warning" | "critical" = "safe";
   if (
     available <= 0 ||
@@ -83,6 +97,15 @@ export function computeFallbackForecast(
   } else if (daysUntilDepleted !== null && daysUntilDepleted <= leadTime + 3) {
     urgency = "warning";
   }
+
+  const safetyStock = SAFETY_STOCK_Z_95 * stdDev * Math.sqrt(leadTime);
+  const targetStock =
+    avgDaily * (leadTime + DEFAULT_ORDER_CYCLE_DAYS) + safetyStock;
+  const rawDeficit = Math.max(0, targetStock - available);
+  const recommendedRestockQty =
+    urgency === "safe" || rawDeficit <= 0
+      ? 0
+      : roundUpToMoqAndStep(rawDeficit, moq, input.orderStep);
 
   return {
     ingredientId: input.ingredientId,

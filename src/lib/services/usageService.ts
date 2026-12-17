@@ -31,6 +31,7 @@ export async function getIngredientDailyUsageStats(
       stddev_daily: unknown;
       total_usage: unknown;
       window_days: number;
+      active_days: number;
     }>
   >`
     WITH anchor AS (
@@ -61,6 +62,10 @@ export async function getIngredientDailyUsageStats(
         AND (il.timestamp AT TIME ZONE 'Asia/Jakarta')::DATE <= b.end_date
       GROUP BY il.ingredient_id, (il.timestamp AT TIME ZONE 'Asia/Jakarta')::DATE
     ),
+    outlet_activity AS (
+      SELECT COUNT(DISTINCT log_date)::INT AS active_days
+      FROM daily_raw
+    ),
     grid AS (
       SELECT
         i.ingredient_id,
@@ -73,23 +78,37 @@ export async function getIngredientDailyUsageStats(
        AND dr.log_date = c.log_date
     )
     SELECT
-      ingredient_id,
-      COALESCE(AVG(daily_qty), 0)::FLOAT AS avg_daily,
-      COALESCE(STDDEV_POP(daily_qty), 0)::FLOAT AS stddev_daily,
-      COALESCE(SUM(daily_qty), 0)::FLOAT AS total_usage,
-      COUNT(*)::INT AS window_days
-    FROM grid
-    GROUP BY ingredient_id
+      g.ingredient_id,
+      COALESCE(AVG(g.daily_qty), 0)::FLOAT AS avg_daily,
+      COALESCE(STDDEV_POP(g.daily_qty), 0)::FLOAT AS stddev_daily,
+      COALESCE(SUM(g.daily_qty), 0)::FLOAT AS total_usage,
+      COUNT(*)::INT AS window_days,
+      COALESCE(MAX(oa.active_days), 0)::INT AS active_days
+    FROM grid g
+    CROSS JOIN outlet_activity oa
+    GROUP BY g.ingredient_id
   `;
 
   const result = new Map<string, DailyUsageStats>();
   for (const row of rows) {
-    const avg = Number(row.avg_daily);
+    const rawAvg = Number(row.avg_daily);
     const std = Number(row.stddev_daily);
     const total = Number(row.total_usage);
+    const activeDays = Number(row.active_days ?? 0);
+    // Avoid ~96% collapse when a single live order follows a >28-day gap after seeded data:
+    // if fewer than 3 distinct active days exist in the 28-day window, blend/fallback to baseline.
+    let avg = Number.isFinite(rawAvg) && rawAvg >= 0 ? rawAvg : 0;
+    if (activeDays > 0 && activeDays < 3) {
+      const baseline = BASELINE_DAILY_USAGE_BY_INGREDIENT[row.ingredient_id];
+      if (baseline !== undefined && baseline > 0) {
+        avg = total > 0 ? Math.max(total / activeDays, baseline) : baseline;
+      } else if (total > 0) {
+        avg = total / activeDays;
+      }
+    }
     result.set(row.ingredient_id, {
       ingredientId: row.ingredient_id,
-      avgDailyUsage: Number.isFinite(avg) && avg >= 0 ? Number(avg.toFixed(3)) : 0,
+      avgDailyUsage: Number(avg.toFixed(3)),
       stdDevDailyUsage: Number.isFinite(std) && std >= 0 ? Number(std.toFixed(3)) : 0,
       windowDays: row.window_days || safeWindowDays,
       totalUsageInWindow: Number.isFinite(total) ? Number(total.toFixed(3)) : 0,

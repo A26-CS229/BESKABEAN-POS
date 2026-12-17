@@ -1,7 +1,9 @@
+import { createHash } from "node:crypto";
 import { AppError } from "@/lib/api/errors";
-import { ok, withErrorHandler } from "@/lib/api/response";
+import { fail, ok, withErrorHandler } from "@/lib/api/response";
 import { requireRole } from "@/lib/auth/guard";
 import { createOrderWithBomDeduction } from "@/lib/services/orderService";
+import { isoDateSchema } from "@/lib/validation";
 
 interface ParsedCsvRow {
   rowNumber: number;
@@ -132,29 +134,43 @@ export const POST = withErrorHandler(
     const csvText = await extractCsvContent(req);
     const rows = parseCsvLines(csvText);
 
+    const callerIdempotencyKey = req.headers.get("idempotency-key")?.trim();
+    const normalizedCsv = csvText
+      .replace(/^\uFEFF/, "")
+      .replace(/\r\n/g, "\n")
+      .trim();
+    const batchKey = callerIdempotencyKey
+      ? callerIdempotencyKey.length <= 80
+        ? callerIdempotencyKey
+        : `hdr-${createHash("sha256").update(callerIdempotencyKey, "utf8").digest("hex").slice(0, 32)}`
+      : `csv-${createHash("sha256").update(normalizedCsv, "utf8").digest("hex").slice(0, 32)}`;
+
     const results: Array<{
       rowNumber: number;
       status: "success" | "failed";
       orderId?: string;
       menuId?: string;
       qty?: number;
+      idempotentReplay?: boolean;
       error?: string;
     }> = [];
 
     let succeeded = 0;
+    let replayed = 0;
     let failed = 0;
 
     for (const row of rows) {
-      const qty = Number.parseInt(row.qtyRaw, 10);
+      const isStrictInt = /^\d+$/.test(row.qtyRaw);
+      const qty = isStrictInt ? Number.parseInt(row.qtyRaw, 10) : Number.NaN;
       const payment = normalizePaymentMethod(row.paymentMethod);
 
-      if (!/^\d{4}-\d{2}-\d{2}$/.test(row.date)) {
+      if (!isoDateSchema.safeParse(row.date).success) {
         failed++;
         results.push({
           rowNumber: row.rowNumber,
           status: "failed",
           menuId: row.menuId,
-          error: `Format tanggal '${row.date}' tidak valid (gunakan YYYY-MM-DD).`,
+          error: `Format atau nilai tanggal '${row.date}' tidak valid pada kalender (gunakan YYYY-MM-DD).`,
         });
         continue;
       }
@@ -167,7 +183,7 @@ export const POST = withErrorHandler(
         });
         continue;
       }
-      if (!Number.isInteger(qty) || qty < 1 || qty > 999) {
+      if (!isStrictInt || !Number.isInteger(qty) || qty < 1 || qty > 999) {
         failed++;
         results.push({
           rowNumber: row.rowNumber,
@@ -196,8 +212,13 @@ export const POST = withErrorHandler(
           orderChannelInput: row.channel,
           discountAmount: 0,
           notes: `Imported CSV row #${row.rowNumber}`,
+          idempotencyKey: `${batchKey}-r${row.rowNumber}`,
           createdAtOverride: new Date(`${row.date}T12:00:00+07:00`),
         });
+        const isReplay = Boolean(orderRes.idempotentReplay);
+        if (isReplay) {
+          replayed++;
+        }
         succeeded++;
         results.push({
           rowNumber: row.rowNumber,
@@ -205,6 +226,7 @@ export const POST = withErrorHandler(
           orderId: orderRes.order.id,
           menuId: row.menuId,
           qty,
+          idempotentReplay: isReplay,
         });
       } catch (err) {
         failed++;
@@ -221,16 +243,31 @@ export const POST = withErrorHandler(
       }
     }
 
+    if (succeeded === 0) {
+      return fail(
+        "VALIDATION_ERROR",
+        `Seluruh ${rows.length} baris CSV gagal diimpor. Periksa detail kesalahan pada setiap baris.`,
+        400,
+        results.slice(0, 20).map((r) => ({
+          field: `row.${r.rowNumber}`,
+          message: r.error ?? "Baris CSV tidak valid.",
+        }))
+      );
+    }
+
+    const status = replayed === succeeded ? 200 : 201;
+
     return ok(
       {
         summary: {
           totalRows: rows.length,
           succeeded,
           failed,
+          replayed,
         },
         results,
       },
-      succeeded > 0 ? 201 : 400
+      status
     );
   }
 );

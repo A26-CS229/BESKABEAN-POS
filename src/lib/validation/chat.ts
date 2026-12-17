@@ -50,7 +50,10 @@ export const chatHistoryQuerySchema = z.object({
   limit: z
     .string()
     .optional()
-    .transform((v) => (v === undefined ? 50 : Number.parseInt(v, 10)))
+    .transform((v) => {
+      if (v === undefined) return 50;
+      return /^\d+$/.test(v.trim()) ? Number.parseInt(v.trim(), 10) : Number.NaN;
+    })
     .refine(
       (n) => Number.isInteger(n) && n >= 1 && n <= 100,
       "Parameter limit harus bilangan bulat 1 sampai 100."

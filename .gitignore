@@ -1,6 +1,9 @@
-# See https://help.github.com/articles/ignoring-files/ for more about ignoring files.
+# =============================================================================
+# BESKABEAN-POS — Comprehensive Production-Grade .gitignore
+# Stack: Next.js 16, TypeScript, Prisma 7, Vitest, Playwright, FastAPI/Python
+# =============================================================================
 
-# dependencies
+# --- Dependencies & Package Managers ---
 /node_modules
 /.pnp
 .pnp.*
@@ -9,42 +12,71 @@
 !.yarn/plugins
 !.yarn/releases
 !.yarn/versions
+.pnpm-store/
 
-# testing
-/coverage
-
-# next.js
+# --- Next.js, Vercel & Build Outputs ---
 /.next/
 /out/
-
-# production
 /build
-
-# misc
-.DS_Store
-*.pem
-
-# debug
-npm-debug.log*
-yarn-debug.log*
-yarn-error.log*
-.pnpm-debug.log*
-
-# local environment files and secrets
-.env*
-!.env.example
-
-# vercel
+/dist
 .vercel
-
-# typescript
 *.tsbuildinfo
 next-env.d.ts
 
-# prisma generated client
+# --- Prisma 7 Generated Client ---
 /src/generated/prisma
 
-# data & notebooks
+# --- Local Environment Files, Secrets & Certificates ---
+.env*
+!.env.example
+*.pem
+*.key
+*.crt
+*.p12
+*.pfx
+.streamlit/secrets.toml
+
+# --- Testing, Coverage & Playwright Artifacts ---
+/coverage
+/playwright-report/
+/test-results/
+/blob-report/
+/playwright/.cache/
+
+# --- AI Agents, Skills, Plugins, MCP & Markdown Reports ---
+.agents/
+.agent/
+.claude/
+.cursor/
+.gemini/
+.windsurf/
+.plugins/
+skills-lock.json
+.mcp.json
+.mcp.json.example
+mcp.json
+*.md
+docs/architecture/
+docs/audit/
+
+# --- Python / FastAPI AI Service (ai-service/) ---
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+ENV/
+env/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+.eggs/
+pip-wheel-metadata/
+
+# --- Data, Datasets & Notebooks ---
 data/*.csv
 data/*.zip
 data/processed/*.csv
@@ -52,7 +84,23 @@ data/processed/*.zip
 notebooks/archive/
 .ipynb_checkpoints/
 
-# python / ai-service caches
-__pycache__/
-*.py[cod]
-.pytest_cache/
+# --- Logs & Temporary Files ---
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.pnpm-debug.log*
+.tmp/
+tmp/
+*.tmp
+*.bak
+
+# --- OS & IDE Files ---
+.DS_Store
+Thumbs.db
+Desktop.ini
+.vscode/
+.idea/
+*.swp
+*.swo
+*~

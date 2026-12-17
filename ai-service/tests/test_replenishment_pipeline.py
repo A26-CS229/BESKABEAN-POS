@@ -271,3 +271,83 @@ def test_continuous_21d_history_and_14d_calendar_aware_series() -> None:
             assert pt["pred_p90"] >= pt["pred_p50"] >= 0
 
 
+def test_fastapi_api_key_guard_and_cors_hardening(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AI_SERVICE_API_KEY", "test-secret-key-2026")
+    with TestClient(app) as client:
+        # Read-only health check remains accessible
+        assert client.get("/health").status_code == 200
+        assert getattr(app.state, "model_bundle", None) is not None
+
+        # Mutating endpoint rejects missing or invalid API key
+        payload = {
+            "supplier_id": "SUP_TEST",
+            "supplier_name": "PT Uji Auth",
+            "category_focus": ["other"],
+            "lead_time_days": 2,
+        }
+        r_missing = client.post("/api/v1/suppliers", json=payload)
+        assert r_missing.status_code == 401
+
+        r_wrong = client.post(
+            "/api/v1/suppliers",
+            json=payload,
+            headers={"X-API-Key": "wrong-key"},
+        )
+        assert r_wrong.status_code == 401
+
+        # Rejects unauthorized delete on non-existent supplier before reaching handler
+        r_del_unauth = client.delete("/api/v1/suppliers/SUP_NONEXISTENT")
+        assert r_del_unauth.status_code == 401
+
+        # Authorized request with valid Bearer or X-API-Key passes guard (returns 404 for unknown ID)
+        r_del_auth = client.delete(
+            "/api/v1/suppliers/SUP_NONEXISTENT",
+            headers={"Authorization": "Bearer test-secret-key-2026"},
+        )
+        assert r_del_auth.status_code == 404
+
+        # CORS preflight from untrusted origin must not return wildcard with credentials
+        r_cors = client.options(
+            "/health",
+            headers={
+                "Origin": "https://evil.example.com",
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+        assert r_cors.headers.get("access-control-allow-origin") != "*"
+
+        # BH-010: Read endpoints containing supplier contacts or live refresh also enforce API key
+        assert client.get("/api/v1/suppliers").status_code == 401
+        assert client.get("/api/v1/replenishment").status_code == 401
+
+        # BH-004: Contract-compatible POST /predict/stock endpoint enforces API key and returns valid schema
+        predict_body = {
+            "as_of_date": "2026-12-18",
+            "horizon_days": 14,
+            "ingredients": [
+                {
+                    "ingredient_id": "ING01",
+                    "physical_stock": 5000,
+                    "available_stock": 5000,
+                    "reorder_point": 10000,
+                    "lead_time_days": 3,
+                    "avg_daily_usage_28d": 2500,
+                    "stddev_daily_usage_28d": 300,
+                }
+            ],
+        }
+        assert client.post("/predict/stock", json=predict_body).status_code == 401
+        r_pred = client.post(
+            "/predict/stock",
+            json=predict_body,
+            headers={"X-API-Key": "test-secret-key-2026"},
+        )
+        assert r_pred.status_code == 200
+        pred_json = r_pred.json()
+        assert pred_json["model_version"]
+        assert len(pred_json["predictions"]) == 1
+        assert pred_json["predictions"][0]["ingredient_id"] == "ING01"
+        assert pred_json["predictions"][0]["urgency"] in ("safe", "warning", "critical")
+
+
+

@@ -5,7 +5,8 @@ import { getActiveAlerts } from "@/lib/services/alertService";
 
 export const GET = withErrorHandler("GET /api/alerts", async () => {
   await connection();
-  await requireAuth();
-  const payload = await getActiveAlerts();
+  const user = await requireAuth();
+  const includeForecast = user.role !== "kasir";
+  const payload = await getActiveAlerts({ includeForecast });
   return ok(payload as unknown as Record<string, unknown>);
 });
