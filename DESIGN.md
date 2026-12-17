@@ -1,71 +1,52 @@
-# DESIGN.md — BeskaBean Coffee Roastery POS
+# DESIGN.md — BeskaBean POS Design System
 
-## 1. Visual Identity & Aesthetic Direction
-- **Product:** BeskaBean Coffee Roastery (Outlet UPN Veteran Jakarta)
-- **Direction:** **Modern Specialty Coffee POS** — combining the editorial restraint of *Blue Bottle*, *Stumptown*, and *WatchHouse* with the operational speed and clarity of *Square POS*, *Toast POS*, and *Lightspeed*.
-- **Anti-Slop Dials:** `ENERGY 1` (calm, focused operational clarity) | `RHYTHM 2` (purposeful structural variation per workspace) | `MOTION 1` (crisp tactile feedback, zero gratuitous animation).
-- **Anti-AI-Template Principles:**
-  - **No repetitive card grids:** Each view has a distinct layout tailored to its workflow (split terminal for POS, data-dense workbench for Inventory, cost spec-sheet for Recipes, editorial split-screen for Login).
-  - **Architectural hairlines over floating shadows:** Use `1px solid` warm borders (`--border-default`) and tonal surface shifts (`--bg-canvas` vs `--bg-surface` vs `--bg-surface-muted`) instead of stacked `rounded-2xl` shadows or glassmorphism.
-  - **Zero em-dash (`—`) in UI copy** and zero generic placeholder text.
-
----
-
-## 2. Color Tokens (Single Unified Warm System)
-All components must use semantic tokens from `src/app/globals.css` (no stray `slate-*` or hardcoded hex values).
-
-| Token | Value | Usage | WCAG AA Contrast |
-| :--- | :--- | :--- | :--- |
-| `--bg-canvas` | `#F7F3EA` | Warm ivory ledger canvas | Base |
-| `--bg-surface` | `#FFFFFF` | Crisp white workspace panels & tickets | Base |
-| `--bg-surface-muted` | `#EFE9DC` | Subtle table headers, recessed wells, secondary pills | Base |
-| `--bg-surface-hover` | `#E8E0CF` | Interactive row/button hover | Base |
-| `--text-primary` | `#1E1714` | Deep roasted espresso ink | 15.96:1 on canvas |
-| `--text-secondary` | `#4A413A` | Warm umber labels & secondary copy | 9.96:1 on white |
-| `--text-muted` | `#6B625A` | Captions, metadata, timestamps | 5.39:1 on canvas |
-| `--border-default` | `#E2D9C8` | Hairline structural dividers | - |
-| `--border-strong` | `#C9BCA5` | Inputs, active borders | - |
-| `--brand-primary` | `#1E1714` | Primary CTAs, active POS category, order pay bar | 15.96:1 with ivory |
-| `--brand-primary-hover` | `#3A2E27` | Primary CTA hover | - |
-| `--brand-accent` | `#A14B22` | Roasted copper accent (active tab bar, focus, highlights) | 5.92:1 on white |
-| `--brand-accent-soft` | `#F6E7DC` | Soft copper highlight | 4.90:1 with `#A14B22` |
-| `--olive` / `--olive-soft` | `#4D5B3A` / `#EEF0E6` | Healthy stock, completed orders, cash change | 7.31:1 / 6.35:1 |
-| `--status-warning-bg` / `-text` | `#FEF3C7` / `#92400E` | Low stock alert, processing | 6.37:1 |
-| `--status-danger-bg` / `-text` | `#FFF1F2` / `#9F1239` | Critical stock, error, out-of-stock | 7.30:1 |
+## 1. UX Audit & Cashier Workflow First
+Every layout and component decision is anchored to the 8-step daily cashier loop:
+1. **Find product** -> Single-row POS toolbar combining category tabs, instant search, and cashier selector (`56px` total, saving `>60px` of vertical catalog space).
+2. **Select product** -> Compact, scannable product tiles (`108px` restrained photo height, 4–5 columns on desktop) with full-tile tap-to-add and zero redundant `+` buttons.
+3. **Adjust quantity** -> Flat hairline order rows with inline `-` / `+` steppers and one-click remove (no cards nested inside cards).
+4. **Review order** -> Integrated flush right-side Order Dock with clear line totals and quiet collapsible BOM stock preview.
+5. **Dine In / Take Away** -> Crisp 2-segment toggle in the Order Dock header.
+6. **Customer / Table** -> Minimalist inline input directly below the order header.
+7. **Payment method** -> Clean 3-option payment selector (`QRIS`, `Tunai`, `Transfer`) with icons and integrated compact cash tender/change calculator for `Tunai`.
+8. **Complete payment** -> Full-width solid `48px` primary CTA (`Bayar · Rp ...`) anchored at the bottom with explicit disabled/loading/receipt states.
 
 ---
 
-## 3. Typography
-- **Display / Editorial Headings:** `Fraunces` (serif, `600`/`700`, `tracking-tight`) for brand titles, login hero, and page headers to establish authentic specialty-café character.
-- **UI & Operational Body:** `Plus Jakarta Sans` (`400`/`500`/`600`/`700`) for crisp labels, navigation, tables, and forms.
-- **Numeric Precision:** `JetBrains Mono` / `tabular-nums` for all `Rp` currency figures, cash change, gram/ml quantities, and HPP margins so columns align cleanly.
+## 2. Visual Identity & Color Tokens (`src/app/globals.css`)
+Rooted in BeskaBean's physical roastery identity (matte charcoal signage, architectural sage plaster, crisp stone counter) combined with Square/Shopify POS clarity:
+
+| Role | CSS Variable | Hex | Usage | WCAG AA |
+| :--- | :--- | :--- | :--- | :--- |
+| Canvas | `--bg-canvas` | `#F5F5F3` | Quiet neutral workspace canvas | Base |
+| Surface | `--bg-surface` | `#FFFFFF` | Product tiles, Order Dock, panels | Base |
+| Muted Surface | `--bg-surface-muted` | `#EFEFED` | Input fills, segmented tracks, hover | Base |
+| Ink Primary | `--text-primary` | `#181817` | Product names, totals, headings | 16.28:1 |
+| Ink Secondary | `--text-secondary` | `#454542` | Form labels, secondary controls | 9.62:1 |
+| Ink Muted | `--text-muted` | `#5E5E5A` | Metadata, unit prices, helper copy | 6.51:1 / 5.66:1 |
+| Hairline Border | `--border-default` | `#E4E4E0` | Subtle structural dividers | - |
+| Strong Border | `--border-strong` | `#CECEC8` | Inputs, interactive outlines | - |
+| Brand Primary | `--brand-primary` | `#181817` | Primary checkout CTA, active dark controls | 17.8:1 w/ white |
+| Brand Accent | `--brand-accent` | `#2B5948` | BeskaBean Sage: active nav, selected ring, focus | 8.00:1 |
+| Accent Soft | `--brand-accent-soft` | `#EBF3F0` | Active nav surface, subtle selection tint | 7.09:1 |
+| Success | `--olive` / `--olive-soft` | `#2B5948` / `#EBF3F0` | Safe stock, change due, completed | 7.09:1 |
+| Warning | `--status-warning-text` / `-bg` | `#9A5809` / `#FEF7E6` | Low stock indicators, processing | 5.21:1 |
+| Danger | `--status-danger-text` / `-bg` | `#B42318` / `#FEF3F2` | Out of stock, critical alerts, errors | 6.05:1 |
 
 ---
 
-## 4. Layout & Page-Specific Architecture
-1. **App Shell (`Navbar`, `Sidebar`, `MobileNav`):**
-   - Slim `56px` utility top bar + `220px` architectural sidebar with a crisp `2px` left active indicator (no stacked dark pills).
-   - Full-bleed edge-to-edge workspace mode for POS (`activeTab === 'pos'`).
-   - Mobile (`< 768px`): Slide-out drawer + fixed bottom navigation bar (`min-h-[44px]` tap targets, `.pb-safe`).
-2. **Login (`/login`):**
-   - Desktop: 50/50 asymmetric split-screen — left editorial roastery photography & outlet identity, right clean architectural sign-in form + compact demo role chips.
-3. **POS Kasir (`POSView`):**
-   - Square/Toast-inspired split terminal (`lg:grid-cols-[1fr_380px]`):
-     - Left: Sticky search, slim underline/segment category tabs, photo-forward product tiles (`4:3` real café photography), clear stock/habis badge, `Rp` price.
-     - Right: Full-height Order Ticket with `Dine In / Take Away` segmented toggle, `36px+` +/- steppers, collapsible BOM auto-cut preview, and **Cash Tender & Change Calculator** (`Uang Pas`, `20rb`, `50rb`, `100rb`, custom input, `Kembalian`).
-4. **Inventory (`InventoryView`):**
-   - Lightspeed-style Inventory Workbench: 4-metric hairline summary strip (clickable status filters), visual stock-level progress bar relative to `minStock`, and quick action triggers (`+Masuk`, `Opname`, `Edit`, `Hapus`). Mobile renders clean stacked cards.
-5. **Recipes & HPP (`RecipesView`):**
-   - Barista Spec & Cost Sheet: compact left drink index + right editorial spec sheet with hero beverage photo, visual HPP-vs-Margin ratio bar, and itemized BOM cost breakdown table.
-6. **Dashboard & Forecast (`DashboardView`, `ForecastView`):**
-   - Preserve 100% of DS/AE metrics, charts, and API integrations; unify `ForecastView` into warm espresso/parchment tokens and apply hairline borders.
-7. **Ops Copilot (`ChatView`):**
-   - Purpose-built F&B assistant with quick operational prompt chips, clean structured message blocks, and live status pill.
+## 3. Typography Hierarchy
+- **Display (`Outfit`, 600–700):** Brand wordmark, page titles (`22–28px`), and order grand total (`22px`).
+- **UI & Body (`Inter`, 400–600):** Navigation (`11–13px`), product titles (`13.5px` semibold), order lines (`13.5px` medium), metadata (`12px` regular).
+- **Numeric Precision (`JetBrains Mono` / `tabular-nums`):** Prices (`Rp`), quantities, percentages, and transaction IDs so columns never jitter.
 
 ---
 
-## 5. Accessibility & Interaction Standards
-- Global `:focus-visible` outline (`2px solid var(--brand-accent)`).
-- Every modal/drawer supports `Escape` to close and `role="dialog"` + `aria-modal="true"`.
-- Async mutations use non-blocking `StatusToast` (`Diproses`, `Berhasil`, `Gagal`) — never `window.alert()` or `window.confirm()`.
-- Minimum `44x44px` touch targets on mobile interactive controls; `@media (prefers-reduced-motion: reduce)` respected.
+## 4. Spacing, Radius, Shadow & Component Variants
+- **Radius Scale:** `--radius-sm: 6px` (badges, steppers), `--radius-md: 8px` (inputs, buttons, tiles), `--radius-lg: 12px` (modals, popovers). Avoid excessive pill shapes (`rounded-full`) except for small numeric counters and status dots.
+- **Shadow Scale:** Flat `1px` hairlines for operational surfaces; `--shadow-sm` / `--shadow-lg` reserved strictly for floating popovers, toasts, and modal dialogs.
+- **Component Primitives:**
+  - **Primary Button:** Solid `--brand-primary`, height `44–48px`, `8px` radius, crisp disabled opacity.
+  - **Secondary Button:** Transparent or `--bg-surface`, `1px solid --border-strong`, `8px` radius.
+  - **Product Tile:** Flush top photo (`h-24 sm:h-28`), compact 2-line body (`name` + `price`), top-right quantity counter when in cart, zero decorative sub-buttons.
+  - **Navigation Rail:** Fixed `76px` desktop vertical rail (icon + short label always visible, zero hover width shift).

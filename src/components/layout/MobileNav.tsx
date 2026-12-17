@@ -5,7 +5,7 @@ import { useApp } from '@/context/AppContext';
 import { canAccessTab, type AppTab } from '@/lib/auth/roles';
 import {
   LayoutDashboard,
-  ShoppingCart,
+  ShoppingBag,
   Boxes,
   ScrollText,
   TrendingUp,
@@ -32,7 +32,7 @@ export default function MobileNav() {
     {
       id: 'pos',
       label: 'Kasir',
-      icon: ShoppingCart,
+      icon: ShoppingBag,
       badge: cartCount > 0 ? cartCount : null,
       badgeClass: 'bg-brand text-brand-text',
     },
@@ -41,7 +41,7 @@ export default function MobileNav() {
       label: 'Stok',
       icon: Boxes,
       badge: lowStockAlerts.length > 0 ? lowStockAlerts.length : null,
-      badgeClass: 'bg-status-danger-text text-white',
+      badgeClass: 'bg-status-warning-text text-white',
     },
     { id: 'recipes', label: 'Resep', icon: ScrollText },
     { id: 'forecast', label: 'Prediksi', icon: TrendingUp },
@@ -67,12 +67,12 @@ export default function MobileNav() {
               type="button"
               onClick={() => setActiveTab(item.id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`relative flex flex-col items-center justify-center min-h-[44px] py-1 rounded-md transition-colors ${
-                isActive ? 'text-accent bg-accent-soft/60' : 'text-ink-muted hover:text-ink'
+              className={`relative flex flex-col items-center justify-center min-h-[44px] py-1 rounded-lg transition-colors ${
+                isActive ? 'text-accent bg-accent-soft/70' : 'text-ink-muted hover:text-ink'
               }`}
             >
               <div className="relative">
-                <Icon className={`h-4 w-4 ${isActive ? 'stroke-[2.25]' : ''}`} />
+                <Icon className="h-4 w-4" strokeWidth={isActive ? 2.2 : 1.75} />
                 {item.badge && (
                   <span
                     className={`absolute -top-1.5 -right-2.5 min-w-4 h-4 px-1 rounded-full font-mono text-[9px] font-bold flex items-center justify-center ${item.badgeClass}`}
@@ -81,7 +81,7 @@ export default function MobileNav() {
                   </span>
                 )}
               </div>
-              <span className={`text-[10px] mt-0.5 ${isActive ? 'font-bold' : 'font-medium'}`}>
+              <span className={`text-[10px] mt-0.5 ${isActive ? 'font-semibold' : 'font-medium'}`}>
                 {item.label}
               </span>
             </button>

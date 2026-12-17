@@ -105,12 +105,12 @@ export default function LoginPage() {
           aria-hidden="true"
         />
 
-        <div className="relative z-10 p-10">
-          <span className="inline-flex items-center gap-2 rounded-full bg-surface/15 backdrop-blur-xs border border-brand-text/25 px-3.5 py-1.5 text-[11px] font-semibold tracking-wide text-brand-text">
-            <Coffee className="h-3.5 w-3.5 text-highlight" />
-            Outlet UPN Veteran Jakarta
-          </span>
-        </div>
+          <div className="relative z-10 p-10">
+            <span className="inline-flex items-center gap-2 rounded-full bg-surface/20 backdrop-blur-xs border border-white/30 px-3.5 py-1.5 text-xs font-semibold tracking-wide text-white">
+              <Coffee className="h-3.5 w-3.5 text-highlight" />
+              Outlet UPN Veteran Jakarta
+            </span>
+          </div>
 
         <div className="relative z-10 p-10 xl:p-12 max-w-xl space-y-2.5">
           <h1 className="font-display text-4xl xl:text-5xl font-semibold tracking-tight text-brand-text leading-[1.1]">
@@ -145,10 +145,10 @@ export default function LoginPage() {
             </div>
 
             <div className="space-y-1.5">
-              <span className="inline-block rounded-full bg-accent-soft px-3 py-1 text-[11px] font-semibold text-accent">
+              <p className="text-xs font-semibold uppercase tracking-wider text-accent">
                 Portal Operasional
-              </span>
-              <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-ink pt-1">
+              </p>
+              <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-ink">
                 Selamat Datang
               </h2>
               <p className="text-xs sm:text-sm text-ink-muted">
@@ -219,11 +219,11 @@ export default function LoginPage() {
                 </div>
               </div>
 
-              <button
-                type="submit"
-                disabled={isSubmitting || !username.trim() || !password}
-                className="w-full h-12 rounded-xl bg-brand text-sm font-semibold text-brand-text shadow-xs hover:bg-brand-hover active:scale-[0.99] disabled:opacity-50 disabled:cursor-not-allowed transition flex items-center justify-center gap-2"
-              >
+            <button
+              type="submit"
+              disabled={isSubmitting || !username.trim() || !password}
+              className="w-full h-11 rounded-lg bg-brand text-sm font-semibold text-brand-text hover:bg-brand-hover active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed transition flex items-center justify-center gap-2"
+            >
                 {isSubmitting ? (
                   <>
                     <Loader2 className="h-4 w-4 animate-spin" />

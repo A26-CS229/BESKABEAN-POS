@@ -5,7 +5,7 @@ import { useApp } from '@/context/AppContext';
 import { canAccessTab, ROLE_LABELS, type AppTab } from '@/lib/auth/roles';
 import {
   LayoutDashboard,
-  ShoppingCart,
+  ShoppingBag,
   Boxes,
   ScrollText,
   TrendingUp,
@@ -35,39 +35,46 @@ export default function Sidebar() {
 
   const allNavItems: Array<{
     id: AppTab;
+    shortLabel: string;
     label: string;
     icon: typeof LayoutDashboard;
-    badge?: string | null;
+    badge?: number | null;
   }> = [
     {
       id: 'dashboard',
-      label: currentUser?.role === 'kasir' ? 'Overview' : 'Dashboard',
+      shortLabel: 'Beranda',
+      label: currentUser?.role === 'kasir' ? 'Dashboard Operasional' : 'Dashboard',
       icon: LayoutDashboard,
     },
     {
       id: 'pos',
+      shortLabel: 'Kasir',
       label: 'Kasir POS',
-      icon: ShoppingCart,
+      icon: ShoppingBag,
     },
     {
       id: 'inventory',
+      shortLabel: 'Stok',
       label: 'Stok & Opname',
       icon: Boxes,
-      badge: lowStockAlerts.length > 0 ? `${lowStockAlerts.length}` : null,
+      badge: lowStockAlerts.length > 0 ? lowStockAlerts.length : null,
     },
     {
       id: 'recipes',
+      shortLabel: 'Resep',
       label: 'Resep & HPP',
       icon: ScrollText,
     },
     {
       id: 'forecast',
+      shortLabel: 'Prediksi',
       label: 'Prediksi Restock',
       icon: TrendingUp,
     },
     {
       id: 'chat',
-      label: 'Asisten AI',
+      shortLabel: 'Asisten',
+      label: 'Asisten Operasional',
       icon: MessageSquare,
     },
   ];
@@ -87,12 +94,12 @@ export default function Sidebar() {
 
   return (
     <>
-      {/* Desktop Slim Minimal Sidebar */}
+      {/* Desktop Fixed Compact POS Rail (always legible, zero hover layout shift) */}
       <aside
-        aria-label="Navigasi samping"
-        className="group/rail hidden md:flex w-17 hover:w-56 focus-within:w-56 shrink-0 border-r border-line/70 bg-surface flex-col justify-between sticky top-15 h-[calc(100vh-3.75rem)] overflow-hidden transition-[width] duration-200 motion-reduce:transition-none z-30"
+        aria-label="Navigasi utama"
+        className="hidden md:flex w-[76px] shrink-0 border-r border-line bg-surface flex-col justify-between sticky top-12 h-[calc(100vh-3rem)] py-2.5 px-1.5 z-30"
       >
-        <nav aria-label="Navigasi utama" className="p-2.5 space-y-1">
+        <nav className="space-y-1">
           {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
@@ -103,48 +110,40 @@ export default function Sidebar() {
                 onClick={() => handleSelect(item.id)}
                 aria-current={isActive ? 'page' : undefined}
                 title={item.label}
-                className={`relative flex w-full items-center gap-3 px-3 min-h-[44px] rounded-xl text-left transition-all duration-150 ${
+                className={`relative flex w-full flex-col items-center justify-center gap-1 rounded-lg py-2.5 px-1 transition-colors ${
                   isActive
-                    ? 'bg-brand text-brand-text font-semibold shadow-2xs'
+                    ? 'bg-accent-soft text-accent font-semibold'
                     : 'text-ink-muted hover:bg-surface-muted hover:text-ink font-medium'
                 }`}
               >
-                <Icon
-                  className={`h-[18px] w-[18px] shrink-0 ${
-                    isActive ? 'text-highlight' : ''
-                  }`}
-                />
-                <span className="text-[13px] whitespace-nowrap opacity-0 group-hover/rail:opacity-100 group-focus-within/rail:opacity-100 transition-opacity duration-150">
-                  {item.label}
-                </span>
-                {item.badge && (
+                {isActive && (
                   <span
-                    className={`ml-auto rounded-full px-2 py-0.5 font-mono text-[10px] font-bold opacity-0 group-hover/rail:opacity-100 group-focus-within/rail:opacity-100 transition-opacity ${
-                      isActive
-                        ? 'bg-surface/20 text-brand-text'
-                        : 'bg-status-warning-bg text-status-warning-text'
-                    }`}
-                  >
-                    {item.badge}
-                  </span>
+                    className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-accent"
+                    aria-hidden="true"
+                  />
                 )}
+                <div className="relative">
+                  <Icon className="h-[19px] w-[19px]" strokeWidth={isActive ? 2.1 : 1.75} />
+                  {item.badge && (
+                    <span className="absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-status-warning-text px-1 font-mono text-[9px] font-bold text-white tabular-nums">
+                      {item.badge}
+                    </span>
+                  )}
+                </div>
+                <span className="text-[11px] leading-none">{item.shortLabel}</span>
               </button>
             );
           })}
         </nav>
 
-        <div className="border-t border-line px-4 py-3 text-[11px] text-ink-muted whitespace-nowrap opacity-0 group-hover/rail:opacity-100 group-focus-within/rail:opacity-100 transition-opacity duration-150">
-          <div className="flex items-center justify-between font-mono tabular-nums">
-            <span>Stok aman</span>
-            <span className="font-semibold text-olive">
-              {healthyCount}/{ingredients.length}
-            </span>
-          </div>
-          {currentUser && (
-            <p className="mt-1 text-[10px] uppercase tracking-wider text-ink-muted">
-              Peran: {ROLE_LABELS[currentUser.role]}
-            </p>
-          )}
+        <div
+          className="border-t border-line pt-2.5 text-center"
+          title={`${healthyCount} dari ${ingredients.length} bahan dalam kondisi aman`}
+        >
+          <p className="font-mono text-[11px] font-semibold text-accent tabular-nums">
+            {healthyCount}/{ingredients.length}
+          </p>
+          <p className="text-[10px] text-ink-muted mt-0.5">Aman</p>
         </div>
       </aside>
 
@@ -162,22 +161,27 @@ export default function Sidebar() {
           />
           <aside className="relative z-10 w-68 max-w-[82vw] bg-surface h-full flex flex-col justify-between border-r border-line">
             <div>
-              <div className="flex items-center justify-between px-4 py-3.5 border-b border-line">
-                <div>
-                  <p className="font-display text-lg font-semibold text-ink">BeskaBean</p>
-                  <p className="text-[11px] text-ink-muted">Outlet UPN Veteran Jakarta</p>
+              <div className="flex items-center justify-between px-4 py-3 border-b border-line">
+                <div className="flex items-center gap-2.5">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-md bg-brand font-display text-xs font-bold text-brand-text">
+                    B
+                  </span>
+                  <div>
+                    <p className="font-display text-sm font-semibold text-ink">BeskaBean</p>
+                    <p className="text-[11px] text-ink-muted">UPN Veteran Jakarta</p>
+                  </div>
                 </div>
                 <button
                   type="button"
                   onClick={() => setIsMobileMenuOpen(false)}
-                  className="rounded-md p-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-ink-muted hover:bg-surface-hover hover:text-ink"
+                  className="rounded-lg p-2 min-h-[44px] min-w-[44px] flex items-center justify-center text-ink-muted hover:bg-surface-muted hover:text-ink"
                   aria-label="Tutup menu"
                 >
                   <X className="h-4 w-4" />
                 </button>
               </div>
 
-              <nav aria-label="Navigasi drawer" className="py-2">
+              <nav aria-label="Navigasi drawer" className="p-2 space-y-0.5">
                 {navItems.map((item) => {
                   const Icon = item.icon;
                   const isActive = activeTab === item.id;
@@ -187,22 +191,16 @@ export default function Sidebar() {
                       type="button"
                       onClick={() => handleSelect(item.id)}
                       aria-current={isActive ? 'page' : undefined}
-                      className={`relative flex w-full items-center gap-3 px-4 min-h-[46px] text-left transition-colors ${
+                      className={`flex w-full items-center gap-3 px-3 min-h-[44px] rounded-lg text-left transition-colors ${
                         isActive
-                          ? 'bg-surface-muted/80 text-ink font-semibold'
-                          : 'text-ink-secondary hover:bg-surface-hover/50'
+                          ? 'bg-accent-soft text-accent font-semibold'
+                          : 'text-ink-secondary hover:bg-surface-muted'
                       }`}
                     >
-                      {isActive && (
-                        <span
-                          className="absolute left-0 top-1.5 bottom-1.5 w-[3px] bg-accent"
-                          aria-hidden="true"
-                        />
-                      )}
-                      <Icon className={`h-4 w-4 shrink-0 ${isActive ? 'text-accent' : 'text-ink-muted'}`} />
+                      <Icon className="h-4 w-4 shrink-0" />
                       <span className="text-sm">{item.label}</span>
                       {item.badge && (
-                        <span className="ml-auto rounded-sm bg-status-danger-bg border border-status-danger-border px-1.5 py-0.5 font-mono text-[10px] font-bold text-status-danger-text">
+                        <span className="ml-auto rounded-full bg-status-warning-bg px-2 py-0.5 font-mono text-[11px] font-semibold text-status-warning-text">
                           {item.badge}
                         </span>
                       )}
@@ -213,9 +211,9 @@ export default function Sidebar() {
             </div>
 
             <div className="border-t border-line px-4 py-3 text-xs text-ink-muted flex items-center justify-between">
-              <span>Stok aman</span>
-              <span className="font-mono font-semibold text-olive tabular-nums">
-                {healthyCount}/{ingredients.length}
+              <span>{currentUser ? ROLE_LABELS[currentUser.role] : 'Outlet'}</span>
+              <span className="font-mono font-semibold text-accent tabular-nums">
+                Stok aman {healthyCount}/{ingredients.length}
               </span>
             </div>
           </aside>
