@@ -1,8 +1,8 @@
 {
-  "model_version": "hybrid-replenishment-20261215-174822",
-  "trained_at": "2026-12-15T17:48:22+07:00",
+  "model_version": "hybrid-replenishment-20261215-192442",
+  "trained_at": "2026-12-15T19:24:42+07:00",
   "data_source": "csv",
-  "source_detail": "Local CSV (processed) — Mode CSV lokal dipilih secara eksplisit",
+  "source_detail": "Local CSV (processed) — No module named 'psycopg2'",
   "unified_table": {
     "status": "PASS",
     "rows": 3650,
