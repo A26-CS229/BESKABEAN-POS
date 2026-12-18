@@ -60,15 +60,20 @@ export const POST = withErrorHandler(
       ? result.ingredients.map((ing) => ({ ...ing, costPerUnit: 0 }))
       : result.ingredients;
 
+    const message =
+      result.stockAction === "restored_physical" && result.restoredItems.length > 0
+        ? `Transaksi ${result.order.id} dibatalkan dan stok ${result.restoredItems.length} bahan baku berhasil dikembalikan.`
+        : result.stockAction === "released_reserve" && result.restoredItems.length > 0
+          ? `Transaksi ${result.order.id} dibatalkan dan reservasi stok ${result.restoredItems.length} bahan baku berhasil dilepas.`
+          : `Transaksi ${result.order.id} berhasil dibatalkan.`;
+
     return ok({
-      message:
-        result.restoredItems.length > 0
-          ? `Transaksi ${result.order.id} dibatalkan dan stok ${result.restoredItems.length} bahan baku berhasil dikembalikan.`
-          : `Transaksi ${result.order.id} berhasil dibatalkan.`,
+      message,
       order: responseOrder,
       ingredients: responseIngredients,
       lowStockAlerts: result.lowStockAlerts,
       restoredItems: result.restoredItems,
+      stockAction: result.stockAction,
     });
   },
 );

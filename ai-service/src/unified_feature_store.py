@@ -62,6 +62,106 @@ PRE_INFERENCE_FEATURES = [
 
 CATEGORICAL_FEATURES = ["ingredient_id", "category", "supplier_id"]
 
+DEFAULT_MAX_INACTIVE_GAP_DAYS = 14
+DEFAULT_MIN_MATURE_SEGMENT_DAYS = 60
+
+
+def detect_operational_regime(
+    orders: pd.DataFrame,
+    logs: pd.DataFrame,
+    max_inactive_gap_days: int = DEFAULT_MAX_INACTIVE_GAP_DAYS,
+    min_mature_segment_days: int = DEFAULT_MIN_MATURE_SEGMENT_DAYS,
+) -> tuple[pd.Timestamp, pd.Timestamp, dict[str, Any]]:
+    """
+    Detect contiguous operational segments from active outlet dates (COMPLETED orders / DEDUCT logs).
+
+    Prevents long non-operational calendar gaps (e.g., 2025 seeded historical dataset followed by
+    a ~350-day gap and a few 2026 live/testing orders) from injecting hundreds of fake zero-demand
+    days and pushing Val/Test splits into empty ghost periods.
+
+    Selection rule:
+    - Split active dates whenever consecutive active dates are separated by > `max_inactive_gap_days`.
+    - Pick the most recent mature segment (>= `min_mature_segment_days` calendar span and >= 70% active days).
+    - Automatically switches to live production data once the latest contiguous regime matures.
+    """
+    completed_orders = orders[orders["status"] == "COMPLETED"]
+    deduct_logs = logs[logs["mutation_type"] == "DEDUCT"]
+
+    active_series = pd.concat(
+        [completed_orders["date"], deduct_logs["date"]],
+        ignore_index=True,
+    ).dropna()
+    if len(active_series) == 0:
+        active_series = pd.concat([orders["date"], logs["date"]], ignore_index=True).dropna()
+
+    active_dates = pd.DatetimeIndex(sorted(active_series.unique()))
+    if len(active_dates) == 0:
+        raise ValueError("Tidak ada tanggal transaksi atau mutasi persediaan yang valid.")
+
+    segments: list[dict[str, Any]] = []
+    seg_start_idx = 0
+    max_gap_days = 0
+    for i in range(1, len(active_dates)):
+        gap_days = int((active_dates[i] - active_dates[i - 1]).days)
+        if gap_days > max_gap_days:
+            max_gap_days = gap_days
+        if gap_days > max_inactive_gap_days:
+            seg_slice = active_dates[seg_start_idx:i]
+            segments.append(
+                {
+                    "start": seg_slice[0],
+                    "end": seg_slice[-1],
+                    "active_days": len(seg_slice),
+                    "span_days": int((seg_slice[-1] - seg_slice[0]).days + 1),
+                }
+            )
+            seg_start_idx = i
+
+    last_slice = active_dates[seg_start_idx:]
+    segments.append(
+        {
+            "start": last_slice[0],
+            "end": last_slice[-1],
+            "active_days": len(last_slice),
+            "span_days": int((last_slice[-1] - last_slice[0]).days + 1),
+        }
+    )
+
+    min_active_for_mature = max(1, int(min_mature_segment_days * 0.70))
+    mature_segments = [
+        seg
+        for seg in segments
+        if seg["span_days"] >= min_mature_segment_days and seg["active_days"] >= min_active_for_mature
+    ]
+
+    if mature_segments:
+        selected = mature_segments[-1]  # Most recent mature operational regime
+    else:
+        selected = max(segments, key=lambda s: (s["active_days"], s["end"]))
+
+    sel_start: pd.Timestamp = selected["start"]
+    sel_end: pd.Timestamp = selected["end"]
+
+    post_active_dates = active_dates[active_dates > sel_end]
+    post_orders_cnt = int((completed_orders["date"] > sel_end).sum())
+
+    regime_audit: dict[str, Any] = {
+        "regime_start": sel_start.strftime("%Y-%m-%d"),
+        "regime_end": sel_end.strftime("%Y-%m-%d"),
+        "regime_span_days": int(selected["span_days"]),
+        "regime_active_days": int(selected["active_days"]),
+        "raw_min_date": active_dates[0].strftime("%Y-%m-%d"),
+        "raw_max_date": active_dates[-1].strftime("%Y-%m-%d"),
+        "segment_count": len(segments),
+        "gap_filtered": bool(len(segments) > 1),
+        "max_gap_days_detected": int(max_gap_days),
+        "isolated_post_regime_days": int(len(post_active_dates)),
+        "isolated_post_regime_orders": post_orders_cnt,
+        "max_inactive_gap_days": int(max_inactive_gap_days),
+        "min_mature_segment_days": int(min_mature_segment_days),
+    }
+    return sel_start, sel_end, regime_audit
+
 
 def _assign_temporal_split(dates: pd.Series) -> pd.Series:
     dt = pd.to_datetime(dates)
@@ -122,12 +222,8 @@ def build_unified_training_table(
     logs["timestamp"] = pd.to_datetime(logs["timestamp"])
     logs["date"] = _to_wib_naive_date(logs["timestamp"])
 
-    min_date = min(orders["date"].min(), logs["date"].min())
-    max_date = max(orders["date"].max(), logs["date"].max())
-    all_dates = pd.date_range(min_date, max_date, freq="D")
-
-    # Exclude DEDUCT rows linked to CANCELLED orders so voided transactions never inflate
-    # theoretical HPP, daily usage demand, or training targets (mirrors live Next.js analytics).
+    # Exclude DEDUCT rows linked to CANCELLED orders BEFORE operational-regime detection so
+    # voided transactions never create fake active days, inflate theoretical HPP, or pollute targets.
     cancelled_order_ids = set(
         orders.loc[orders["status"] == "CANCELLED", "order_id"].dropna().astype(str)
     )
@@ -138,6 +234,11 @@ def build_unified_training_table(
             & logs["reference_order_id"].astype(str).isin(cancelled_order_ids)
         )
         logs = logs.loc[~is_cancelled_deduct].copy()
+
+    min_date, max_date, regime_audit = detect_operational_regime(orders, logs)
+    orders = orders[(orders["date"] >= min_date) & (orders["date"] <= max_date)].copy()
+    logs = logs[(logs["date"] >= min_date) & (logs["date"] <= max_date)].copy()
+    all_dates = pd.date_range(min_date, max_date, freq="D")
 
     # Identify void stock-restoration RESTOCK logs (`[VOID:...]`) so they do not pollute
     # supplier restock_qty, days_since_last_restock, or latest observed unit cost.
@@ -368,6 +469,7 @@ def build_unified_training_table(
     unified = unified.drop(columns=["day_observed_unit_cost", "latest_master_unit_cost"])
     unified = unified.sort_values(["date", "ingredient_id"]).reset_index(drop=True)
     unified["date"] = unified["date"].dt.strftime("%Y-%m-%d")
+    unified.attrs["regime_audit"] = regime_audit
 
     verify_anti_leakage(unified)
 
@@ -420,13 +522,24 @@ def verify_anti_leakage(df: pd.DataFrame) -> dict[str, Any]:
             atol=1e-6,
         ), "Integritas target_lead_time_usage_qty gagal!"
 
-    # Verify chronological ordering of dataset_split
+    # Verify chronological ordering and non-empty operational density of dataset_split (anti-ghost-split guard)
     split_dates = df.groupby("dataset_split")["date"].agg(["min", "max"])
     if {"train", "val", "test"}.issubset(split_dates.index):
         assert split_dates.loc["train", "max"] < split_dates.loc["val", "min"], "Train/Val split bocor!"
         assert split_dates.loc["val", "max"] < split_dates.loc["test", "min"], "Val/Test split bocor!"
 
-    return {
+    daily_outlet = df[["date", "dataset_split", "outlet_order_count"]].drop_duplicates(subset=["date"])
+    for sp_name, sp_grp in df.groupby("dataset_split"):
+        assert float(sp_grp["usage_qty"].sum()) > 0.0, (
+            f"Ghost split terdeteksi: split '{sp_name}' memiliki total usage_qty = 0!"
+        )
+        sp_daily = daily_outlet[daily_outlet["dataset_split"] == sp_name]
+        zero_day_ratio = float((sp_daily["outlet_order_count"] <= 0).mean()) if len(sp_daily) else 1.0
+        assert zero_day_ratio < 0.50, (
+            f"Ghost split terdeteksi: split '{sp_name}' memiliki {zero_day_ratio * 100:.1f}% hari tanpa order!"
+        )
+
+    out: dict[str, Any] = {
         "status": "PASS",
         "rows": int(len(df)),
         "unique_dates": int(n_dates),
@@ -434,6 +547,9 @@ def verify_anti_leakage(df: pd.DataFrame) -> dict[str, Any]:
         "columns": int(len(df.columns)),
         "splits": df["dataset_split"].value_counts().to_dict(),
     }
+    if "regime_audit" in df.attrs and df.attrs["regime_audit"] is not None:
+        out["regime_audit"] = df.attrs["regime_audit"]
+    return out
 
 
 if __name__ == "__main__":

@@ -1015,11 +1015,7 @@ export function StockRunwayChart({
                   <div className="col-span-2 text-right">
                     <span
                       className={`font-mono text-[11px] font-bold ${
-<<<<<<< Updated upstream
-                        isSelected ? 'text-brand-highlight' : urgencyTextColor(item.urgency)
-=======
                         isSelected ? 'text-white' : urgencyTextColor(item.urgency)
->>>>>>> Stashed changes
                       }`}
                     >
                       {item.daysUntilDepleted.toFixed(1).replace('.0', '')}h

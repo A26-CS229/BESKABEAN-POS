@@ -26,10 +26,7 @@ All pairings verified with `contrast-check.py` (WCAG AA PASS):
 - **Display (`Outfit`, 500–700):** Friendly modern headings, brand wordmark, KPI numbers, and order grand total.
 - **UI & Body (`Plus Jakarta Sans`, 400–700):** Approachable, crisp legibility across menus, modifiers, tables, and forms.
 - **Numeric (`JetBrains Mono` + `tabular-nums`):** Aligned `Rp` prices, gram/ml BOM quantities, and percentages.
-<<<<<<< Updated upstream
-=======
 - **Operational Shift KPI Micro-Labels (`text-xs font-semibold uppercase tracking-wider`):** Intentionally used for compact shift KPI category headers (such as cashier shift order counts, ready-to-sell menu counts, and active transaction totals) to visually separate category labels from primary `tabular-nums` currency and count values at a glance. Keep wide-tracked uppercase scoped to short KPI metadata labels rather than body sentences or primary action buttons.
->>>>>>> Stashed changes
 - **Friendly Rounded Scale:** `8px` (`rounded-lg`) controls/badges, `12px` (`rounded-xl`) buttons/inputs/tabs, `16px` (`rounded-2xl`) product cards & modals — avoiding excessive `rounded-full` pill fatigue.
 
 ---
@@ -39,8 +36,6 @@ All pairings verified with `contrast-check.py` (WCAG AA PASS):
 2. **App Shell (`Navbar`, `Sidebar`, `MobileNav`) & Login (`/login`):** Pure White topbar & 240px/72px collapsible sidebar with Coffee Brown emblem and Fresh Green active state; bright Warm Cream & Coffee Brown split-screen Login (zero black background).
 3. **Dashboard (`DashboardView`):** Bright KPI cards, Coffee Brown & Fresh Green accents, preserving 100% of DS/AE metrics and charts.
 4. **Inventory (`InventoryView`), Recipes (`RecipesView`), AI Assistant (`ChatView`):** Clean white tables/sheets on Warm Cream canvas, Coffee Brown HPP vs Fresh Green Margin bars, and approachable café assistant UI.
-<<<<<<< Updated upstream
-=======
 
 ---
 
@@ -50,4 +45,3 @@ All pairings verified with `contrast-check.py` (WCAG AA PASS):
   - Use icons strictly for functional recognition (navigation landmarks, status states, and direct actions such as print, copy, search, filter, or cancel), never as decorative filler on static copy.
   - Pair icons with visible text labels on primary actions and status badges; when layout density requires an icon-only control, attach an explicit `aria-label` and mark the icon glyph `aria-hidden="true"`.
   - Inherit semantic color tokens from the parent state (`text-coffee`, `text-accent`, `text-ink-muted`, or status tokens) and avoid mixing third-party icon packs with mismatched stroke weights.
->>>>>>> Stashed changes

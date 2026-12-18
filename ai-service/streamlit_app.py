@@ -165,11 +165,11 @@ def _load_model_bundle(mtime: float) -> dict[str, Any]:
 
 
 @st.cache_data(ttl=120, show_spinner=False)
-def _load_cached_data(prefer_db: bool, policy_mtime: float) -> tuple[Any, pd.DataFrame]:
+def _load_cached_data(prefer_db: bool, policy_mtime: float) -> tuple[Any, pd.DataFrame, dict[str, Any] | None]:
     _ = policy_mtime
     dataset = load_operational_data(prefer_db=prefer_db)
     unified_df = build_unified_training_table(dataset=dataset, export_path=None)
-    return dataset, unified_df
+    return dataset, unified_df, unified_df.attrs.get("regime_audit")
 
 
 def _ensure_artifacts() -> None:
@@ -326,7 +326,7 @@ def main() -> None:
             )
 
     policy_mtime = POLICY_PATH.stat().st_mtime if POLICY_PATH.exists() else 0.0
-    dataset, unified_df = _load_cached_data(prefer_db=prefer_db, policy_mtime=policy_mtime)
+    dataset, unified_df, regime_audit = _load_cached_data(prefer_db=prefer_db, policy_mtime=policy_mtime)
     date_min = str(unified_df["date"].min())[:10] if len(unified_df) else "-"
     date_max = str(unified_df["date"].max())[:10] if len(unified_df) else "-"
 
@@ -690,6 +690,35 @@ def main() -> None:
 
         # 2. Core Drift Monitoring Charts (Retraining Trigger Signals)
         st.divider()
+        active_regime = regime_audit or live_gate.get("regime_audit")
+        if active_regime and active_regime.get("gap_filtered"):
+            gap_days = active_regime["max_gap_days_detected"]
+            iso_days = active_regime["isolated_post_regime_days"]
+            iso_orders = active_regime["isolated_post_regime_orders"]
+            hdr_l, hdr_r = st.columns([5, 2], vertical_alignment="center")
+            hdr_l.markdown("##### Sinyal Demand Drift & Tren Order Outlet")
+            with hdr_r:
+                with st.popover(
+                    f"Isolasi Gap ({gap_days}h)",
+                    icon="⚠️",
+                    help=(
+                        f"Celah kosong {gap_days} hari & {iso_days} hari aktivitas baru ({iso_orders} order) "
+                        "diisolasi dari split Train/Val/Test. Klik untuk detail."
+                    ),
+                    width="content",
+                ):
+                    st.markdown("**Isolasi Celah Non-Operasional Aktif**")
+                    st.markdown(
+                        f"- **Periode Matang:** `{active_regime['regime_start']} → {active_regime['regime_end']}`\n"
+                        f"- **Celah Kosong:** `{gap_days} hari`\n"
+                        f"- **Data Baru Diisolasi:** `{iso_days} hari` ({iso_orders} order s.d. `{active_regime['raw_max_date']}`)"
+                    )
+                    st.caption(
+                        "Transaksi baru diisolasi dari Train/Val/Test agar tidak memicu ratusan hari `0` palsu "
+                        "(stok fisik tetap dibaca *live*). Pipeline otomatis beralih setelah segmen baru mencapai "
+                        f"≥{active_regime['min_mature_segment_days']} hari operasional kontinu."
+                    )
+
         drift_df = _compute_demand_drift(unified_df)
         dr_left, dr_right = st.columns(2)
         with dr_left:

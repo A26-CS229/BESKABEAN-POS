@@ -22,7 +22,7 @@ import {
   extractCustomerNameFromNotes,
   formatReceiptWhatsApp,
 } from "@/lib/pos-receipt";
-import { createShortId10 } from "@/lib/pos-serializers";
+import { createShortId10, serializeOrder } from "@/lib/pos-serializers";
 
 vi.mock("next/server", async (importOriginal) => {
   const actual = await importOriginal<typeof import("next/server")>();
@@ -161,12 +161,14 @@ vi.mock("@/lib/prisma", () => {
           where: { id: string };
           data: {
             physicalStock?: number;
+            reservedStock?: number;
             unitCost?: number;
             lastRestockDate?: Date;
           };
         }) => {
           const ing = mockState.ingredients.get(where.id)!;
           if (data.physicalStock !== undefined) ing.physicalStock = data.physicalStock;
+          if (data.reservedStock !== undefined) ing.reservedStock = data.reservedStock;
           if (data.unitCost !== undefined) ing.unitCost = data.unitCost;
           if (data.lastRestockDate !== undefined) ing.lastRestockDate = data.lastRestockDate;
           return ing;
@@ -293,6 +295,7 @@ vi.mock("@/lib/prisma", () => {
 
 import {
   cancelOrderWithStockRestore,
+  completeOrderInProgress,
   createOrderWithBomDeduction,
   normalizeOrderChannel,
 } from "@/lib/services/orderService";
@@ -1092,7 +1095,7 @@ describe("Measurable Drink Modifiers (BOM-Accurate Checkout & Void)", () => {
     ]);
   });
 
-  it("handles IEEE-754 decimal stock boundaries (0.3 - 0.1 = 0.2) accurately and rejects cancelling PAID_RESERVED orders with 409 CONFLICT", async () => {
+  it("handles IEEE-754 decimal stock boundaries (0.3 - 0.1 = 0.2) accurately and supports completing/cancelling PAID_RESERVED, PROCESSING, and PENDING orders", async () => {
     const now = new Date();
     // 0.3 - 0.1 in IEEE-754 is 0.19999999999999998; rounded availableStock must equal 0.2
     mockState.ingredients.get("ING01")!.physicalStock = 0.3;
@@ -1124,6 +1127,8 @@ describe("Measurable Drink Modifiers (BOM-Accurate Checkout & Void)", () => {
       discountAmount: 0,
     });
     expect(precisionOrder.order.totalAmount).toBe(15000);
+    expect(precisionOrder.order.orderChannel).toBe("Dine-in");
+    expect(precisionOrder.order.discountAmount).toBe(0);
     expect(mockState.ingredients.get("ING01")?.physicalStock).toBe(0.1);
     expect(mockState.createdLogs[0]).toMatchObject({
       ingredientId: "ING01",
@@ -1131,36 +1136,332 @@ describe("Measurable Drink Modifiers (BOM-Accurate Checkout & Void)", () => {
       qtyChange: -0.2,
     });
 
-    // Legacy PAID_RESERVED order must be rejected with 409 CONFLICT without mutating stock
+    // Reset stock to clean values for active-queue lifecycle tests
+    mockState.ingredients.get("ING01")!.physicalStock = 500;
+    mockState.ingredients.get("ING01")!.reservedStock = 36;
+    mockState.ingredients.get("ING02")!.physicalStock = 1000;
+    mockState.ingredients.get("ING02")!.reservedStock = 240;
+
+    // 1. PAID_RESERVED cancel -> releases reservedStock WITHOUT changing physicalStock and logs RELEASE_RESERVE
+    const paidAt = new Date(now.getTime() - 60_000);
     mockState.createdOrders.push({
-      id: "ORD-RESERVED-01",
+      id: "ORD-RESERVED-CANCEL",
       status: OrderStatus.PAID_RESERVED,
-      orderChannel: OrderChannel.DINE_IN,
+      orderChannel: OrderChannel.TAKEAWAY,
       paymentMethod: PaymentMethod.QRIS,
       cashierName: "Staf Kasir",
+      discountAmount: 2000,
+      totalAmount: 22000,
+      totalHpp: 6477.6,
+      notes: null,
+      createdAt: new Date(now.getTime() - 120_000),
+      paidAt,
+      processedAt: null,
+      completedAt: null,
+      items: [
+        {
+          id: "ITM-RES-1",
+          menuId: "MN01",
+          menuName: "Kopi Susu Beska",
+          qty: 1,
+          unitPrice: 24000,
+          subtotal: 24000,
+          hppPerUnit: 6477.6,
+        },
+      ],
+    });
+    mockState.createdLogs.push(
+      {
+        id: "LOG-RES-1",
+        ingredientId: "ING01",
+        mutationType: StockMutationType.RESERVE,
+        qtyChange: 18,
+        unitCostRecorded: 233.2,
+        referenceOrderId: "ORD-RESERVED-CANCEL",
+        createdAt: paidAt,
+      },
+      {
+        id: "LOG-RES-2",
+        ingredientId: "ING02",
+        mutationType: StockMutationType.RESERVE,
+        qtyChange: 120,
+        unitCostRecorded: 19,
+        referenceOrderId: "ORD-RESERVED-CANCEL",
+        createdAt: paidAt,
+      }
+    );
+
+    const cancelReserved = await cancelOrderWithStockRestore({
+      orderId: "ORD-RESERVED-CANCEL",
+      reason: "Pelanggan batal antre",
+      performedBy: "Kasir BeskaBean",
+    });
+    expect(cancelReserved.order.status).toBe("CANCELLED");
+    expect(cancelReserved.order.orderChannel).toBe("Takeaway");
+    expect(cancelReserved.order.discountAmount).toBe(2000);
+    expect(cancelReserved.stockAction).toBe("released_reserve");
+    expect(mockState.ingredients.get("ING01")?.physicalStock).toBe(500);
+    expect(mockState.ingredients.get("ING01")?.reservedStock).toBe(18);
+    expect(mockState.ingredients.get("ING02")?.physicalStock).toBe(1000);
+    expect(mockState.ingredients.get("ING02")?.reservedStock).toBe(120);
+    const releaseLogs = mockState.createdLogs.filter(
+      (l) =>
+        l.referenceOrderId === "ORD-RESERVED-CANCEL" &&
+        l.mutationType === StockMutationType.RELEASE_RESERVE
+    );
+    expect(releaseLogs).toHaveLength(2);
+    expect(releaseLogs.every((l) => Number(l.qtyChange) < 0)).toBe(true);
+
+    // 2. PAID_RESERVED complete -> deducts physicalStock, releases reservedStock, logs DEDUCT, sets timestamps
+    mockState.createdOrders.push({
+      id: "ORD-RESERVED-DONE",
+      status: OrderStatus.PAID_RESERVED,
+      orderChannel: OrderChannel.ONLINE_DELIVERY,
+      paymentMethod: PaymentMethod.QRIS,
+      cashierName: "Online System",
       discountAmount: 0,
       totalAmount: 24000,
-      totalHpp: 7000,
+      totalHpp: 6477.6,
       notes: null,
-      createdAt: now,
-      paidAt: now,
+      createdAt: new Date(now.getTime() - 120_000),
+      paidAt,
+      processedAt: null,
+      completedAt: null,
+      items: [
+        {
+          id: "ITM-RES-2",
+          menuId: "MN01",
+          menuName: "Kopi Susu Beska",
+          qty: 1,
+          unitPrice: 24000,
+          subtotal: 24000,
+          hppPerUnit: 6477.6,
+        },
+      ],
+    });
+    mockState.createdLogs.push(
+      {
+        id: "LOG-RES-3",
+        ingredientId: "ING01",
+        mutationType: StockMutationType.RESERVE,
+        qtyChange: 18,
+        unitCostRecorded: 233.2,
+        referenceOrderId: "ORD-RESERVED-DONE",
+        createdAt: paidAt,
+      },
+      {
+        id: "LOG-RES-4",
+        ingredientId: "ING02",
+        mutationType: StockMutationType.RESERVE,
+        qtyChange: 120,
+        unitCostRecorded: 19,
+        referenceOrderId: "ORD-RESERVED-DONE",
+        createdAt: paidAt,
+      }
+    );
+
+    const completeReserved = await completeOrderInProgress({
+      orderId: "ORD-RESERVED-DONE",
+      performedBy: "Kasir BeskaBean",
+    });
+    expect(completeReserved.order.status).toBe("COMPLETED");
+    expect(completeReserved.order.orderChannel).toBe("Online Delivery");
+    expect(completeReserved.alreadyDeducted).toBe(false);
+    expect(completeReserved.deductedItems).toHaveLength(2);
+    expect(mockState.ingredients.get("ING01")?.physicalStock).toBe(482);
+    expect(mockState.ingredients.get("ING01")?.reservedStock).toBe(0);
+    expect(mockState.ingredients.get("ING02")?.physicalStock).toBe(880);
+    expect(mockState.ingredients.get("ING02")?.reservedStock).toBe(0);
+    const doneRow = mockState.createdOrders.find((o) => o.id === "ORD-RESERVED-DONE")!;
+    expect(doneRow.processedAt).toBeInstanceOf(Date);
+    expect(doneRow.completedAt).toBeInstanceOf(Date);
+    expect((doneRow.processedAt as Date).getTime()).toBeGreaterThanOrEqual(paidAt.getTime());
+    expect((doneRow.completedAt as Date).getTime()).toBeGreaterThanOrEqual(
+      (doneRow.processedAt as Date).getTime()
+    );
+
+    // Double-completing COMPLETED throws 409 CONFLICT
+    await expect(
+      completeOrderInProgress({
+        orderId: "ORD-RESERVED-DONE",
+        performedBy: "Kasir BeskaBean",
+      })
+    ).rejects.toMatchObject({ code: "CONFLICT", status: 409 });
+
+    // 3. PROCESSING complete -> does NOT double-deduct when DEDUCT logs already exist
+    const processedAt = new Date(now.getTime() - 30_000);
+    mockState.createdOrders.push({
+      id: "ORD-PROC-DONE",
+      status: OrderStatus.PROCESSING,
+      orderChannel: OrderChannel.DINE_IN,
+      paymentMethod: PaymentMethod.CASH,
+      cashierName: "Barista Anas",
+      discountAmount: 0,
+      totalAmount: 24000,
+      totalHpp: 6477.6,
+      notes: null,
+      createdAt: new Date(now.getTime() - 120_000),
+      paidAt,
+      processedAt,
+      completedAt: null,
+      items: [],
+    });
+    mockState.createdLogs.push({
+      id: "LOG-PROC-DEDUCT-1",
+      ingredientId: "ING01",
+      mutationType: StockMutationType.DEDUCT,
+      qtyChange: -18,
+      unitCostRecorded: 233.2,
+      referenceOrderId: "ORD-PROC-DONE",
+      createdAt: processedAt,
+    });
+    const logsCountBeforeProcComplete = mockState.createdLogs.length;
+
+    const completeProc = await completeOrderInProgress({
+      orderId: "ORD-PROC-DONE",
+      performedBy: "Kasir BeskaBean",
+    });
+    expect(completeProc.order.status).toBe("COMPLETED");
+    expect(completeProc.alreadyDeducted).toBe(true);
+    expect(completeProc.deductedItems).toEqual([]);
+    expect(mockState.ingredients.get("ING01")?.physicalStock).toBe(482);
+    expect(mockState.createdLogs.length).toBe(logsCountBeforeProcComplete);
+
+    // 4. PROCESSING cancel -> restores physicalStock and clears processedAt/completedAt
+    mockState.createdOrders.push({
+      id: "ORD-PROC-CANCEL",
+      status: OrderStatus.PROCESSING,
+      orderChannel: OrderChannel.DINE_IN,
+      paymentMethod: PaymentMethod.CASH,
+      cashierName: "Barista Anas",
+      discountAmount: 0,
+      totalAmount: 24000,
+      totalHpp: 6477.6,
+      notes: null,
+      createdAt: new Date(now.getTime() - 120_000),
+      paidAt,
+      processedAt,
+      completedAt: null,
+      items: [],
+    });
+    mockState.createdLogs.push({
+      id: "LOG-PROC-DEDUCT-2",
+      ingredientId: "ING01",
+      mutationType: StockMutationType.DEDUCT,
+      qtyChange: -18,
+      unitCostRecorded: 233.2,
+      referenceOrderId: "ORD-PROC-CANCEL",
+      createdAt: processedAt,
+    });
+
+    const cancelProc = await cancelOrderWithStockRestore({
+      orderId: "ORD-PROC-CANCEL",
+      reason: "Mesin rusak",
+      performedBy: "Kasir BeskaBean",
+    });
+    expect(cancelProc.order.status).toBe("CANCELLED");
+    expect(cancelProc.stockAction).toBe("restored_physical");
+    expect(mockState.ingredients.get("ING01")?.physicalStock).toBe(500);
+    const procCancelRow = mockState.createdOrders.find((o) => o.id === "ORD-PROC-CANCEL")!;
+    expect(procCancelRow.processedAt).toBeNull();
+    expect(procCancelRow.completedAt).toBeNull();
+
+    // 5. PENDING complete respects availableStock (physical - reserved), deducts BOM, sets paidAt/processedAt/completedAt
+    mockState.ingredients.get("ING01")!.physicalStock = 25;
+    mockState.ingredients.get("ING01")!.reservedStock = 10; // available = 15 < 18 needed by MN01
+    mockState.createdOrders.push({
+      id: "ORD-PEND-DONE",
+      status: OrderStatus.PENDING,
+      orderChannel: OrderChannel.TAKEAWAY,
+      paymentMethod: PaymentMethod.QRIS,
+      cashierName: "Barista Anas",
+      discountAmount: 0,
+      totalAmount: 24000,
+      totalHpp: 0,
+      notes: null,
+      createdAt: new Date(now.getTime() - 120_000),
+      paidAt: null,
+      processedAt: null,
+      completedAt: null,
+      items: [
+        {
+          id: "ITM-PEND-1",
+          menuId: "MN01",
+          menuName: "Kopi Susu Beska",
+          qty: 1,
+          unitPrice: 24000,
+          subtotal: 24000,
+          hppPerUnit: 0,
+        },
+      ],
+    });
+
+    await expect(
+      completeOrderInProgress({
+        orderId: "ORD-PEND-DONE",
+        performedBy: "Kasir BeskaBean",
+      })
+    ).rejects.toMatchObject({ code: "INSUFFICIENT_STOCK", status: 400 });
+
+    // Once physicalStock = 100 (available = 90 >= 18), PENDING completes cleanly without touching reservedStock (10)
+    mockState.ingredients.get("ING01")!.physicalStock = 100;
+    const completePending = await completeOrderInProgress({
+      orderId: "ORD-PEND-DONE",
+      performedBy: "Kasir BeskaBean",
+    });
+    expect(completePending.order.status).toBe("COMPLETED");
+    expect(completePending.alreadyDeducted).toBe(false);
+    expect(completePending.order.totalHPP).toBeGreaterThan(0);
+    expect(mockState.ingredients.get("ING01")?.physicalStock).toBe(82);
+    expect(mockState.ingredients.get("ING01")?.reservedStock).toBe(10);
+    const pendDoneRow = mockState.createdOrders.find((o) => o.id === "ORD-PEND-DONE")!;
+    expect(pendDoneRow.paidAt).toBeInstanceOf(Date);
+    expect(pendDoneRow.processedAt).toBeInstanceOf(Date);
+    expect(pendDoneRow.completedAt).toBeInstanceOf(Date);
+
+    // 6. PENDING cancel -> transitions to CANCELLED with zero stock changes and zero new logs
+    mockState.createdOrders.push({
+      id: "ORD-PEND-CANCEL",
+      status: OrderStatus.PENDING,
+      orderChannel: OrderChannel.DINE_IN,
+      paymentMethod: PaymentMethod.CASH,
+      cashierName: "Barista Anas",
+      discountAmount: 0,
+      totalAmount: 24000,
+      totalHpp: 0,
+      notes: null,
+      createdAt: new Date(now.getTime() - 60_000),
+      paidAt: null,
       processedAt: null,
       completedAt: null,
       items: [],
     });
+    const logsBeforePendingCancel = mockState.createdLogs.length;
 
+    const cancelPending = await cancelOrderWithStockRestore({
+      orderId: "ORD-PEND-CANCEL",
+      reason: "Belum dibayar",
+      performedBy: "Kasir BeskaBean",
+    });
+    expect(cancelPending.order.status).toBe("CANCELLED");
+    expect(cancelPending.stockAction).toBe("none");
+    expect(cancelPending.restoredItems).toEqual([]);
+    expect(mockState.createdLogs.length).toBe(logsBeforePendingCancel);
+    expect(mockState.ingredients.get("ING01")?.physicalStock).toBe(82);
+    expect(mockState.ingredients.get("ING01")?.reservedStock).toBe(10);
+
+    // Double-cancelling CANCELLED throws 409 CONFLICT
     await expect(
       cancelOrderWithStockRestore({
-        orderId: "ORD-RESERVED-01",
+        orderId: "ORD-PEND-CANCEL",
         performedBy: "Kasir BeskaBean",
       })
-    ).rejects.toMatchObject({
-      code: "CONFLICT",
-      status: 409,
-    });
-    expect(
-      mockState.createdOrders.find((o) => o.id === "ORD-RESERVED-01")?.status
-    ).toBe(OrderStatus.PAID_RESERVED);
+    ).rejects.toMatchObject({ code: "CONFLICT", status: 409 });
+
+    // serializeOrder channel mapping sanity check
+    const serialized = serializeOrder(doneRow as never);
+    expect(serialized.orderChannel).toBe("Online Delivery");
+    expect(serialized.discountAmount).toBe(0);
   });
 
   it("scales bottled 500ml extra_shot surcharge to +Rp 10.000 (positive incremental margin) and avoids treating non-sweet flavor as sweetener", () => {

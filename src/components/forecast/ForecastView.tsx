@@ -880,11 +880,7 @@ export default function ForecastView() {
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-brand-text/75">
                   Estimasi Belanja PO
                 </span>
-<<<<<<< Updated upstream
-                <Truck className="h-4 w-4 text-brand-highlight" />
-=======
                 <Truck className="h-4 w-4 text-accent-soft" />
->>>>>>> Stashed changes
               </div>
               <h3 className="text-2xl font-bold text-white mt-1.5">{formatRp(totalPoRp)}</h3>
               <p className="text-[11px] text-highlight mt-0.5 truncate">
@@ -1439,11 +1435,7 @@ export default function ForecastView() {
                   <div className="p-4 border-b border-line bg-surface-muted/60 flex items-start justify-between gap-3">
                     <div>
                       <div className="flex items-center gap-2">
-<<<<<<< Updated upstream
-                        <span className="rounded bg-brand px-1.5 py-0.5 text-[10px] font-mono font-bold text-brand-highlight">
-=======
                         <span className="rounded bg-brand px-1.5 py-0.5 text-[10px] font-mono font-bold text-white">
->>>>>>> Stashed changes
                           {sup.supplierId}
                         </span>
                         <h3 className="font-bold text-sm text-ink">{sup.supplierName}</h3>

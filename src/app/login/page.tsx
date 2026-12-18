@@ -33,7 +33,7 @@ const DEMO_ACCOUNTS = [
   },
   {
     username: 'developer',
-    password: 'dev123',
+    password: 'developer123',
     label: 'Developer',
     scope: 'Akses penuh seluruh modul & reset data',
     icon: Terminal,

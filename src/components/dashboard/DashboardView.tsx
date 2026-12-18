@@ -35,7 +35,12 @@ import {
   formatReceiptWhatsApp,
   printThermalReceipt,
 } from '@/lib/pos-receipt';
-import type { Order, OrderStatusValue, RestoredStockItem } from '@/types';
+import type {
+  DeductedStockItem,
+  Order,
+  OrderStatusValue,
+  RestoredStockItem,
+} from '@/types';
 import { DonutChart, InfoTooltip, type DonutSlice } from './ChartPrimitives';
 import {
   ANALYTICS_PERIOD_OPTIONS,
@@ -209,6 +214,20 @@ function CancelOrderModal({
 
   if (!order) return null;
 
+  const targetStatus: OrderStatusValue = order.status ?? 'COMPLETED';
+  const stockImpactDescription =
+    targetStatus === 'PENDING'
+      ? 'tanpa perubahan stok bahan baku karena pesanan ini belum memotong maupun mereservasi stok.'
+      : targetStatus === 'PAID_RESERVED'
+        ? 'dan reservasi stok bahan baku yang terkunci akan dilepas kembali menjadi stok tersedia.'
+        : 'dan stok bahan baku yang terpotong akan dikembalikan otomatis ke inventori.';
+  const confirmButtonLabel =
+    targetStatus === 'PENDING'
+      ? 'Ya, Batalkan Transaksi'
+      : targetStatus === 'PAID_RESERVED'
+        ? 'Ya, Batalkan & Lepas Reservasi'
+        : 'Ya, Batalkan & Kembalikan Stok';
+
   return (
     <div
       role="dialog"
@@ -260,7 +279,7 @@ function CancelOrderModal({
           <strong className="font-semibold text-status-danger-text">
             Dibatalkan (CANCELLED)
           </strong>{' '}
-          dan stok bahan baku yang terpotong akan dikembalikan otomatis ke inventori.
+          {stockImpactDescription}
         </p>
 
         <div className="rounded-lg border border-line bg-canvas p-3.5 space-y-2.5 text-xs tabular-nums">
@@ -354,7 +373,7 @@ function CancelOrderModal({
                 <span>Membatalkan...</span>
               </>
             ) : (
-              <span>Ya, Batalkan &amp; Kembalikan Stok</span>
+              <span>{confirmButtonLabel}</span>
             )}
           </button>
         </div>
@@ -380,6 +399,16 @@ interface RecentTransactionsTableProps {
     message: string;
     order?: Order;
     restoredItems?: RestoredStockItem[];
+    stockAction?: 'restored_physical' | 'released_reserve' | 'none';
+  }>;
+  onCompleteOrder: (
+    orderId: string
+  ) => Promise<{
+    success: boolean;
+    message: string;
+    order?: Order;
+    deductedItems?: DeductedStockItem[];
+    alreadyDeducted?: boolean;
   }>;
   onOrderCancelled: () => void;
   pushToast: (
@@ -403,6 +432,7 @@ function RecentTransactionsTable({
   canCancelOrders,
   showFinancialDetails,
   onCancelOrder,
+  onCompleteOrder,
   onOrderCancelled,
   pushToast,
   updateToast,
@@ -412,6 +442,7 @@ function RecentTransactionsTable({
   const [visibleLimit, setVisibleLimit] = useState<5 | 15 | 50>(5);
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [copiedOrderId, setCopiedOrderId] = useState<string | null>(null);
+  const [completingOrderId, setCompletingOrderId] = useState<string | null>(null);
 
   const [cancelTargetOrder, setCancelTargetOrder] = useState<Order | null>(null);
   const [cancelReason, setCancelReason] = useState('');
@@ -470,11 +501,11 @@ function RecentTransactionsTable({
         return;
       }
 
-      const restoredCount = result.restoredItems?.length ?? 0;
       const successMsg =
-        restoredCount > 0
-          ? `${targetOrder.id} dibatalkan. ${restoredCount} bahan baku dikembalikan otomatis ke inventori.`
-          : `${targetOrder.id} berhasil dibatalkan.`;
+        result.message ||
+        (result.restoredItems && result.restoredItems.length > 0
+          ? `${targetOrder.id} dibatalkan (${result.restoredItems.length} bahan baku diperbarui).`
+          : `${targetOrder.id} berhasil dibatalkan.`);
 
       updateToast(
         toastId,
@@ -510,9 +541,66 @@ function RecentTransactionsTable({
     }
   };
 
+  const handleCompleteOrder = async (order: Order) => {
+    if (completingOrderId) return;
+    setCompletingOrderId(order.id);
+
+    const toastId = pushToast(
+      {
+        status: 'processing',
+        title: 'Menyelesaikan pesanan...',
+        message: `Memperbarui status dan stok untuk ${order.id}`,
+      },
+      0
+    );
+
+    try {
+      const result = await onCompleteOrder(order.id);
+      if (!result.success) {
+        updateToast(
+          toastId,
+          {
+            status: 'error',
+            title: 'Penyelesaian pesanan gagal',
+            message: result.message || 'Gagal menyelesaikan pesanan. Silakan coba lagi.',
+          },
+          5000
+        );
+        return;
+      }
+
+      updateToast(
+        toastId,
+        {
+          status: 'success',
+          title: 'Pesanan selesai',
+          message: result.message || `${order.id} berhasil ditandai selesai.`,
+        },
+        5000
+      );
+      onOrderCancelled();
+    } catch (err) {
+      updateToast(
+        toastId,
+        {
+          status: 'error',
+          title: 'Penyelesaian pesanan gagal',
+          message:
+            err instanceof Error
+              ? err.message
+              : 'Terjadi kesalahan saat menyelesaikan pesanan.',
+        },
+        5000
+      );
+    } finally {
+      setCompletingOrderId(null);
+    }
+  };
+
   const handleReprintOrder = (order: Order) => {
     printThermalReceipt({
       order,
+      orderType: order.orderChannel,
       customerName: extractCustomerNameFromNotes(order.notes),
       isReprint: true,
     });
@@ -521,6 +609,7 @@ function RecentTransactionsTable({
   const handleCopyOrderReceipt = async (order: Order) => {
     const text = formatReceiptWhatsApp({
       order,
+      orderType: order.orderChannel,
       customerName: extractCustomerNameFromNotes(order.notes),
       isReprint: true,
     });
@@ -597,6 +686,11 @@ function RecentTransactionsTable({
               <span className="rounded-lg bg-status-warning-bg border border-status-warning-border px-2.5 py-0.5 text-xs font-semibold text-coffee tabular-nums">
                 {orders.length} Transaksi Terakhir
               </span>
+              {inProgressCount > 0 && (
+                <span className="rounded-lg bg-status-warning-bg border border-status-warning-border px-2.5 py-0.5 text-xs font-semibold text-status-warning-text tabular-nums">
+                  {inProgressCount} Dalam Proses
+                </span>
+              )}
               {cancelledCount > 0 && (
                 <span className="rounded-lg bg-status-danger-bg border border-status-danger-border px-2.5 py-0.5 text-xs font-semibold text-status-danger-text tabular-nums">
                   {cancelledCount} Dibatalkan
@@ -642,8 +736,8 @@ function RecentTransactionsTable({
             label="Penjelasan daftar transaksi terbaru"
             content={
               canCancelOrders
-                ? 'Menampilkan maksimal 50 transaksi terbaru beserta status pesanan nyata (Selesai atau Dibatalkan). Kasir dan Developer dapat melakukan pembatalan (void) atomik untuk transaksi berstatus Selesai agar stok bahan baku dikembalikan otomatis ke inventori. Subtotal penjualan dan margin sampel hanya menghitung transaksi aktif.'
-                : 'Menampilkan maksimal 50 transaksi terbaru beserta status pesanan nyata (Selesai atau Dibatalkan) untuk pemantauan dan cetak ulang struk. Pembatalan transaksi (void) dibatasi khusus untuk peran Kasir dan Developer. Subtotal penjualan dan margin sampel hanya menghitung transaksi aktif.'
+                ? 'Menampilkan maksimal 50 transaksi terbaru beserta status pesanan nyata (Menunggu, Dibayar, Diproses, Selesai, atau Dibatalkan). Kasir dan Developer dapat menyelesaikan pesanan dalam antrean aktif atau membatalkan (void) transaksi secara atomik sesuai aturan stok. Subtotal penjualan dan margin sampel hanya menghitung transaksi berstatus Selesai.'
+                : 'Menampilkan maksimal 50 transaksi terbaru beserta status pesanan nyata untuk pemantauan dan cetak ulang struk. Penyelesaian dan pembatalan transaksi dibatasi khusus untuk peran Kasir dan Developer. Subtotal penjualan dan margin sampel hanya menghitung transaksi berstatus Selesai.'
             }
           />
         </div>
@@ -664,11 +758,7 @@ function RecentTransactionsTable({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Cari nomor, menu, atau kasir..."
-<<<<<<< Updated upstream
-                className="min-h-[44px] w-full rounded-xl border border-line-strong bg-white pl-10 pr-3.5 py-2 text-base sm:text-sm text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-=======
                 className="min-h-[44px] w-full rounded-xl border border-ink-muted/75 bg-white pl-10 pr-3.5 py-2 text-base sm:text-sm text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
->>>>>>> Stashed changes
               />
             </div>
 
@@ -685,11 +775,7 @@ function RecentTransactionsTable({
                     type="button"
                     aria-pressed={isActive}
                     onClick={() => setStatusFilter(opt.value)}
-<<<<<<< Updated upstream
-                    className={`min-h-[44px] sm:min-h-[36px] cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
-=======
                     className={`min-h-[44px] cursor-pointer rounded-lg px-3 py-2 text-xs font-semibold transition motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
->>>>>>> Stashed changes
                       isActive
                         ? 'bg-coffee text-white shadow-xs'
                         : 'text-ink-secondary hover:bg-white hover:text-ink'
@@ -711,11 +797,7 @@ function RecentTransactionsTable({
                 id="dashboard-tx-rows"
                 value={visibleLimit}
                 onChange={(e) => setVisibleLimit(Number(e.target.value) as 5 | 15 | 50)}
-<<<<<<< Updated upstream
-                className="min-h-[44px] cursor-pointer rounded-xl border border-line-strong bg-white px-3 py-2 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
-=======
                 className="min-h-[44px] cursor-pointer rounded-xl border border-ink-muted/75 bg-white px-3 py-2 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
->>>>>>> Stashed changes
               >
                 <option value={5}>5 baris</option>
                 <option value={15}>15 baris</option>
@@ -798,11 +880,7 @@ function RecentTransactionsTable({
                 onChangePaymentFilter('all');
                 setSearchQuery('');
               }}
-<<<<<<< Updated upstream
-              className="min-h-[44px] cursor-pointer rounded-xl border border-line-strong bg-white px-4 py-2 text-sm font-semibold text-ink hover:bg-canvas active:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
-=======
               className="min-h-[44px] cursor-pointer rounded-xl border border-ink-muted/75 bg-white px-4 py-2 text-sm font-semibold text-ink hover:bg-canvas active:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
->>>>>>> Stashed changes
             >
               Hapus Semua Saringan
             </button>
@@ -846,6 +924,11 @@ function RecentTransactionsTable({
                     ORDER_STATUS_META[orderStatus] ?? ORDER_STATUS_META.COMPLETED;
                   const isCancelled = orderStatus === 'CANCELLED';
                   const isCompleted = orderStatus === 'COMPLETED';
+                  const isInProgress =
+                    orderStatus === 'PENDING' ||
+                    orderStatus === 'PAID_RESERVED' ||
+                    orderStatus === 'PROCESSING';
+                  const isCompletingThis = completingOrderId === order.id;
                   const cancellationNote = isCancelled
                     ? parseCancellationNote(order.notes)
                     : null;
@@ -994,17 +1077,10 @@ function RecentTransactionsTable({
                       </tr>
 
                       {isExpanded && (
-<<<<<<< Updated upstream
-                        <tr className="bg-canvas">
-                          <td colSpan={showFinancialDetails ? 8 : 6} className="px-5 py-4">
-                            <div className="rounded-xl border border-line bg-white p-4 space-y-3">
-                              <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-secondary pb-2.5 border-b border-line tabular-nums">
-=======
                         <tr className="bg-canvas/75">
                           <td colSpan={showFinancialDetails ? 8 : 6} className="px-4 sm:px-5 py-4">
                             <div className="space-y-3">
                               <div className="flex flex-wrap items-center justify-between gap-2.5 text-sm text-ink-secondary pb-3 border-b border-line tabular-nums">
->>>>>>> Stashed changes
                                 <div className="flex flex-wrap items-center gap-2">
                                   <span>
                                     Kasir:{' '}
@@ -1038,11 +1114,7 @@ function RecentTransactionsTable({
                                   <button
                                     type="button"
                                     onClick={() => handleReprintOrder(order)}
-<<<<<<< Updated upstream
-                                    className="min-h-[36px] cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-white px-2.5 py-1.5 text-xs font-semibold text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
-=======
                                     className="min-h-[44px] cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-ink-muted/75 bg-white px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
->>>>>>> Stashed changes
                                   >
                                     <Printer className="h-3.5 w-3.5" aria-hidden="true" />
                                     <span>Cetak Ulang</span>
@@ -1050,11 +1122,7 @@ function RecentTransactionsTable({
                                   <button
                                     type="button"
                                     onClick={() => void handleCopyOrderReceipt(order)}
-<<<<<<< Updated upstream
-                                    className="min-h-[36px] cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-white px-2.5 py-1.5 text-xs font-semibold text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
-=======
                                     className="min-h-[44px] cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-ink-muted/75 bg-white px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
->>>>>>> Stashed changes
                                   >
                                     {copiedOrderId === order.id ? (
                                       <>
@@ -1068,13 +1136,9 @@ function RecentTransactionsTable({
                                       </>
                                     )}
                                   </button>
-                                  {canCancelOrders && orderStatus === 'COMPLETED' && (
+                                  {canCancelOrders && isInProgress && (
                                     <button
                                       type="button"
-<<<<<<< Updated upstream
-                                      onClick={() => openCancelModal(order)}
-                                      className="min-h-[36px] cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-status-danger-border bg-status-danger-bg px-2.5 py-1.5 text-xs font-semibold text-status-danger-text hover:bg-status-danger-bg active:bg-status-danger-border/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
-=======
                                       disabled={completingOrderId !== null}
                                       onClick={() => void handleCompleteOrder(order)}
                                       className="min-h-[44px] cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-status-success-border bg-status-success-bg px-3 py-2 text-xs font-semibold text-status-success-text hover:bg-status-success-border/45 hover:border-accent active:bg-status-success-border/60 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
@@ -1101,7 +1165,6 @@ function RecentTransactionsTable({
                                       disabled={isCompletingThis}
                                       onClick={() => openCancelModal(order)}
                                       className="min-h-[44px] cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs font-semibold text-status-danger-text hover:bg-status-danger-border/50 hover:border-coffee active:bg-status-danger-border/65 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
->>>>>>> Stashed changes
                                     >
                                       <Ban className="h-3.5 w-3.5" aria-hidden="true" />
                                       <span>Batalkan Transaksi</span>
@@ -1132,11 +1195,7 @@ function RecentTransactionsTable({
                                   return (
                                     <li
                                       key={`${order.id}-${item.menuItemId}-${idx}`}
-<<<<<<< Updated upstream
-                                      className="flex items-start justify-between gap-3 rounded-lg bg-canvas px-3.5 py-2.5 text-sm border border-line/70 tabular-nums"
-=======
                                       className="flex items-start justify-between gap-4 py-2.5 first:pt-0.5 last:pb-0.5 text-sm tabular-nums"
->>>>>>> Stashed changes
                                     >
                                       <div className="space-y-0.5 min-w-0">
                                         <p className="font-semibold text-ink break-words">
@@ -1194,6 +1253,11 @@ function RecentTransactionsTable({
                 ORDER_STATUS_META[orderStatus] ?? ORDER_STATUS_META.COMPLETED;
               const isCancelled = orderStatus === 'CANCELLED';
               const isCompleted = orderStatus === 'COMPLETED';
+              const isInProgress =
+                orderStatus === 'PENDING' ||
+                orderStatus === 'PAID_RESERVED' ||
+                orderStatus === 'PROCESSING';
+              const isCompletingThis = completingOrderId === order.id;
               const cancellationNote = isCancelled
                 ? parseCancellationNote(order.notes)
                 : null;
@@ -1316,11 +1380,7 @@ function RecentTransactionsTable({
                         <button
                           type="button"
                           onClick={() => handleReprintOrder(order)}
-<<<<<<< Updated upstream
-                          className="min-h-[44px] flex-1 cursor-pointer inline-flex items-center justify-center gap-1.5 rounded-lg border border-line-strong bg-white px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
-=======
                           className="min-h-[44px] flex-1 cursor-pointer inline-flex items-center justify-center gap-1.5 rounded-lg border border-ink-muted/75 bg-white px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
->>>>>>> Stashed changes
                         >
                           <Printer className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Cetak Ulang Struk</span>
@@ -1328,11 +1388,7 @@ function RecentTransactionsTable({
                         <button
                           type="button"
                           onClick={() => void handleCopyOrderReceipt(order)}
-<<<<<<< Updated upstream
-                          className="min-h-[44px] flex-1 cursor-pointer inline-flex items-center justify-center gap-1.5 rounded-lg border border-line-strong bg-white px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
-=======
                           className="min-h-[44px] flex-1 cursor-pointer inline-flex items-center justify-center gap-1.5 rounded-lg border border-ink-muted/75 bg-white px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
->>>>>>> Stashed changes
                         >
                           {copiedOrderId === order.id ? (
                             <>
@@ -1348,13 +1404,6 @@ function RecentTransactionsTable({
                         </button>
                       </div>
 
-<<<<<<< Updated upstream
-                      {canCancelOrders && orderStatus === 'COMPLETED' ? (
-                        <button
-                          type="button"
-                          onClick={() => openCancelModal(order)}
-                          className="min-h-[44px] w-full cursor-pointer inline-flex items-center justify-center gap-1.5 rounded-lg border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs font-semibold text-status-danger-text hover:bg-status-danger-bg active:bg-status-danger-border/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
-=======
                       {canCancelOrders && isInProgress ? (
                         <div className="flex flex-col sm:flex-row gap-2">
                           <button
@@ -1393,7 +1442,6 @@ function RecentTransactionsTable({
                           type="button"
                           onClick={() => openCancelModal(order)}
                           className="min-h-[44px] w-full cursor-pointer inline-flex items-center justify-center gap-1.5 rounded-lg border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs font-semibold text-status-danger-text hover:bg-status-danger-border/50 hover:border-coffee active:bg-status-danger-border/65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
->>>>>>> Stashed changes
                         >
                           <Ban className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Batalkan Transaksi</span>
@@ -1546,6 +1594,7 @@ export default function DashboardView() {
     refreshPosData,
     refreshForecasts,
     cancelOrder,
+    completeOrder,
     pushToast,
     updateToast,
   } = useApp();
@@ -1655,13 +1704,13 @@ export default function DashboardView() {
   );
 
   const ingSignature = ingredients
-    .map((i) => `${i.id}:${i.stock}:${i.costPerUnit}`)
+    .map((i) => `${i.id}:${i.stock}:${i.reservedStock ?? 0}:${i.costPerUnit}`)
     .join('|');
   const menuSignature = menuItems
     .map((m) => `${m.id}:${m.price}:${m.recipe.length}`)
     .join('|');
 
-  const dataSyncSignature = `${dashboardStats.totalOrdersCount}:${dashboardStats.completedOrdersCount}:${dashboardStats.totalRevenue}:${orders[0]?.id ?? ''}:${cancelledRecentCount}:${opnameRecords.length}:${opnameRecords[0]?.id ?? ''}:${ingSignature}:${menuSignature}`;
+  const dataSyncSignature = `${dashboardStats.totalOrdersCount}:${dashboardStats.completedOrdersCount}:${dashboardStats.totalRevenue}:${orders[0]?.id ?? ''}:${cancelledRecentCount}:${inProgressRecentCount}:${opnameRecords.length}:${opnameRecords[0]?.id ?? ''}:${ingSignature}:${menuSignature}`;
   const prevDataSyncRef = useRef(dataSyncSignature);
 
   useEffect(() => {
@@ -1740,11 +1789,7 @@ export default function DashboardView() {
       label: 'Laba Kotor',
       value: Math.max(0, financial.grossProfit),
       sharePct: financial.grossMarginPct,
-<<<<<<< Updated upstream
-      color: '#347653',
-=======
       color: '#A7C99B',
->>>>>>> Stashed changes
       formattedValue: formatRupiah(financial.grossProfit),
     },
     {
@@ -1752,11 +1797,7 @@ export default function DashboardView() {
       label: 'Modal Bahan (HPP Resep)',
       value: Math.max(0, financial.totalHPP),
       sharePct: financial.hppRatioPct,
-<<<<<<< Updated upstream
-      color: '#8D5B42',
-=======
       color: '#6B422F',
->>>>>>> Stashed changes
       formattedValue: formatRupiah(financial.totalHPP),
     },
   ];
@@ -1888,11 +1929,7 @@ export default function DashboardView() {
             <button
               type="button"
               onClick={() => setActiveTab('inventory')}
-<<<<<<< Updated upstream
-              className="min-h-[44px] shrink-0 cursor-pointer inline-flex items-center justify-center rounded-xl bg-status-danger-text px-5 py-2 text-sm font-semibold text-white hover:bg-status-danger-text active:bg-coffee-hover focus-visible:outline-2 focus-visible:outline-coffee transition motion-reduce:transition-none self-start md:self-auto"
-=======
               className="min-h-[44px] shrink-0 cursor-pointer inline-flex items-center justify-center rounded-xl bg-status-danger-text px-5 py-2 text-sm font-semibold text-white hover:bg-coffee active:bg-coffee-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coffee transition motion-reduce:transition-none self-start md:self-auto"
->>>>>>> Stashed changes
             >
               Cek Stok Sekarang
             </button>
@@ -2341,11 +2378,7 @@ export default function DashboardView() {
             </div>
           </div>
 
-<<<<<<< Updated upstream
-          <span className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-line-strong bg-white px-4 py-2 text-sm font-semibold text-ink self-start sm:self-center">
-=======
           <span className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-ink-muted/75 bg-white px-4 py-2 text-sm font-semibold text-ink self-start sm:self-center">
->>>>>>> Stashed changes
             <span>{showDetailedAnalytics ? 'Sembunyikan' : 'Tampilkan Semua'}</span>
             {showDetailedAnalytics ? (
               <ChevronUp className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
@@ -2391,6 +2424,7 @@ export default function DashboardView() {
         canCancelOrders={canVoidOrders}
         showFinancialDetails={isFullOwnerView}
         onCancelOrder={cancelOrder}
+        onCompleteOrder={completeOrder}
         onOrderCancelled={handleOrderCancelled}
         pushToast={pushToast}
         updateToast={updateToast}
@@ -2403,11 +2437,7 @@ export default function DashboardView() {
           type="button"
           onClick={() => setShowAuditNotes((prev) => !prev)}
           aria-expanded={showAuditNotes}
-<<<<<<< Updated upstream
-          className="min-h-[44px] cursor-pointer inline-flex items-center gap-2 rounded-xl border border-line-strong bg-white px-4 py-2 text-sm font-semibold text-ink-secondary hover:bg-canvas active:bg-surface-muted focus-visible:outline-2 focus-visible:outline-accent transition motion-reduce:transition-none"
-=======
           className="min-h-[44px] cursor-pointer inline-flex items-center gap-2 rounded-xl border border-ink-muted/75 bg-white px-4 py-2 text-sm font-semibold text-ink-secondary hover:bg-canvas active:bg-surface-muted focus-visible:outline-2 focus-visible:outline-accent transition motion-reduce:transition-none"
->>>>>>> Stashed changes
         >
           <Info className="h-4 w-4 text-ink-muted" aria-hidden="true" />
           <span>Cara Hitung &amp; Catatan Data</span>

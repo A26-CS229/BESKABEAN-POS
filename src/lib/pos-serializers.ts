@@ -8,6 +8,7 @@ import type {
 } from "@/generated/prisma/client";
 import {
   IngredientCategory as PrismaIngredientCategory,
+  OrderChannel as PrismaOrderChannel,
   PaymentMethod as PrismaPaymentMethod,
 } from "@/generated/prisma/enums";
 import { fromPrismaIngredientUnit } from "@/lib/pos-baseline";
@@ -16,6 +17,7 @@ import type {
   IngredientCategory,
   MenuItem,
   Order,
+  OrderChannelLabel,
   OrderStatusValue,
   StockOpnameRecord,
 } from "@/types";
@@ -150,6 +152,19 @@ export function fromPrismaPaymentMethod(
   }
 }
 
+export function fromPrismaOrderChannel(
+  channel: PrismaOrderChannel | null | undefined
+): OrderChannelLabel {
+  switch (channel) {
+    case PrismaOrderChannel.TAKEAWAY:
+      return "Takeaway";
+    case PrismaOrderChannel.ONLINE_DELIVERY:
+      return "Online Delivery";
+    default:
+      return "Dine-in";
+  }
+}
+
 export type IngredientStockStatus = "AMAN" | "MENIPIS" | "HABIS";
 
 export function computeIngredientStatus(
@@ -220,6 +235,8 @@ export function serializeOrder(
     id: row.id,
     timestamp: formatWibDateTime(row.createdAt, true),
     status: row.status as OrderStatusValue,
+    orderChannel: fromPrismaOrderChannel(row.orderChannel),
+    discountAmount: Number(row.discountAmount ?? 0),
     items: row.items.map((it) => ({
       menuItemId: it.menuId,
       menuItemName: it.menuName,

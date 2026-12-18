@@ -105,13 +105,8 @@ export function InfoTooltip({
           className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition motion-reduce:transition-none ${
             dark
               ? isOpen
-<<<<<<< Updated upstream
-                ? 'border-status-warning-border bg-coffee-hover text-brand-highlight'
-                : 'border-ink-secondary bg-coffee-hover text-canvas group-hover:border-status-warning-border group-hover:bg-coffee-hover group-hover:text-brand-highlight'
-=======
                 ? 'border-status-warning-border bg-coffee-hover text-highlight'
                 : 'border-ink-secondary bg-coffee-hover text-canvas group-hover:border-status-warning-border group-hover:bg-coffee-hover group-hover:text-highlight'
->>>>>>> Stashed changes
               : isOpen
                 ? 'border-coffee bg-status-warning-bg text-ink'
                 : 'border-line-strong bg-canvas text-ink-secondary group-hover:border-coffee group-hover:bg-status-warning-bg group-hover:text-ink'
