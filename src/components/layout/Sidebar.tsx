@@ -139,8 +139,8 @@ export default function Sidebar() {
       {/* Desktop Collapsible Sidebar (Expanded 240px by default for clear scanning, collapsible to 72px) */}
       <aside
         aria-label="Navigasi utama"
-        className={`hidden md:flex shrink-0 border-r border-line bg-surface flex-col justify-between sticky top-12 h-[calc(100dvh-3rem)] overflow-y-auto z-30 transition-[width] duration-200 motion-reduce:transition-none ${
-          isCollapsed ? 'w-[72px] px-2 py-3' : 'w-60 px-3 py-3.5'
+        className={`hidden md:flex shrink-0 border-r border-line bg-surface flex-col justify-between sticky top-14 h-[calc(100dvh-3.5rem)] overflow-y-auto z-30 transition-[width] duration-200 motion-reduce:transition-none ${
+          isCollapsed ? 'w-[72px] px-2 py-3.5' : 'w-60 px-3 py-4'
         }`}
       >
         <div className="space-y-3">
@@ -184,10 +184,10 @@ export default function Sidebar() {
                     aria-current={isActive ? 'page' : undefined}
                     aria-label={item.label}
                     title={item.label}
-                    className={`relative flex w-full min-h-[44px] items-center justify-center rounded-lg transition-colors ${
+                    className={`relative flex w-full min-h-[44px] items-center justify-center rounded-xl transition-colors ${
                       isActive
-                        ? 'bg-brand text-brand-text'
-                        : 'text-ink-secondary hover:bg-surface-muted hover:text-ink'
+                        ? 'bg-coffee text-white shadow-xs'
+                        : 'text-ink-secondary hover:bg-canvas hover:text-coffee'
                     }`}
                   >
                     <Icon
@@ -210,9 +210,9 @@ export default function Sidebar() {
                   type="button"
                   onClick={() => handleSelect(item.id)}
                   aria-current={isActive ? 'page' : undefined}
-                  className={`flex w-full min-h-[44px] items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors ${
+                  className={`flex w-full min-h-[44px] items-center gap-3 rounded-xl px-3 py-2 text-left text-sm transition-colors ${
                     isActive
-                      ? 'bg-brand text-brand-text font-semibold'
+                      ? 'bg-coffee text-white font-semibold shadow-xs'
                       : 'text-ink-secondary hover:bg-surface-muted hover:text-ink font-medium'
                   }`}
                 >

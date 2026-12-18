@@ -72,16 +72,16 @@ const TOP_URGENT_STOCK_LIMIT = 5;
 const STOCK_DAYS_MAX = 10;
 
 const PAYMENT_METHOD_COLORS: Record<Order['paymentMethod'], string> = {
-  qris: '#1c1917',
-  cash: '#047857',
-  transfer: '#b45309',
+  qris: '#6B422F',
+  cash: '#347653',
+  transfer: '#8D5B42',
 };
 
-const CARD_CLASS = 'rounded-2xl border border-stone-200 bg-white p-5 sm:p-7';
-const FOCUS_STONE = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900';
+const CARD_CLASS = 'rounded-2xl border border-line bg-white p-5 sm:p-7';
+const FOCUS_STONE = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent';
 const TRANSITION = 'transition motion-reduce:transition-none';
 const PULSE = 'animate-pulse motion-reduce:animate-none';
-const PRIMARY_BTN = `min-h-[44px] w-full sm:w-auto cursor-pointer inline-flex items-center justify-center rounded-xl bg-stone-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-stone-800 active:bg-stone-950 ${FOCUS_STONE} ${TRANSITION} shrink-0`;
+const PRIMARY_BTN = `min-h-[44px] w-full sm:w-auto cursor-pointer inline-flex items-center justify-center rounded-xl bg-coffee px-4 py-2.5 text-sm font-semibold text-white hover:bg-coffee-hover active:bg-coffee ${FOCUS_STONE} ${TRANSITION} shrink-0`;
 
 const SHRINKAGE_META: Record<
   ShrinkageAlertLevel,
@@ -99,27 +99,27 @@ const SHRINKAGE_META: Record<
     label: 'Aman',
     thresholdHint: '<= 2,5%',
     summaryText: 'Takaran resep dan stok fisik masih dalam batas wajar.',
-    badgeClass: 'border-emerald-200 bg-emerald-50 text-emerald-800',
-    valueClass: 'text-emerald-700',
-    panelClass: 'border-emerald-200 bg-emerald-50/60',
+    badgeClass: 'border-status-success-border bg-status-success-bg text-status-success-text',
+    valueClass: 'text-accent',
+    panelClass: 'border-status-success-border bg-status-success-bg/60',
     activeLight: 'green',
   },
   medium: {
     label: 'Perlu Cek Takaran',
     thresholdHint: '2,5% - 3,5%',
     summaryText: 'Periksa kalibrasi takaran bar dan pencatatan bahan terbuang.',
-    badgeClass: 'border-amber-200 bg-amber-50 text-amber-900',
-    valueClass: 'text-amber-800',
-    panelClass: 'border-amber-200 bg-amber-50/60',
+    badgeClass: 'border-status-warning-border bg-status-warning-bg text-ink',
+    valueClass: 'text-coffee',
+    panelClass: 'border-status-warning-border bg-status-warning-bg/60',
     activeLight: 'amber',
   },
   high: {
     label: 'Prioritas Tinggi',
     thresholdHint: '> 3,5%',
     summaryText: 'Segera audit stok fisik dan sumber kebocoran pada bahan utama.',
-    badgeClass: 'border-rose-200 bg-rose-50 text-rose-800',
-    valueClass: 'text-rose-700',
-    panelClass: 'border-rose-200 bg-rose-50/60',
+    badgeClass: 'border-status-danger-border bg-status-danger-bg text-status-danger-text',
+    valueClass: 'text-status-danger-text',
+    panelClass: 'border-status-danger-border bg-status-danger-bg/60',
     activeLight: 'red',
   },
 };
@@ -160,11 +160,11 @@ function formatChannelDeductionNote(channel: AnalyticsChannelBreakdown): string 
 
 function getStockStatusTone(row: StockHealthRow, mode: StockChartMode): StockTone {
   const tones = {
-    critical: { bar: '#be123c', text: 'text-rose-700', badge: 'border-rose-200 bg-rose-50 text-rose-800', tag: 'Kritis' },
-    low: { bar: '#b45309', text: 'text-amber-800', badge: 'border-amber-200 bg-amber-50 text-amber-900', tag: 'Menipis' },
-    warning: { bar: '#b45309', text: 'text-amber-800', badge: 'border-amber-200 bg-amber-50 text-amber-900', tag: 'Waspada' },
-    safe: { bar: '#047857', text: 'text-emerald-800', badge: 'border-emerald-200 bg-emerald-50 text-emerald-800', tag: 'Aman' },
-    unknown: { bar: '#57534e', text: 'text-stone-700', badge: 'border-stone-300 bg-stone-100 text-stone-700', tag: 'Belum terukur' },
+    critical: { bar: '#4A2516', text: 'text-status-danger-text', badge: 'border-status-danger-border bg-status-danger-bg text-status-danger-text', tag: 'Kritis' },
+    low: { bar: '#8D5B42', text: 'text-coffee', badge: 'border-status-warning-border bg-status-warning-bg text-ink', tag: 'Menipis' },
+    warning: { bar: '#8D5B42', text: 'text-coffee', badge: 'border-status-warning-border bg-status-warning-bg text-ink', tag: 'Waspada' },
+    safe: { bar: '#347653', text: 'text-status-success-text', badge: 'border-status-success-border bg-status-success-bg text-status-success-text', tag: 'Aman' },
+    unknown: { bar: '#6B4D3E', text: 'text-ink-secondary', badge: 'border-line-strong bg-surface-muted text-ink-secondary', tag: 'Belum terukur' },
   };
   if (mode === 'rop') {
     return row.severity === 'emergency' ? tones.critical : row.severity === 'low' ? tones.low : tones.safe;
@@ -219,7 +219,7 @@ function SegmentedControl<T extends string>({
 }) {
   return (
     <div
-      className={`rounded-xl bg-stone-100 p-1 border border-stone-200 ${containerClassName}`}
+      className={`rounded-xl bg-surface-muted p-1 border border-line ${containerClassName}`}
       role="group"
       aria-label={ariaLabel}
     >
@@ -227,12 +227,12 @@ function SegmentedControl<T extends string>({
         const isActive = value === opt.value;
         const activeClass =
           variant === 'dark'
-            ? 'bg-stone-900 text-white shadow-xs'
-            : 'bg-white text-stone-900 shadow-xs';
+            ? 'bg-coffee text-white shadow-xs'
+            : 'bg-white text-ink shadow-xs';
         const idleClass =
           variant === 'dark'
-            ? 'text-stone-700 hover:bg-white hover:text-stone-900 active:bg-stone-200/70'
-            : 'text-stone-700 hover:text-stone-900 active:bg-stone-200/70';
+            ? 'text-ink-secondary hover:bg-white hover:text-ink active:bg-surface-hover/70'
+            : 'text-ink-secondary hover:text-ink active:bg-surface-hover/70';
         return (
           <button
             key={opt.value}
@@ -255,10 +255,10 @@ function ComparisonDeltaPill({ delta, label }: { delta: number | null; label: st
   if (delta === null || !Number.isFinite(delta)) return null;
   const tone =
     delta > 0
-      ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+      ? 'border-status-success-border bg-status-success-bg text-status-success-text'
       : delta < 0
-        ? 'border-rose-200 bg-rose-50 text-rose-800'
-        : 'border-stone-200 bg-stone-100 text-stone-700';
+        ? 'border-status-danger-border bg-status-danger-bg text-status-danger-text'
+        : 'border-line bg-surface-muted text-ink-secondary';
 
   return (
     <span className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-xs font-bold ${tone}`}>
@@ -273,7 +273,7 @@ function CardFooterAction({
   summary,
   buttonLabel,
   onClick,
-  summaryClassName = 'text-xs sm:text-sm text-stone-600',
+  summaryClassName = 'text-xs sm:text-sm text-ink-muted',
 }: {
   summary: React.ReactNode;
   buttonLabel: string;
@@ -281,7 +281,7 @@ function CardFooterAction({
   summaryClassName?: string;
 }) {
   return (
-    <div className="mt-5 pt-4 border-t border-stone-200 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+    <div className="mt-5 pt-4 border-t border-line flex flex-col sm:flex-row sm:items-center justify-between gap-3">
       <p className={summaryClassName}>{summary}</p>
       <button type="button" onClick={onClick} className={PRIMARY_BTN}>
         {buttonLabel}
@@ -304,16 +304,16 @@ function EmptyCardState({
   actionClassName?: string;
 }) {
   return (
-    <div className="mt-6 flex flex-col items-center justify-center rounded-xl border border-dashed border-stone-300 px-4 py-12 text-center">
+    <div className="mt-6 flex flex-col items-center justify-center rounded-xl border border-dashed border-line-strong px-4 py-12 text-center">
       {icon}
-      <p className="text-base font-semibold text-stone-800">{message}</p>
+      <p className="text-base font-semibold text-ink">{message}</p>
       {actionLabel && onAction && (
         <button
           type="button"
           onClick={onAction}
           className={
             actionClassName ??
-            `mt-4 min-h-[44px] cursor-pointer rounded-xl bg-stone-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-stone-800 active:bg-stone-950 ${FOCUS_STONE} ${TRANSITION}`
+            `mt-4 min-h-[44px] cursor-pointer rounded-xl bg-coffee px-4 py-2.5 text-sm font-semibold text-white hover:bg-coffee-hover active:bg-coffee ${FOCUS_STONE} ${TRANSITION}`
           }
         >
           {actionLabel}
@@ -329,40 +329,40 @@ function AnalyticsLoadingSkeleton() {
       <div className={`${CARD_CLASS} space-y-5`}>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-2">
-            <div className={`h-6 w-56 rounded-lg bg-stone-200 ${PULSE}`} />
-            <div className={`h-4 w-72 rounded-lg bg-stone-100 ${PULSE}`} />
+            <div className={`h-6 w-56 rounded-lg bg-surface-hover ${PULSE}`} />
+            <div className={`h-4 w-72 rounded-lg bg-surface-muted ${PULSE}`} />
           </div>
-          <div className={`h-7 w-40 rounded-lg bg-stone-100 ${PULSE}`} />
+          <div className={`h-7 w-40 rounded-lg bg-surface-muted ${PULSE}`} />
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-stone-100">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-line">
           {[0, 1, 2].map((i) => (
             <div key={i} className="space-y-2">
-              <div className={`h-4 w-28 rounded bg-stone-100 ${PULSE}`} />
-              <div className={`h-8 w-44 rounded-lg bg-stone-200 ${PULSE}`} />
-              <div className={`h-3.5 w-36 rounded bg-stone-100 ${PULSE}`} />
+              <div className={`h-4 w-28 rounded bg-surface-muted ${PULSE}`} />
+              <div className={`h-8 w-44 rounded-lg bg-surface-hover ${PULSE}`} />
+              <div className={`h-3.5 w-36 rounded bg-surface-muted ${PULSE}`} />
             </div>
           ))}
         </div>
-        <div className={`h-56 w-full rounded-xl bg-stone-100 ${PULSE}`} />
-        <div className={`h-12 w-full rounded-xl bg-stone-100 ${PULSE}`} />
+        <div className={`h-56 w-full rounded-xl bg-surface-muted ${PULSE}`} />
+        <div className={`h-12 w-full rounded-xl bg-surface-muted ${PULSE}`} />
       </div>
 
       <div className={CARD_CLASS}>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
           <div className="lg:col-span-7 space-y-3">
-            <div className={`h-6 w-52 rounded-lg bg-stone-200 ${PULSE}`} />
-            <div className={`h-48 w-full rounded-xl bg-stone-100 ${PULSE}`} />
+            <div className={`h-6 w-52 rounded-lg bg-surface-hover ${PULSE}`} />
+            <div className={`h-48 w-full rounded-xl bg-surface-muted ${PULSE}`} />
           </div>
           <div className="lg:col-span-5 space-y-4">
-            <div className={`h-24 w-full rounded-xl bg-stone-100 ${PULSE}`} />
-            <div className={`h-24 w-full rounded-xl bg-stone-100 ${PULSE}`} />
+            <div className={`h-24 w-full rounded-xl bg-surface-muted ${PULSE}`} />
+            <div className={`h-24 w-full rounded-xl bg-surface-muted ${PULSE}`} />
           </div>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className={`h-72 rounded-2xl border border-stone-200 bg-white p-6 ${PULSE}`} />
-        <div className={`h-72 rounded-2xl border border-stone-200 bg-white p-6 ${PULSE}`} />
+        <div className={`h-72 rounded-2xl border border-line bg-white p-6 ${PULSE}`} />
+        <div className={`h-72 rounded-2xl border border-line bg-white p-6 ${PULSE}`} />
       </div>
     </div>
   );
@@ -452,25 +452,25 @@ function FinanceTrendCard({ analytics }: { analytics: OwnerDashboardAnalytics })
         tooltipLabel="Penjelasan cara hitung untung bersih"
         tooltipContent="Untung Bersih dihitung dari Total Penjualan (pesanan selesai setelah diskon) dikurangi modal bahan sesuai takaran resep, komisi Online Delivery 20% dari penjualan kotor, dan biaya kemasan tambahan (Rp 1.000 untuk Takeaway, Rp 1.500 untuk Online Delivery). Angka ini belum memotong biaya tetap seperti sewa, listrik, gaji, serta kebocoran bahan."
         actions={
-          <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm font-semibold text-stone-700">
-            <LegendItem swatchClass="h-1 w-5 rounded-full bg-stone-900" label="Total Penjualan" />
-            <LegendItem swatchClass="h-1 w-5 rounded-full bg-emerald-700" label="Untung Bersih" />
+          <div className="flex flex-wrap items-center gap-4 text-xs sm:text-sm font-semibold text-ink-secondary">
+            <LegendItem swatchClass="h-1 w-5 rounded-full bg-coffee" label="Total Penjualan" />
+            <LegendItem swatchClass="h-1 w-5 rounded-full bg-brand" label="Untung Bersih" />
           </div>
         }
       />
 
-      <div className="mt-5 grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-stone-200 py-4 border-y border-stone-200 tabular-nums">
+      <div className="mt-5 grid grid-cols-1 md:grid-cols-3 divide-y md:divide-y-0 md:divide-x divide-line py-4 border-y border-line tabular-nums">
         <div className="pb-4 md:pb-0 md:pr-6 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="text-sm font-semibold text-stone-700">Total Penjualan</p>
+            <p className="text-sm font-semibold text-ink-secondary">Total Penjualan</p>
             {previousComparison && (
               <ComparisonDeltaPill delta={previousComparison.netRevenueDeltaPct} label={previousComparison.label} />
             )}
           </div>
-          <p className="mt-1.5 text-2xl sm:text-3xl font-bold tracking-tight text-stone-900">
+          <p className="mt-1.5 text-2xl sm:text-3xl font-bold tracking-tight text-ink">
             {formatRupiah(summary.netRevenue)}
           </p>
-          <p className="mt-1 text-xs sm:text-sm text-stone-600">
+          <p className="mt-1 text-xs sm:text-sm text-ink-muted">
             {summary.completedOrders.toLocaleString('id-ID')} pesanan selesai &middot; rata-rata{' '}
             {formatRupiah(summary.avgOrderValue)}
           </p>
@@ -478,22 +478,22 @@ function FinanceTrendCard({ analytics }: { analytics: OwnerDashboardAnalytics })
 
         <div className="py-4 md:py-0 md:px-6 min-w-0">
           <div className="flex flex-wrap items-center gap-2">
-            <p className="text-sm font-semibold text-stone-700">Untung Bersih</p>
+            <p className="text-sm font-semibold text-ink-secondary">Untung Bersih</p>
             {previousComparison && (
               <ComparisonDeltaPill delta={previousComparison.netProfitDeltaPct} label={previousComparison.label} />
             )}
           </div>
           <p
             className={`mt-1.5 text-2xl sm:text-3xl font-bold tracking-tight ${
-              summary.netProfit < 0 ? 'text-rose-700' : 'text-emerald-700'
+              summary.netProfit < 0 ? 'text-status-danger-text' : 'text-accent'
             }`}
           >
             {formatRupiah(summary.netProfit)}
           </p>
-          <p className="mt-1 text-xs sm:text-sm text-stone-600">
+          <p className="mt-1 text-xs sm:text-sm text-ink-muted">
             <strong
               className={`font-semibold ${
-                summary.netMarginPct < 0 ? 'text-rose-700' : 'text-emerald-800'
+                summary.netMarginPct < 0 ? 'text-status-danger-text' : 'text-status-success-text'
               }`}
             >
               {formatPercent(summary.netMarginPct)}
@@ -503,11 +503,11 @@ function FinanceTrendCard({ analytics }: { analytics: OwnerDashboardAnalytics })
         </div>
 
         <div className="pt-4 md:pt-0 md:pl-6 min-w-0">
-          <p className="text-sm font-semibold text-stone-700">Potongan Komisi &amp; Kemasan</p>
-          <p className="mt-1.5 text-2xl sm:text-3xl font-bold tracking-tight text-amber-800">
+          <p className="text-sm font-semibold text-ink-secondary">Potongan Komisi &amp; Kemasan</p>
+          <p className="mt-1.5 text-2xl sm:text-3xl font-bold tracking-tight text-coffee">
             {formatCompactRupiah(summary.platformCommission + summary.packagingExtraCost)}
           </p>
-          <p className="mt-1 text-xs sm:text-sm text-stone-600">
+          <p className="mt-1 text-xs sm:text-sm text-ink-muted">
             Komisi {formatCompactRupiah(summary.platformCommission)} &middot; Kemasan{' '}
             {formatCompactRupiah(summary.packagingExtraCost)}
           </p>
@@ -528,12 +528,12 @@ function FinanceTrendCard({ analytics }: { analytics: OwnerDashboardAnalytics })
             >
               <defs>
                 <linearGradient id={`rev-fill-${chartUid}`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#1c1917" stopOpacity="0.11" />
-                  <stop offset="100%" stopColor="#1c1917" stopOpacity="0.01" />
+                  <stop offset="0%" stopColor="#6B422F" stopOpacity="0.11" />
+                  <stop offset="100%" stopColor="#6B422F" stopOpacity="0.01" />
                 </linearGradient>
                 <linearGradient id={`profit-fill-${chartUid}`} x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#047857" stopOpacity="0.16" />
-                  <stop offset="100%" stopColor="#047857" stopOpacity="0.01" />
+                  <stop offset="0%" stopColor="#347653" stopOpacity="0.16" />
+                  <stop offset="100%" stopColor="#347653" stopOpacity="0.01" />
                 </linearGradient>
               </defs>
 
@@ -541,12 +541,12 @@ function FinanceTrendCard({ analytics }: { analytics: OwnerDashboardAnalytics })
                 <g key={idx}>
                   <line
                     x1={chart.padLeft} y1={tick.y} x2={chart.width - chart.padRight} y2={tick.y}
-                    stroke={idx === 0 ? '#d6d3d1' : '#e7e5e4'}
+                    stroke={idx === 0 ? '#CFC3AC' : '#E4DCCB'}
                     strokeWidth={idx === 0 ? 1.25 : 1}
                     strokeDasharray={idx === 0 ? undefined : '4 4'}
                   />
                   <text
-                    x={chart.padLeft - 10} y={tick.y + 4} textAnchor="end" fill="#57534e"
+                    x={chart.padLeft - 10} y={tick.y + 4} textAnchor="end" fill="#6B4D3E"
                     fontSize="12" fontWeight="600" style={{ fontVariantNumeric: 'tabular-nums' }}
                   >
                     {formatAxisRupiah(tick.value)}
@@ -559,8 +559,8 @@ function FinanceTrendCard({ analytics }: { analytics: OwnerDashboardAnalytics })
 
               {chart.points.length > 1 && (
                 <>
-                  <path d={chart.revLinePath} fill="none" stroke="#1c1917" strokeWidth="2.75" strokeLinecap="round" strokeLinejoin="round" />
-                  <path d={chart.profitLinePath} fill="none" stroke="#047857" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
+                  <path d={chart.revLinePath} fill="none" stroke="#6B422F" strokeWidth="2.75" strokeLinecap="round" strokeLinejoin="round" />
+                  <path d={chart.profitLinePath} fill="none" stroke="#347653" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" />
                 </>
               )}
 
@@ -579,18 +579,18 @@ function FinanceTrendCard({ analytics }: { analytics: OwnerDashboardAnalytics })
                 return (
                   <g key={p.pt.key}>
                     {isActive && (
-                      <line x1={p.x} y1={chart.padTop} x2={p.x} y2={chart.baselineY} stroke="#78716c" strokeWidth="1.25" strokeDasharray="3 3" />
+                      <line x1={p.x} y1={chart.padTop} x2={p.x} y2={chart.baselineY} stroke="#8A6D5E" strokeWidth="1.25" strokeDasharray="3 3" />
                     )}
 
                     {(isActive || chart.points.length <= 14) && (
                       <>
-                        <circle cx={p.x} cy={p.revY} r={isActive ? 5.5 : 3.5} fill={isActive ? '#1c1917' : '#ffffff'} stroke="#1c1917" strokeWidth={isActive ? 2.5 : 2} />
-                        <circle cx={p.x} cy={p.profitY} r={isActive ? 5.5 : 3.5} fill={isActive ? '#047857' : '#ffffff'} stroke="#047857" strokeWidth={isActive ? 2.5 : 2} />
+                        <circle cx={p.x} cy={p.revY} r={isActive ? 5.5 : 3.5} fill={isActive ? '#6B422F' : '#ffffff'} stroke="#6B422F" strokeWidth={isActive ? 2.5 : 2} />
+                        <circle cx={p.x} cy={p.profitY} r={isActive ? 5.5 : 3.5} fill={isActive ? '#347653' : '#ffffff'} stroke="#347653" strokeWidth={isActive ? 2.5 : 2} />
                       </>
                     )}
 
                     {showLabel && (
-                      <text x={p.x} y={chart.height - 12} textAnchor="middle" fill={isActive ? '#1c1917' : '#57534e'} fontSize="12" fontWeight={isActive ? '700' : '500'}>
+                      <text x={p.x} y={chart.height - 12} textAnchor="middle" fill={isActive ? '#6B422F' : '#6B4D3E'} fontSize="12" fontWeight={isActive ? '700' : '500'}>
                         {p.pt.label}
                       </text>
                     )}
@@ -600,7 +600,7 @@ function FinanceTrendCard({ analytics }: { analytics: OwnerDashboardAnalytics })
                       width={rectW} height={chart.plotH + 22} rx="6" fill="transparent"
                       tabIndex={0} role="button" aria-pressed={selectedKey === p.pt.key}
                       aria-label={`${p.pt.fullLabel}: Penjualan ${formatRupiah(p.pt.netRevenue)}, Untung Bersih ${formatRupiah(p.pt.netProfit)}, ${p.pt.ordersCount} pesanan`}
-                      className="cursor-pointer focus:outline-none focus-visible:stroke-stone-900 focus-visible:stroke-2"
+                      className="cursor-pointer focus:outline-none focus-visible:stroke-coffee focus-visible:stroke-2"
                       onMouseEnter={() => setHoveredKey(p.pt.key)}
                       onFocus={() => setHoveredKey(p.pt.key)}
                       onBlur={() => setHoveredKey(null)}
@@ -616,30 +616,30 @@ function FinanceTrendCard({ analytics }: { analytics: OwnerDashboardAnalytics })
           {activePoint && (
             <div
               aria-live="polite"
-              className="mt-4 rounded-xl bg-stone-50 border border-stone-200 px-4 py-3.5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-sm tabular-nums"
+              className="mt-4 rounded-xl bg-canvas border border-line px-4 py-3.5 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-sm tabular-nums"
             >
               <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5">
-                <span className="font-bold text-stone-900">{activePoint.fullLabel}</span>
+                <span className="font-bold text-ink">{activePoint.fullLabel}</span>
                 {[
-                  { label: 'Penjualan', val: formatRupiah(activePoint.netRevenue), cls: 'text-stone-900' },
+                  { label: 'Penjualan', val: formatRupiah(activePoint.netRevenue), cls: 'text-ink' },
                   {
                     label: 'Untung Kotor',
                     val: formatRupiah(activePoint.grossProfit),
-                    cls: activePoint.grossProfit < 0 ? 'text-rose-700' : 'text-stone-800',
+                    cls: activePoint.grossProfit < 0 ? 'text-status-danger-text' : 'text-ink',
                   },
                   {
                     label: 'Untung Bersih',
                     val: formatRupiah(activePoint.netProfit),
-                    cls: activePoint.netProfit < 0 ? 'text-rose-700' : 'text-emerald-700',
+                    cls: activePoint.netProfit < 0 ? 'text-status-danger-text' : 'text-accent',
                   },
-                  { label: 'Jumlah Pesanan', val: activePoint.ordersCount.toLocaleString('id-ID'), cls: 'text-stone-900' },
+                  { label: 'Jumlah Pesanan', val: activePoint.ordersCount.toLocaleString('id-ID'), cls: 'text-ink' },
                 ].map((m) => (
-                  <span key={m.label} className="text-stone-700">
+                  <span key={m.label} className="text-ink-secondary">
                     {m.label}: <strong className={`font-bold ${m.cls}`}>{m.val}</strong>
                   </span>
                 ))}
               </div>
-              <span className="text-xs text-stone-600">
+              <span className="text-xs text-ink-muted">
                 {analytics.granularity === 'day'
                   ? 'Arahkan atau klik titik grafik untuk lihat tanggal lain'
                   : 'Arahkan atau klik titik grafik untuk lihat bulan lain'}
@@ -721,9 +721,9 @@ function PeakHoursAndDayPatternsCard({ analytics }: { analytics: OwnerDashboardA
             title="Jam Ramai & Pola Hari"
             subtitle={
               hasPeakOrderData ? (
-                <span className="text-stone-700">
+                <span className="text-ink-secondary">
                   Jam paling ramai sekitar{' '}
-                  <strong className="font-bold text-amber-800">{dayPatterns.peakHourRangeLabel}</strong>
+                  <strong className="font-bold text-coffee">{dayPatterns.peakHourRangeLabel}</strong>
                 </span>
               ) : (
                 `Belum ada data transaksi pada periode ${analytics.periodLabel}.`
@@ -737,9 +737,9 @@ function PeakHoursAndDayPatternsCard({ analytics }: { analytics: OwnerDashboardA
             <EmptyCardState message={`Belum ada distribusi jam ramai pada periode ${analytics.periodLabel}.`} />
           ) : (
             <>
-              <div className="mt-4 flex flex-wrap items-center gap-4 text-xs font-semibold text-stone-700">
-                <LegendItem swatchClass="h-2.5 w-2.5 rounded-sm bg-amber-700" label="Jam Puncak" />
-                <LegendItem swatchClass="h-2.5 w-2.5 rounded-sm border border-stone-500 bg-stone-400" label="Jam Normal" />
+              <div className="mt-4 flex flex-wrap items-center gap-4 text-xs font-semibold text-ink-secondary">
+                <LegendItem swatchClass="h-2.5 w-2.5 rounded-sm bg-coffee" label="Jam Puncak" />
+                <LegendItem swatchClass="h-2.5 w-2.5 rounded-sm border border-ink-muted bg-line-strong" label="Jam Normal" />
               </div>
 
               <div className="mt-3 w-full overflow-hidden">
@@ -750,12 +750,12 @@ function PeakHoursAndDayPatternsCard({ analytics }: { analytics: OwnerDashboardA
                   className="w-full h-auto block select-none"
                   onMouseLeave={() => setHoveredHour(null)}
                 >
-                  <line x1={10} y1={peakChart.baselineY} x2={peakChart.width - 10} y2={peakChart.baselineY} stroke="#d6d3d1" strokeWidth="1.25" />
+                  <line x1={10} y1={peakChart.baselineY} x2={peakChart.width - 10} y2={peakChart.baselineY} stroke="#CFC3AC" strokeWidth="1.25" />
 
                   {peakChart.bars.map((b) => {
                     const isActive = activePeakHour?.hour === b.item.hour;
-                    const fill = b.isPeak ? (isActive ? '#92400e' : '#b45309') : isActive ? '#57534e' : '#a8a29e';
-                    const stroke = b.isPeak ? '#92400e' : isActive ? '#1c1917' : '#78716c';
+                    const fill = b.isPeak ? (isActive ? '#6B422F' : '#8D5B42') : isActive ? '#6B4D3E' : '#B3A286';
+                    const stroke = b.isPeak ? '#6B422F' : isActive ? '#6B422F' : '#8A6D5E';
                     const shortHour = String(b.item.hour).padStart(2, '0');
 
                     return (
@@ -763,7 +763,7 @@ function PeakHoursAndDayPatternsCard({ analytics }: { analytics: OwnerDashboardA
                         {(isActive || b.isPeak) && b.item.ordersCount > 0 && (
                           <text
                             x={b.centerX} y={Math.max(14, b.y - 7)} textAnchor="middle"
-                            fill={isActive ? '#1c1917' : '#92400e'} fontSize="11" fontWeight="700"
+                            fill={isActive ? '#6B422F' : '#6B422F'} fontSize="11" fontWeight="700"
                             style={{ fontVariantNumeric: 'tabular-nums' }}
                           >
                             {b.item.ordersCount.toLocaleString('id-ID')}
@@ -778,7 +778,7 @@ function PeakHoursAndDayPatternsCard({ analytics }: { analytics: OwnerDashboardA
 
                         <text
                           x={b.centerX} y={peakChart.height - 10} textAnchor="middle"
-                          fill={isActive ? '#1c1917' : '#57534e'} fontSize="12"
+                          fill={isActive ? '#6B422F' : '#6B4D3E'} fontSize="12"
                           fontWeight={isActive || b.isPeak ? '700' : '500'}
                           style={{ fontVariantNumeric: 'tabular-nums' }}
                         >
@@ -789,7 +789,7 @@ function PeakHoursAndDayPatternsCard({ analytics }: { analytics: OwnerDashboardA
                           x={b.centerX - b.slotW / 2} y={8} width={b.slotW} height={peakChart.height - 12} rx="6"
                           fill="transparent" tabIndex={0} role="button" aria-pressed={selectedHour === b.item.hour}
                           aria-label={`Pukul ${shortHour}:00 WIB, ${b.item.ordersCount.toLocaleString('id-ID')} pesanan, rata-rata ${formatDecimal(b.item.avgOrdersPerActiveDay, 1)} pesanan per hari, omzet ${formatRupiah(b.item.netRevenue)}`}
-                          className="cursor-pointer focus:outline-none focus-visible:stroke-stone-900 focus-visible:stroke-2"
+                          className="cursor-pointer focus:outline-none focus-visible:stroke-coffee focus-visible:stroke-2"
                           onMouseEnter={() => setHoveredHour(b.item.hour)}
                           onFocus={() => setHoveredHour(b.item.hour)}
                           onBlur={() => setHoveredHour(null)}
@@ -805,17 +805,17 @@ function PeakHoursAndDayPatternsCard({ analytics }: { analytics: OwnerDashboardA
               {activePeakHour && (
                 <div
                   aria-live="polite"
-                  className="mt-3 rounded-xl bg-stone-50 border border-stone-200 px-4 py-3 text-sm text-stone-700 flex flex-wrap items-center justify-between gap-2 tabular-nums"
+                  className="mt-3 rounded-xl bg-canvas border border-line px-4 py-3 text-sm text-ink-secondary flex flex-wrap items-center justify-between gap-2 tabular-nums"
                 >
                   <span>
                     Pukul{' '}
-                    <strong className="font-bold text-stone-900">
+                    <strong className="font-bold text-ink">
                       {String(activePeakHour.hour).padStart(2, '0')}:00 - {String((activePeakHour.hour + 1) === 24 ? 24 : (activePeakHour.hour + 1) % 24).padStart(2, '0')}:00 WIB
                     </strong>
-                    : <strong className="font-bold text-stone-900">{activePeakHour.ordersCount.toLocaleString('id-ID')} pesanan</strong>{' '}
+                    : <strong className="font-bold text-ink">{activePeakHour.ordersCount.toLocaleString('id-ID')} pesanan</strong>{' '}
                     (rata-rata {formatDecimal(activePeakHour.avgOrdersPerActiveDay, 1)}/hari)
                   </span>
-                  <span className="font-semibold text-stone-900">
+                  <span className="font-semibold text-ink">
                     Omzet {formatCompactRupiah(activePeakHour.netRevenue)}
                   </span>
                 </div>
@@ -824,20 +824,20 @@ function PeakHoursAndDayPatternsCard({ analytics }: { analytics: OwnerDashboardA
           )}
         </div>
 
-        <div className="min-w-0 lg:border-l lg:border-stone-200 lg:pl-7 divide-y divide-stone-200">
+        <div className="min-w-0 lg:border-l lg:border-line lg:pl-7 divide-y divide-line">
           <div className="pb-6">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
-              <h4 className="text-sm font-bold text-stone-900">Akhir Pekan vs Hari Kerja</h4>
-              <span className="text-xs font-semibold text-stone-600">Ramai: {weekendRangeLabel}</span>
+              <h4 className="text-sm font-bold text-ink">Akhir Pekan vs Hari Kerja</h4>
+              <span className="text-xs font-semibold text-ink-muted">Ramai: {weekendRangeLabel}</span>
             </div>
 
             <p
               className={`mt-2 text-2xl font-bold tracking-tight tabular-nums ${
                 !hasBothDaySides
-                  ? 'text-stone-600'
+                  ? 'text-ink-muted'
                   : dayPatterns.weekendLiftPct > 0
-                    ? 'text-amber-800'
-                    : 'text-stone-800'
+                    ? 'text-coffee'
+                    : 'text-ink'
               }`}
             >
               {!hasDayPatternData
@@ -850,9 +850,9 @@ function PeakHoursAndDayPatternsCard({ analytics }: { analytics: OwnerDashboardA
                       ? `${formatSignedPercent(dayPatterns.weekendLiftPct)} dibanding hari kerja`
                       : 'Setara dengan hari kerja'}
             </p>
-            <p className="mt-1 text-sm text-stone-600 tabular-nums">
+            <p className="mt-1 text-sm text-ink-muted tabular-nums">
               Rata-rata{' '}
-              <strong className="font-semibold text-stone-900">
+              <strong className="font-semibold text-ink">
                 {formatDecimal(dayPatterns.weekendAvgOrders, 1)} pesanan/hari
               </strong>{' '}
               vs {formatDecimal(dayPatterns.weekdayAvgOrders, 1)} di hari kerja.
@@ -867,14 +867,14 @@ function PeakHoursAndDayPatternsCard({ analytics }: { analytics: OwnerDashboardA
                     className="flex flex-col items-center gap-1.5 tabular-nums"
                     title={`${day.label}: rata-rata ${formatDecimal(day.avgDailyOrders, 1)} pesanan/hari (${formatCompactRupiah(day.avgDailyRevenue)}/hari)`}
                   >
-                    <span className="text-xs font-semibold text-stone-700">{formatDecimal(day.avgDailyOrders, 0)}</span>
+                    <span className="text-xs font-semibold text-ink-secondary">{formatDecimal(day.avgDailyOrders, 0)}</span>
                     <div className="w-full h-14 flex items-end justify-center">
                       <div
-                        className={`w-full max-w-[28px] rounded-t-md ${day.isWeekend ? 'bg-amber-700' : 'bg-stone-400 border border-stone-500/60'}`}
+                        className={`w-full max-w-[28px] rounded-t-md ${day.isWeekend ? 'bg-coffee' : 'bg-line-strong border border-ink-muted/60'}`}
                         style={{ height: `${heightPct}%` }}
                       />
                     </div>
-                    <span className={`text-xs font-semibold ${day.isWeekend ? 'text-amber-800' : 'text-stone-600'}`}>{day.label}</span>
+                    <span className={`text-xs font-semibold ${day.isWeekend ? 'text-coffee' : 'text-ink-muted'}`}>{day.label}</span>
                   </div>
                 );
               })}
@@ -882,16 +882,16 @@ function PeakHoursAndDayPatternsCard({ analytics }: { analytics: OwnerDashboardA
           </div>
 
           <div className="pt-6">
-            <h4 className="text-sm font-bold text-stone-900">Periode Tanggal Gajian (Tgl 25 - 5)</h4>
+            <h4 className="text-sm font-bold text-ink">Periode Tanggal Gajian (Tgl 25 - 5)</h4>
             <p
               className={`mt-2 text-2xl font-bold tracking-tight tabular-nums ${
                 !hasBothPaydaySides
-                  ? 'text-stone-600'
+                  ? 'text-ink-muted'
                   : dayPatterns.paydayLiftPct > 0
-                    ? 'text-emerald-700'
+                    ? 'text-accent'
                     : dayPatterns.paydayLiftPct < 0
-                      ? 'text-rose-700'
-                      : 'text-stone-800'
+                      ? 'text-status-danger-text'
+                      : 'text-ink'
               }`}
             >
               {!hasPaydayData
@@ -902,9 +902,9 @@ function PeakHoursAndDayPatternsCard({ analytics }: { analytics: OwnerDashboardA
                     ? 'Setara dengan hari biasa'
                     : `${formatSignedPercent(dayPatterns.paydayLiftPct)} dibanding hari biasa`}
             </p>
-            <p className="mt-1 text-sm text-stone-600 tabular-nums">
+            <p className="mt-1 text-sm text-ink-muted tabular-nums">
               Rata-rata{' '}
-              <strong className="font-semibold text-stone-900">
+              <strong className="font-semibold text-ink">
                 {formatDecimal(dayPatterns.paydayAvgOrders, 1)} pesanan/hari
               </strong>{' '}
               saat gajian vs {formatDecimal(dayPatterns.normalDayAvgOrders, 1)} di hari biasa.
@@ -915,16 +915,16 @@ function PeakHoursAndDayPatternsCard({ analytics }: { analytics: OwnerDashboardA
                 {
                   label: 'Tgl Gajian (25 - 5)',
                   val: dayPatterns.paydayAvgOrders,
-                  labelCls: 'font-semibold text-stone-800',
-                  valCls: 'font-bold text-emerald-700',
-                  barCls: 'bg-emerald-700',
+                  labelCls: 'font-semibold text-ink',
+                  valCls: 'font-bold text-accent',
+                  barCls: 'bg-brand',
                 },
                 {
                   label: 'Hari Biasa (6 - 24)',
                   val: dayPatterns.normalDayAvgOrders,
-                  labelCls: 'font-medium text-stone-700',
-                  valCls: 'font-semibold text-stone-700',
-                  barCls: 'bg-stone-500',
+                  labelCls: 'font-medium text-ink-secondary',
+                  valCls: 'font-semibold text-ink-secondary',
+                  barCls: 'bg-ink-muted',
                 },
               ].map((row) => (
                 <div key={row.label} className="space-y-1">
@@ -935,7 +935,7 @@ function PeakHoursAndDayPatternsCard({ analytics }: { analytics: OwnerDashboardA
                   <HorizontalMetricBar
                     valuePct={row.val > 0 ? Math.max(8, (row.val / maxPaydayBar) * 100) : 0}
                     barClassName={row.barCls}
-                    trackClassName="bg-stone-100"
+                    trackClassName="bg-surface-muted"
                   />
                 </div>
               ))}
@@ -976,7 +976,7 @@ function ChannelProfitCard({ analytics }: { analytics: OwnerDashboardAnalytics }
         <EmptyCardState message={`Belum ada transaksi per cara pesan pada periode ${analytics.periodLabel}.`} />
       ) : (
         <>
-          <div className="divide-y divide-stone-200">
+          <div className="divide-y divide-line">
             {analytics.channels.map((ch) => {
               const hasOrders = ch.ordersCount > 0;
               const totalDeductions = ch.platformCommission + ch.packagingExtraCost + ch.discountTotal;
@@ -992,32 +992,32 @@ function ChannelProfitCard({ analytics }: { analytics: OwnerDashboardAnalytics }
                 : 0;
 
               const marginTone = !hasOrders
-                ? 'text-stone-600'
+                ? 'text-ink-muted'
                 : ch.netMarginPct >= 60
-                  ? 'text-emerald-700'
+                  ? 'text-accent'
                   : ch.netMarginPct >= 50
-                    ? 'text-amber-800'
-                    : 'text-rose-700';
+                    ? 'text-coffee'
+                    : 'text-status-danger-text';
               const marginBadgeTone = !hasOrders
-                ? 'border-stone-200 bg-stone-100 text-stone-600'
+                ? 'border-line bg-surface-muted text-ink-muted'
                 : ch.netMarginPct >= 60
-                  ? 'border-emerald-200 bg-emerald-50 text-emerald-800'
+                  ? 'border-status-success-border bg-status-success-bg text-status-success-text'
                   : ch.netMarginPct >= 50
-                    ? 'border-amber-200 bg-amber-50 text-amber-900'
-                    : 'border-rose-200 bg-rose-50 text-rose-800';
+                    ? 'border-status-warning-border bg-status-warning-bg text-ink'
+                    : 'border-status-danger-border bg-status-danger-bg text-status-danger-text';
 
               return (
                 <div key={ch.channel} className="py-5 grid grid-cols-1 lg:grid-cols-12 gap-4 lg:items-center tabular-nums">
                   <div className="lg:col-span-3 min-w-0">
                     <div className="flex flex-wrap items-center gap-2">
-                      <h4 className="text-base font-bold text-stone-900">{ch.label}</h4>
+                      <h4 className="text-base font-bold text-ink">{ch.label}</h4>
                       {ch.channel === 'Online Delivery' && ch.platformCommission > 0 && (
-                        <span className="rounded-md border border-rose-200 bg-rose-50 px-2 py-0.5 text-xs font-bold text-rose-800">
+                        <span className="rounded-md border border-status-danger-border bg-status-danger-bg px-2 py-0.5 text-xs font-bold text-status-danger-text">
                           Komisi 20%
                         </span>
                       )}
                     </div>
-                    <p className="mt-1 text-sm text-stone-600">
+                    <p className="mt-1 text-sm text-ink-muted">
                       {ch.ordersCount.toLocaleString('id-ID')} pesanan &middot; {formatPercent(ch.revenueSharePct)} omzet
                     </p>
                   </div>
@@ -1025,35 +1025,35 @@ function ChannelProfitCard({ analytics }: { analytics: OwnerDashboardAnalytics }
                   <div className="lg:col-span-9 space-y-3 min-w-0">
                     <HorizontalMetricBar
                       heightClassName="h-4"
-                      trackClassName="bg-stone-100 border border-stone-200"
+                      trackClassName="bg-surface-muted border border-line"
                       ariaLabel={
                         hasOrders
                           ? `${ch.label}: Sisa untung bersih ${formatPercent(ch.netMarginPct)}, potongan ${formatRupiah(totalDeductions)}`
                           : `${ch.label}: Belum ada transaksi`
                       }
                       segments={[
-                        { id: 'profit', valuePct: netProfitBarPct, className: ch.netMarginPct < 50 ? 'bg-amber-700' : 'bg-emerald-700' },
-                        { id: 'hpp', valuePct: hppBarPct, className: 'bg-stone-700' },
-                        { id: 'deduction', valuePct: deductionBarPct, className: 'bg-rose-700' },
+                        { id: 'profit', valuePct: netProfitBarPct, className: ch.netMarginPct < 50 ? 'bg-coffee' : 'bg-brand' },
+                        { id: 'hpp', valuePct: hppBarPct, className: 'bg-coffee-hover' },
+                        { id: 'deduction', valuePct: deductionBarPct, className: 'bg-status-danger-text' },
                       ]}
                     />
 
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-stone-600">Omzet</p>
-                        <p className="mt-0.5 text-base font-bold text-stone-900">{formatRupiah(ch.netRevenue)}</p>
+                        <p className="text-xs font-semibold text-ink-muted">Omzet</p>
+                        <p className="mt-0.5 text-base font-bold text-ink">{formatRupiah(ch.netRevenue)}</p>
                       </div>
 
                       <div className="min-w-0">
-                        <p className="text-xs font-semibold text-stone-600">Potongan (Komisi + Kemasan + Diskon)</p>
-                        <p className={`mt-0.5 text-base font-bold ${totalDeductions > 0 ? 'text-rose-700' : 'text-stone-700'}`}>
+                        <p className="text-xs font-semibold text-ink-muted">Potongan (Komisi + Kemasan + Diskon)</p>
+                        <p className={`mt-0.5 text-base font-bold ${totalDeductions > 0 ? 'text-status-danger-text' : 'text-ink-secondary'}`}>
                           {totalDeductions > 0 ? `-${formatRupiah(totalDeductions)}` : 'Rp 0'}
                         </p>
-                        <p className="text-xs text-stone-600 leading-snug mt-0.5">{formatChannelDeductionNote(ch)}</p>
+                        <p className="text-xs text-ink-muted leading-snug mt-0.5">{formatChannelDeductionNote(ch)}</p>
                       </div>
 
                       <div className="min-w-0 sm:text-right">
-                        <p className="text-xs font-semibold text-stone-600">Sisa Untung Bersih</p>
+                        <p className="text-xs font-semibold text-ink-muted">Sisa Untung Bersih</p>
                         <div className="mt-0.5 flex sm:justify-end items-center gap-2 flex-wrap">
                           <span className={`text-base font-bold ${marginTone}`}>{formatRupiah(ch.netProfit)}</span>
                           <span className={`inline-flex items-center rounded-md border px-2 py-0.5 text-xs font-bold ${marginBadgeTone}`}>
@@ -1068,20 +1068,20 @@ function ChannelProfitCard({ analytics }: { analytics: OwnerDashboardAnalytics }
             })}
           </div>
 
-          <div className="mt-2 pt-4 border-t border-stone-200 flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs sm:text-sm">
-            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 font-semibold text-stone-700">
-              <LegendItem swatchClass="h-2.5 w-2.5 rounded-full bg-emerald-700" label="Sisa Untung Bersih" />
+          <div className="mt-2 pt-4 border-t border-line flex flex-col md:flex-row md:items-center justify-between gap-3 text-xs sm:text-sm">
+            <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 font-semibold text-ink-secondary">
+              <LegendItem swatchClass="h-2.5 w-2.5 rounded-full bg-brand" label="Sisa Untung Bersih" />
               {hasLowMarginChannel && (
-                <LegendItem swatchClass="h-2.5 w-2.5 rounded-full bg-amber-700" label="Untung Bersih (<50%)" />
+                <LegendItem swatchClass="h-2.5 w-2.5 rounded-full bg-coffee" label="Untung Bersih (<50%)" />
               )}
-              <LegendItem swatchClass="h-2.5 w-2.5 rounded-full bg-stone-700" label="Modal Bahan" />
-              <LegendItem swatchClass="h-2.5 w-2.5 rounded-full bg-rose-700" label="Potongan (Komisi, Kemasan, Diskon)" />
+              <LegendItem swatchClass="h-2.5 w-2.5 rounded-full bg-coffee-hover" label="Modal Bahan" />
+              <LegendItem swatchClass="h-2.5 w-2.5 rounded-full bg-status-danger-text" label="Potongan (Komisi, Kemasan, Diskon)" />
             </div>
 
             {marginGapPoints !== null && marginGapPoints > 0 && dineInChannel && onlineChannel && (
-              <p className="text-stone-700 tabular-nums">
+              <p className="text-ink-secondary tabular-nums">
                 Untung bersih Online Delivery ({formatPercent(onlineChannel.netMarginPct)}) lebih rendah{' '}
-                <strong className="font-bold text-rose-700">{formatDecimal(marginGapPoints, 1)} poin persen</strong>{' '}
+                <strong className="font-bold text-status-danger-text">{formatDecimal(marginGapPoints, 1)} poin persen</strong>{' '}
                 dibanding Dine-in ({formatPercent(dineInChannel.netMarginPct)}).
               </p>
             )}
@@ -1124,7 +1124,7 @@ function OwnerDigestBand({
             subtitle={
               <span className="tabular-nums">
                 Total{' '}
-                <strong className="font-semibold text-stone-900">
+                <strong className="font-semibold text-ink">
                   {analytics.topSellingMenus.totalUnitsSold.toLocaleString('id-ID')} porsi
                 </strong>{' '}
                 terjual dari {analytics.topSellingMenus.totalMenusSold} variasi menu.
@@ -1138,23 +1138,23 @@ function OwnerDigestBand({
           {topMenus.length === 0 ? (
             <EmptyCardState message={`Belum ada menu terjual pada periode ${analytics.periodLabel}.`} />
           ) : (
-            <ol className="mt-4 divide-y divide-stone-100">
+            <ol className="mt-4 divide-y divide-line">
               {topMenus.map((item, idx) => (
                 <li key={item.menuId} className="py-3.5 first:pt-1 last:pb-1 space-y-2">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span
                         className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-xs font-bold tabular-nums ${
-                          idx === 0 ? 'bg-stone-900 text-amber-200' : 'bg-stone-100 text-stone-700'
+                          idx === 0 ? 'bg-coffee text-highlight' : 'bg-surface-muted text-ink-secondary'
                         }`}
                       >
                         {idx + 1}
                       </span>
                       <div className="min-w-0">
-                        <p className="text-sm sm:text-base font-bold text-stone-900 truncate">{item.menuName}</p>
-                        <p className="text-xs text-stone-600 truncate">
+                        <p className="text-sm sm:text-base font-bold text-ink truncate">{item.menuName}</p>
+                        <p className="text-xs text-ink-muted truncate">
                           {item.category} &middot; Untung kotor{' '}
-                          <span className={item.grossMarginPct < 0 ? 'font-semibold text-rose-700' : ''}>
+                          <span className={item.grossMarginPct < 0 ? 'font-semibold text-status-danger-text' : ''}>
                             {formatPercent(item.grossMarginPct)}
                           </span>
                         </p>
@@ -1162,10 +1162,10 @@ function OwnerDigestBand({
                     </div>
 
                     <div className="text-right shrink-0 tabular-nums">
-                      <p className="text-sm sm:text-base font-bold text-stone-900">
+                      <p className="text-sm sm:text-base font-bold text-ink">
                         {item.qtySold.toLocaleString('id-ID')} porsi
                       </p>
-                      <p className="text-xs font-semibold text-stone-600">
+                      <p className="text-xs font-semibold text-ink-muted">
                         {formatCompactRupiah(item.grossRevenue)} ({formatPercent(item.revenueSharePct)})
                       </p>
                     </div>
@@ -1173,8 +1173,8 @@ function OwnerDigestBand({
 
                   <HorizontalMetricBar
                     valuePct={Math.max(8, (item.qtySold / maxTopMenuQty) * 100)}
-                    barClassName={idx === 0 ? 'bg-stone-900' : idx <= 2 ? 'bg-amber-700' : 'bg-stone-500'}
-                    trackClassName="bg-stone-100"
+                    barClassName={idx === 0 ? 'bg-coffee' : idx <= 2 ? 'bg-coffee' : 'bg-ink-muted'}
+                    trackClassName="bg-surface-muted"
                   />
                 </li>
               ))}
@@ -1200,14 +1200,14 @@ function OwnerDigestBand({
           />
 
           {!shrinkage || !hasShrinkageLogs || !shrinkageTraffic ? (
-            <div className="mt-6 rounded-xl border border-dashed border-stone-300 bg-stone-50/70 p-6 text-center space-y-2.5">
-              <span className="inline-flex items-center gap-2 rounded-lg border border-stone-300 bg-white px-3 py-1 text-xs font-bold text-stone-700">
+            <div className="mt-6 rounded-xl border border-dashed border-line-strong bg-canvas/70 p-6 text-center space-y-2.5">
+              <span className="inline-flex items-center gap-2 rounded-lg border border-line-strong bg-white px-3 py-1 text-xs font-bold text-ink-secondary">
                 Belum Ada Catatan Stok
               </span>
-              <p className="text-sm font-semibold text-stone-800">
+              <p className="text-sm font-semibold text-ink">
                 Catatan pemakaian, bahan terbuang, dan opname belum tersedia pada periode {analytics.periodLabel}.
               </p>
-              <p className="text-xs sm:text-sm text-stone-600 leading-relaxed">
+              <p className="text-xs sm:text-sm text-ink-muted leading-relaxed">
                 Catat pemakaian, bahan terbuang, atau opname stok pada periode ini, atau pilih periode tahun/bulan lain untuk melihat evaluasi kebocoran bahan yang tersedia.
               </p>
             </div>
@@ -1215,13 +1215,13 @@ function OwnerDigestBand({
             <div className="mt-4 space-y-5">
               <div className={`rounded-xl border px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${shrinkageTraffic.panelClass}`}>
                 <div className="flex items-center gap-3.5 min-w-0">
-                  <div className="flex flex-col gap-1 rounded-lg bg-stone-900 px-1.5 py-2 shrink-0" aria-hidden="true">
+                  <div className="flex flex-col gap-1 rounded-lg bg-coffee px-1.5 py-2 shrink-0" aria-hidden="true">
                     {([
-                      ['red', 'bg-rose-500 ring-2 ring-rose-300'],
-                      ['amber', 'bg-amber-400 ring-2 ring-amber-200'],
-                      ['green', 'bg-emerald-400 ring-2 ring-emerald-200'],
+                      ['red', 'bg-status-danger-text ring-2 ring-status-danger-border'],
+                      ['amber', 'bg-coffee ring-2 ring-line-strong'],
+                      ['green', 'bg-highlight ring-2 ring-accent-border'],
                     ] as const).map(([id, activeCls]) => (
-                      <span key={id} className={`h-2.5 w-2.5 rounded-full ${shrinkageTraffic.activeLight === id ? activeCls : 'bg-stone-700'}`} />
+                      <span key={id} className={`h-2.5 w-2.5 rounded-full ${shrinkageTraffic.activeLight === id ? activeCls : 'bg-coffee-hover'}`} />
                     ))}
                   </div>
 
@@ -1229,7 +1229,7 @@ function OwnerDigestBand({
                     <span className={`inline-flex items-center rounded-md border px-2.5 py-0.5 text-xs font-bold ${shrinkageTraffic.badgeClass}`}>
                       {shrinkageTraffic.label} ({shrinkageTraffic.thresholdHint})
                     </span>
-                    <p className="mt-1 text-xs sm:text-sm text-stone-700 leading-snug">{shrinkageTraffic.summaryText}</p>
+                    <p className="mt-1 text-xs sm:text-sm text-ink-secondary leading-snug">{shrinkageTraffic.summaryText}</p>
                   </div>
                 </div>
 
@@ -1237,19 +1237,19 @@ function OwnerDigestBand({
                   <p className={`text-2xl sm:text-3xl font-bold tracking-tight ${shrinkageTraffic.valueClass}`}>
                     {formatPercent(shrinkage.shrinkageRatePct, 2)}
                   </p>
-                  <p className="text-xs font-semibold text-stone-700">{formatRupiah(shrinkage.totalShrinkageCost)}</p>
+                  <p className="text-xs font-semibold text-ink-secondary">{formatRupiah(shrinkage.totalShrinkageCost)}</p>
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 divide-x divide-stone-200 py-2 border-y border-stone-200 tabular-nums">
+              <div className="grid grid-cols-2 divide-x divide-line py-2 border-y border-line tabular-nums">
                 {[
-                  { label: 'Bahan Terbuang', cost: shrinkage.totalWasteCost, share: wasteShare, cls: 'text-amber-800', pad: 'pr-4' },
-                  { label: 'Selisih Cek Stok', cost: shrinkage.totalOpnameDeficitCost, share: opnameShare, cls: 'text-rose-700', pad: 'pl-4' },
+                  { label: 'Bahan Terbuang', cost: shrinkage.totalWasteCost, share: wasteShare, cls: 'text-coffee', pad: 'pr-4' },
+                  { label: 'Selisih Cek Stok', cost: shrinkage.totalOpnameDeficitCost, share: opnameShare, cls: 'text-status-danger-text', pad: 'pl-4' },
                 ].map((item) => (
                   <div key={item.label} className={`${item.pad} min-w-0`}>
-                    <p className="text-xs font-semibold text-stone-600">{item.label}</p>
+                    <p className="text-xs font-semibold text-ink-muted">{item.label}</p>
                     <p className={`mt-1 text-base sm:text-lg font-bold ${item.cls}`}>{formatRupiah(item.cost)}</p>
-                    <p className="text-xs text-stone-600">{formatPercent(item.share, 1)} dari total kebocoran</p>
+                    <p className="text-xs text-ink-muted">{formatPercent(item.share, 1)} dari total kebocoran</p>
                   </div>
                 ))}
               </div>
@@ -1257,10 +1257,10 @@ function OwnerDigestBand({
               {topShrinkageIngredients.length > 0 && (
                 <div className="space-y-2.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <h4 className="text-xs sm:text-sm font-bold text-stone-900">3 Bahan Penyumbang Terbesar</h4>
-                    <div className="flex items-center gap-3 text-xs font-semibold text-stone-600">
-                      <LegendItem swatchClass="h-2 w-2 rounded-full bg-amber-700" label="Buang" />
-                      <LegendItem swatchClass="h-2 w-2 rounded-full bg-rose-700" label="Selisih Stok" />
+                    <h4 className="text-xs sm:text-sm font-bold text-ink">3 Bahan Penyumbang Terbesar</h4>
+                    <div className="flex items-center gap-3 text-xs font-semibold text-ink-muted">
+                      <LegendItem swatchClass="h-2 w-2 rounded-full bg-coffee" label="Buang" />
+                      <LegendItem swatchClass="h-2 w-2 rounded-full bg-status-danger-text" label="Selisih Stok" />
                     </div>
                   </div>
 
@@ -1281,18 +1281,18 @@ function OwnerDigestBand({
                       return (
                         <div key={ing.ingredientId} className="space-y-1 tabular-nums">
                           <div className="flex items-baseline justify-between gap-2 text-sm">
-                            <span className="font-semibold text-stone-900 truncate">{ing.ingredientName}</span>
-                            <span className="shrink-0 font-bold text-stone-900">
+                            <span className="font-semibold text-ink truncate">{ing.ingredientName}</span>
+                            <span className="shrink-0 font-bold text-ink">
                               {formatRupiah(ing.totalShrinkageCost)}{' '}
-                              <span className="text-xs font-semibold text-stone-600">({formatPercent(ing.sharePct, 1)})</span>
+                              <span className="text-xs font-semibold text-ink-muted">({formatPercent(ing.sharePct, 1)})</span>
                             </span>
                           </div>
                           <HorizontalMetricBar
                             valuePct={totalWidthPct}
-                            trackClassName="bg-stone-100"
+                            trackClassName="bg-surface-muted"
                             segments={[
-                              { id: 'waste', valuePct: wastePartPct, className: 'bg-amber-700' },
-                              { id: 'opname', valuePct: opnamePartPct, className: 'bg-rose-700' },
+                              { id: 'waste', valuePct: wastePartPct, className: 'bg-coffee' },
+                              { id: 'opname', valuePct: opnamePartPct, className: 'bg-status-danger-text' },
                             ]}
                           />
                         </div>
@@ -1302,9 +1302,9 @@ function OwnerDigestBand({
                 </div>
               )}
 
-              <p className="text-xs text-stone-600 leading-relaxed tabular-nums">
+              <p className="text-xs text-ink-muted leading-relaxed tabular-nums">
                 Cakupan catatan stok:{' '}
-                <strong className="font-semibold text-stone-800">
+                <strong className="font-semibold text-ink">
                   {shrinkage.logCoverageStart === shrinkage.logCoverageEnd
                     ? formatShortDateId(shrinkage.logCoverageStart)
                     : `${formatShortDateId(shrinkage.logCoverageStart)} s.d. ${formatShortDateId(shrinkage.logCoverageEnd)}`}
@@ -1391,16 +1391,16 @@ function StockHealthCard({ stockSummary, onNavigate }: { stockSummary: StockHeal
   const legendItems =
     chartMode === 'rop'
       ? [
-          { dot: 'bg-rose-700', text: 'text-rose-700', name: 'Kritis', count: stockSummary.emergencyCount },
-          { dot: 'bg-amber-700', text: 'text-amber-800', name: 'Menipis', count: stockSummary.warningOnlyLowCount },
-          { dot: 'bg-emerald-700', text: 'text-emerald-800', name: 'Aman', count: stockSummary.safeCount },
+          { dot: 'bg-status-danger-text', text: 'text-status-danger-text', name: 'Kritis', count: stockSummary.emergencyCount },
+          { dot: 'bg-coffee', text: 'text-coffee', name: 'Menipis', count: stockSummary.warningOnlyLowCount },
+          { dot: 'bg-brand', text: 'text-status-success-text', name: 'Aman', count: stockSummary.safeCount },
         ]
       : [
-          { dot: 'bg-rose-700', text: 'text-rose-700', name: 'Kritis', count: daysStatusCounts.critical },
-          { dot: 'bg-amber-700', text: 'text-amber-800', name: 'Waspada', count: daysStatusCounts.warning },
-          { dot: 'bg-emerald-700', text: 'text-emerald-800', name: 'Aman', count: daysStatusCounts.safe },
+          { dot: 'bg-status-danger-text', text: 'text-status-danger-text', name: 'Kritis', count: daysStatusCounts.critical },
+          { dot: 'bg-coffee', text: 'text-coffee', name: 'Waspada', count: daysStatusCounts.warning },
+          { dot: 'bg-brand', text: 'text-status-success-text', name: 'Aman', count: daysStatusCounts.safe },
           ...(daysStatusCounts.unknown > 0
-            ? [{ dot: 'bg-stone-500', text: 'text-stone-700', name: 'Belum terukur', count: daysStatusCounts.unknown }]
+            ? [{ dot: 'bg-ink-muted', text: 'text-ink-secondary', name: 'Belum terukur', count: daysStatusCounts.unknown }]
             : []),
         ];
 
@@ -1411,8 +1411,8 @@ function StockHealthCard({ stockSummary, onNavigate }: { stockSummary: StockHeal
           end: '150%',
           colLabel: '% Batas Aman',
           ticks: [
-            { left: '43.33%', val: '65%', tag: '(Kritis)', mobileTag: '(Kritis)', cls: 'text-rose-700' },
-            { left: '66.67%', val: '100%', tag: '(Batas Aman)', mobileTag: '(ROP)', cls: 'text-stone-900' },
+            { left: '43.33%', val: '65%', tag: '(Kritis)', mobileTag: '(Kritis)', cls: 'text-status-danger-text' },
+            { left: '66.67%', val: '100%', tag: '(Batas Aman)', mobileTag: '(ROP)', cls: 'text-ink' },
           ],
           zones: ['43.33%', '23.34%', '33.33%'] as const,
           markers: ['43.33%', '66.67%'] as const,
@@ -1422,8 +1422,8 @@ function StockHealthCard({ stockSummary, onNavigate }: { stockSummary: StockHeal
           end: '10+ hr',
           colLabel: 'Sisa Hari',
           ticks: [
-            { left: '30%', val: '3 hr', tag: '(Ref. Kritis)', mobileTag: '(3 hr)', cls: 'text-rose-700' },
-            { left: '60%', val: '6 hr', tag: '(Ref. Waspada)', mobileTag: '(6 hr)', cls: 'text-amber-800' },
+            { left: '30%', val: '3 hr', tag: '(Ref. Kritis)', mobileTag: '(3 hr)', cls: 'text-status-danger-text' },
+            { left: '60%', val: '6 hr', tag: '(Ref. Waspada)', mobileTag: '(6 hr)', cls: 'text-coffee' },
           ],
           zones: ['30%', '30%', '40%'] as const,
           markers: ['30%', '60%'] as const,
@@ -1461,7 +1461,7 @@ function StockHealthCard({ stockSummary, onNavigate }: { stockSummary: StockHeal
       />
 
       <div
-        className="mt-5 pb-4 border-b border-stone-200 flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs sm:text-sm text-stone-700"
+        className="mt-5 pb-4 border-b border-line flex flex-wrap items-center justify-between gap-x-6 gap-y-2 text-xs sm:text-sm text-ink-secondary"
         aria-label="Ringkasan status stok bahan dan keterangan warna zona"
       >
         <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 tabular-nums">
@@ -1472,14 +1472,14 @@ function StockHealthCard({ stockSummary, onNavigate }: { stockSummary: StockHeal
               label={
                 <span>
                   <strong className={`font-semibold ${s.text}`}>{s.name}:</strong>{' '}
-                  <strong className="font-bold text-stone-900">{s.count}</strong>
+                  <strong className="font-bold text-ink">{s.count}</strong>
                 </span>
               }
             />
           ))}
         </div>
 
-        <p className="text-xs sm:text-sm text-stone-600">
+        <p className="text-xs sm:text-sm text-ink-muted">
           {chartMode === 'rop'
             ? 'Merah: pesan segera, Kuning: mulai menipis, Hijau: stok cukup.'
             : 'Status mengikuti lead time supplier & batas ROP (garis putus: acuan 3 hr & 6 hr).'}
@@ -1488,14 +1488,14 @@ function StockHealthCard({ stockSummary, onNavigate }: { stockSummary: StockHeal
 
       {topRows.length === 0 ? (
         <EmptyCardState
-          icon={<PackageCheck className="h-8 w-8 text-stone-600 mb-2.5" aria-hidden="true" />}
+          icon={<PackageCheck className="h-8 w-8 text-ink-muted mb-2.5" aria-hidden="true" />}
           message="Belum ada data bahan baku yang tercatat."
           actionLabel="Buka Halaman Inventaris"
           onAction={() => onNavigate('inventory')}
         />
       ) : (
         <div className="mt-4">
-          <div className="px-2.5 sm:px-3 pb-2.5 text-[11px] sm:text-xs font-semibold text-stone-700 tabular-nums lg:grid lg:grid-cols-[13rem_1fr_6rem] xl:grid-cols-[14rem_1fr_6.5rem] lg:items-end lg:gap-4">
+          <div className="px-2.5 sm:px-3 pb-2.5 text-[11px] sm:text-xs font-semibold text-ink-secondary tabular-nums lg:grid lg:grid-cols-[13rem_1fr_6rem] xl:grid-cols-[14rem_1fr_6.5rem] lg:items-end lg:gap-4">
             <div className="hidden lg:block">Nama Bahan</div>
             <div className="relative h-9 xl:h-6">
               <span className="absolute bottom-0 left-0">{axisConfig.start}</span>
@@ -1515,7 +1515,7 @@ function StockHealthCard({ stockSummary, onNavigate }: { stockSummary: StockHeal
             <div className="hidden lg:block text-right">{axisConfig.colLabel}</div>
           </div>
 
-          <div className="divide-y divide-stone-100">
+          <div className="divide-y divide-line">
             {topRows.map((row) => {
               const isSelected = inspectedRow?.ingredient.id === row.ingredient.id;
               const tone = getStockStatusTone(row, chartMode);
@@ -1543,25 +1543,25 @@ function StockHealthCard({ stockSummary, onNavigate }: { stockSummary: StockHeal
                   onFocus={() => setActiveIngId(row.ingredient.id)}
                   onClick={() => setActiveIngId(row.ingredient.id)}
                   className={`grid w-full min-h-[52px] cursor-pointer grid-cols-[minmax(0,1fr)_auto] lg:grid-cols-[13rem_1fr_6rem] xl:grid-cols-[14rem_1fr_6.5rem] items-center gap-x-3 gap-y-2 lg:gap-4 rounded-xl px-2.5 sm:px-3 py-3 text-left ${TRANSITION} ${FOCUS_STONE} ${
-                    isSelected ? 'bg-stone-100 ring-1 ring-inset ring-stone-300' : 'hover:bg-stone-50 active:bg-stone-100'
+                    isSelected ? 'bg-surface-muted ring-1 ring-inset ring-line-strong' : 'hover:bg-canvas active:bg-surface-muted'
                   }`}
                 >
                   <div className="col-start-1 row-start-1 min-w-0">
                     <div className="flex items-center gap-2">
                       <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ backgroundColor: tone.bar }} aria-hidden="true" />
-                      <span className="truncate text-sm sm:text-base font-semibold text-stone-900">{row.ingredient.name}</span>
+                      <span className="truncate text-sm sm:text-base font-semibold text-ink">{row.ingredient.name}</span>
                     </div>
-                    <p className="pl-4.5 mt-0.5 text-xs sm:text-sm text-stone-600 tabular-nums truncate">
+                    <p className="pl-4.5 mt-0.5 text-xs sm:text-sm text-ink-muted tabular-nums truncate">
                       {formatDecimal(row.ingredient.availableStock ?? row.ingredient.stock, 1)} {row.ingredient.unit} &middot;{' '}
                       <span className={`font-semibold ${tone.text}`}>{tone.tag}</span>
                     </p>
                   </div>
 
                   <div className="col-span-2 row-start-2 lg:col-span-1 lg:col-start-2 lg:row-start-1 relative h-7 flex items-center">
-                    <div className="absolute inset-x-0 h-5 rounded-lg overflow-hidden flex border border-stone-200">
-                      <div className="h-full bg-rose-50" style={{ width: axisConfig.zones[0] }} />
-                      <div className="h-full bg-amber-50" style={{ width: axisConfig.zones[1] }} />
-                      <div className="h-full bg-emerald-50" style={{ width: axisConfig.zones[2] }} />
+                    <div className="absolute inset-x-0 h-5 rounded-lg overflow-hidden flex border border-line">
+                      <div className="h-full bg-status-danger-bg" style={{ width: axisConfig.zones[0] }} />
+                      <div className="h-full bg-status-warning-bg" style={{ width: axisConfig.zones[1] }} />
+                      <div className="h-full bg-status-success-bg" style={{ width: axisConfig.zones[2] }} />
                     </div>
                     {barWidthPct > 0 && (
                       <div
@@ -1569,12 +1569,12 @@ function StockHealthCard({ stockSummary, onNavigate }: { stockSummary: StockHeal
                         style={{ width: `${barWidthPct}%`, backgroundColor: tone.bar }}
                       />
                     )}
-                    <span className="pointer-events-none absolute top-0 bottom-0 z-20 border-l-2 border-dashed border-rose-500" style={{ left: axisConfig.markers[0] }} aria-hidden="true" />
+                    <span className="pointer-events-none absolute top-0 bottom-0 z-20 border-l-2 border-dashed border-status-danger-text" style={{ left: axisConfig.markers[0] }} aria-hidden="true" />
                     <span
                       className={
                         chartMode === 'rop'
-                          ? 'pointer-events-none absolute top-0 bottom-0 z-20 w-[3px] rounded-full bg-stone-900'
-                          : 'pointer-events-none absolute top-0 bottom-0 z-20 border-l-2 border-dashed border-amber-700'
+                          ? 'pointer-events-none absolute top-0 bottom-0 z-20 w-[3px] rounded-full bg-coffee'
+                          : 'pointer-events-none absolute top-0 bottom-0 z-20 border-l-2 border-dashed border-coffee'
                       }
                       style={{ left: axisConfig.markers[1] }}
                       aria-hidden="true"
@@ -1592,29 +1592,29 @@ function StockHealthCard({ stockSummary, onNavigate }: { stockSummary: StockHeal
       )}
 
       {inspectedRow && inspectedTone && (
-        <div aria-live="polite" className="mt-5 rounded-xl bg-stone-50 border border-stone-200 px-4 py-4 sm:px-5">
-          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-stone-200/80">
+        <div aria-live="polite" className="mt-5 rounded-xl bg-canvas border border-line px-4 py-4 sm:px-5">
+          <div className="flex flex-wrap items-center justify-between gap-2 pb-2.5 border-b border-line/80">
             <div className="flex flex-wrap items-center gap-2 min-w-0">
               <span className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-0.5 text-xs font-bold ${inspectedTone.badge}`}>
                 <span className="h-2 w-2 rounded-full shrink-0" style={{ backgroundColor: inspectedTone.bar }} aria-hidden="true" />
                 {inspectedTone.tag}
               </span>
-              <h3 className="text-base font-bold text-stone-900">{inspectedRow.ingredient.name}</h3>
-              <span className="text-xs sm:text-sm font-medium text-stone-600">
+              <h3 className="text-base font-bold text-ink">{inspectedRow.ingredient.name}</h3>
+              <span className="text-xs sm:text-sm font-medium text-ink-muted">
                 ({INGREDIENT_CATEGORY_LABELS[inspectedRow.ingredient.category]})
               </span>
             </div>
 
-            <p className="text-sm text-stone-700 tabular-nums">
-              Nilai stok: <strong className="text-base font-bold text-stone-900">{formatRupiah(inspectedRow.stockValue)}</strong>
+            <p className="text-sm text-ink-secondary tabular-nums">
+              Nilai stok: <strong className="text-base font-bold text-ink">{formatRupiah(inspectedRow.stockValue)}</strong>
             </p>
           </div>
 
-          <p className="mt-3 text-sm sm:text-base leading-relaxed text-stone-700 tabular-nums">
+          <p className="mt-3 text-sm sm:text-base leading-relaxed text-ink-secondary tabular-nums">
             {(inspectedRow.ingredient.availableStock ?? inspectedRow.ingredient.stock) > 0 ? (
               <>
                 Stok tersedia saat ini{' '}
-                <strong className="font-bold text-stone-900">
+                <strong className="font-bold text-ink">
                   {formatDecimal(inspectedRow.ingredient.availableStock ?? inspectedRow.ingredient.stock, 1)} {inspectedRow.ingredient.unit}
                 </strong>
                 {(inspectedRow.ingredient.reservedStock ?? 0) > 0 && (
@@ -1624,16 +1624,16 @@ function StockHealthCard({ stockSummary, onNavigate }: { stockSummary: StockHeal
             ) : (
               <>
                 Stok tersedia saat ini{' '}
-                <strong className="font-bold text-rose-700">habis (0 {inspectedRow.ingredient.unit})</strong>
+                <strong className="font-bold text-status-danger-text">habis (0 {inspectedRow.ingredient.unit})</strong>
               </>
             )}
             {inspectedRow.ropPercent !== null ? (
               <>
                 {' '}dari batas aman{' '}
-                <strong className="font-bold text-stone-900">
+                <strong className="font-bold text-ink">
                   {formatDecimal(inspectedRow.ingredient.minStock, 1)} {inspectedRow.ingredient.unit}
                 </strong>{' '}
-                (<strong className="font-bold text-stone-900">{formatDecimal(inspectedRow.ropPercent, 0)}%</strong>).
+                (<strong className="font-bold text-ink">{formatDecimal(inspectedRow.ropPercent, 0)}%</strong>).
               </>
             ) : (
               ' (batas aman belum diatur).'
@@ -1641,11 +1641,11 @@ function StockHealthCard({ stockSummary, onNavigate }: { stockSummary: StockHeal
             {inspectedRow.avgDailyUsage !== null && inspectedRow.daysUntilDepleted !== null ? (
               <>
                 Rata-rata pemakaian sekitar{' '}
-                <strong className="font-bold text-stone-900">
+                <strong className="font-bold text-ink">
                   {formatDecimal(inspectedRow.avgDailyUsage, 1)} {inspectedRow.ingredient.unit}/hari
                 </strong>
                 , sehingga stok diperkirakan cukup untuk{' '}
-                <strong className="font-bold text-stone-900">
+                <strong className="font-bold text-ink">
                   {formatDecimal(inspectedRow.daysUntilDepleted, 1)} hari
                 </strong>{' '}
                 ke depan (lead time supplier {inspectedLeadTime} hari).
@@ -1674,7 +1674,7 @@ function StockHealthCard({ stockSummary, onNavigate }: { stockSummary: StockHeal
               ? `Menampilkan ${topRows.length} bahan paling prioritas dari ${stockSummary.totalCount} bahan.`
               : `Menampilkan seluruh ${stockSummary.totalCount} bahan yang tercatat.`
           }
-          summaryClassName="text-sm text-stone-600 tabular-nums"
+          summaryClassName="text-sm text-ink-muted tabular-nums"
           buttonLabel={`Lihat Semua ${stockSummary.totalCount} Bahan`}
           onClick={() => onNavigate('inventory')}
         />
@@ -1708,12 +1708,12 @@ function MenuProfitabilityCard({ menuSummary, onNavigate }: { menuSummary: MenuP
   const lowestMenu = menuSummary.lowestMarginMenu;
   const highestMenu = menuSummary.highestMarginMenu;
   const lowestMarginTone = !lowestMenu
-    ? 'text-stone-700'
+    ? 'text-ink-secondary'
     : lowestMenu.grossMarginPct < 55
-      ? 'text-rose-700'
+      ? 'text-status-danger-text'
       : lowestMenu.grossMarginPct < 65
-        ? 'text-amber-800'
-        : 'text-emerald-700';
+        ? 'text-coffee'
+        : 'text-accent';
 
   const categoryMenuCount =
     menuSummary.activeCount > 0 ? menuSummary.activeCount : menuSummary.menus.length;
@@ -1730,7 +1730,7 @@ function MenuProfitabilityCard({ menuSummary, onNavigate }: { menuSummary: MenuP
     <>
       <span className="absolute left-0">0%</span>
       {!mobile && <span className="hidden md:inline absolute -translate-x-1/2" style={{ left: '50%' }}>50%</span>}
-      <span className="absolute -translate-x-1/2 text-amber-800 font-bold whitespace-nowrap" style={{ left: '65%' }}>
+      <span className="absolute -translate-x-1/2 text-coffee font-bold whitespace-nowrap" style={{ left: '65%' }}>
         Target 65%
       </span>
       <span className="absolute right-0">100%</span>
@@ -1739,7 +1739,7 @@ function MenuProfitabilityCard({ menuSummary, onNavigate }: { menuSummary: MenuP
 
   return (
     <section aria-label="Grafik Keuntungan Kotor per Menu" className={CARD_CLASS}>
-      <div className="flex flex-col gap-4 pb-4 border-b border-stone-200">
+      <div className="flex flex-col gap-4 pb-4 border-b border-line">
         <SectionCardHeader
           as="h2"
           title="Keuntungan Kotor per Menu"
@@ -1764,7 +1764,7 @@ function MenuProfitabilityCard({ menuSummary, onNavigate }: { menuSummary: MenuP
             type="button"
             onClick={() => setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'))}
             aria-label={sortDir === 'asc' ? 'Urutan dari terendah, klik untuk ubah ke tertinggi' : 'Urutan dari tertinggi, klik untuk ubah ke terendah'}
-            className={`min-h-[44px] cursor-pointer inline-flex items-center gap-1.5 rounded-xl border border-stone-300 bg-white px-3.5 py-2 text-sm font-semibold text-stone-800 hover:bg-stone-50 active:bg-stone-100 ${FOCUS_STONE} ${TRANSITION}`}
+            className={`min-h-[44px] cursor-pointer inline-flex items-center gap-1.5 rounded-xl border border-line-strong bg-white px-3.5 py-2 text-sm font-semibold text-ink hover:bg-canvas active:bg-surface-muted ${FOCUS_STONE} ${TRANSITION}`}
           >
             {sortDir === 'asc' ? (
               <>
@@ -1782,23 +1782,23 @@ function MenuProfitabilityCard({ menuSummary, onNavigate }: { menuSummary: MenuP
       </div>
 
       {menuSummary.menus.length > 0 && (
-        <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-stone-200 py-4 border-b border-stone-200 tabular-nums">
+        <div className="grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-line py-4 border-b border-line tabular-nums">
           {[
             {
               pad: 'pb-3 sm:pb-0 sm:pr-5',
               label: 'Rata-rata Untung Kotor',
               val: formatPercent(menuSummary.avgGrossMarginPct),
-              valCls: menuSummary.avgGrossMarginPct < 65 ? 'text-amber-800' : 'text-emerald-700',
+              valCls: menuSummary.avgGrossMarginPct < 65 ? 'text-coffee' : 'text-accent',
               sub: `${menuSummary.activeCount} menu aktif`,
-              subCls: 'text-xs sm:text-sm text-stone-600',
+              subCls: 'text-xs sm:text-sm text-ink-muted',
             },
             {
               pad: 'py-3 sm:py-0 sm:px-5',
               label: 'Untung Tertinggi',
               val: highestMenu ? formatPercent(highestMenu.grossMarginPct) : 'Belum ada data',
-              valCls: 'text-emerald-700',
+              valCls: 'text-accent',
               sub: highestMenu ? highestMenu.name : 'Tambahkan resep aktif',
-              subCls: 'text-sm font-semibold text-stone-900 truncate',
+              subCls: 'text-sm font-semibold text-ink truncate',
               title: highestMenu?.name,
             },
             {
@@ -1807,12 +1807,12 @@ function MenuProfitabilityCard({ menuSummary, onNavigate }: { menuSummary: MenuP
               val: lowestMenu ? formatPercent(lowestMenu.grossMarginPct) : 'Belum ada data',
               valCls: lowestMarginTone,
               sub: lowestMenu ? lowestMenu.name : 'Tambahkan resep aktif',
-              subCls: 'text-sm font-semibold text-stone-900 truncate',
+              subCls: 'text-sm font-semibold text-ink truncate',
               title: lowestMenu?.name,
             },
           ].map((stat) => (
             <div key={stat.label} className={`${stat.pad} min-w-0`}>
-              <p className="text-xs font-semibold text-stone-600">{stat.label}</p>
+              <p className="text-xs font-semibold text-ink-muted">{stat.label}</p>
               <p className={`mt-1 text-xl sm:text-2xl font-bold tracking-tight ${stat.valCls}`}>{stat.val}</p>
               <p className={`mt-0.5 ${stat.subCls}`} title={stat.title}>{stat.sub}</p>
             </div>
@@ -1825,16 +1825,16 @@ function MenuProfitabilityCard({ menuSummary, onNavigate }: { menuSummary: MenuP
           message="Belum ada data menu dan resep yang tercatat."
           actionLabel="Tambah Resep Menu"
           onAction={() => onNavigate('recipes')}
-          actionClassName={`mt-3 min-h-[44px] cursor-pointer rounded-xl border border-stone-300 px-4 py-2 text-sm font-semibold text-stone-900 hover:bg-stone-50 active:bg-stone-100 ${FOCUS_STONE} ${TRANSITION}`}
+          actionClassName={`mt-3 min-h-[44px] cursor-pointer rounded-xl border border-line-strong px-4 py-2 text-sm font-semibold text-ink hover:bg-canvas active:bg-surface-muted ${FOCUS_STONE} ${TRANSITION}`}
         />
       ) : menuMode === 'category' ? (
         <div className="mt-5 space-y-3">
-          <div className="hidden sm:grid sm:grid-cols-12 gap-3 text-xs font-semibold text-stone-600 tabular-nums">
+          <div className="hidden sm:grid sm:grid-cols-12 gap-3 text-xs font-semibold text-ink-muted tabular-nums">
             <div className="col-span-4 lg:col-span-3">Kategori Menu</div>
             <div className="col-span-6 lg:col-span-7 relative h-5">{renderPercentAxis()}</div>
             <div className="col-span-2 text-right">Rata-rata</div>
           </div>
-          <div className="sm:hidden relative h-5 text-xs font-semibold text-stone-600 tabular-nums px-1">
+          <div className="sm:hidden relative h-5 text-xs font-semibold text-ink-muted tabular-nums px-1">
             {renderPercentAxis(true)}
           </div>
 
@@ -1842,10 +1842,10 @@ function MenuProfitabilityCard({ menuSummary, onNavigate }: { menuSummary: MenuP
             const isTight = cat.avgGrossMarginPct < 65;
             const summaryNode = (
               <>
-                <p className={`text-base font-bold ${isTight ? 'text-amber-800' : 'text-emerald-700'}`}>
+                <p className={`text-base font-bold ${isTight ? 'text-coffee' : 'text-accent'}`}>
                   {formatPercent(cat.avgGrossMarginPct)}
                 </p>
-                <p className="text-xs text-stone-600">
+                <p className="text-xs text-ink-muted">
                   {formatPercent(cat.minMarginPct, 0)} - {formatPercent(cat.maxMarginPct, 0)}
                 </p>
               </>
@@ -1854,12 +1854,12 @@ function MenuProfitabilityCard({ menuSummary, onNavigate }: { menuSummary: MenuP
             return (
               <div
                 key={cat.category}
-                className="rounded-xl bg-stone-50 px-4 py-3.5 border border-stone-200/80 flex flex-col gap-2.5 sm:grid sm:grid-cols-12 sm:items-center sm:gap-3"
+                className="rounded-xl bg-canvas px-4 py-3.5 border border-line/80 flex flex-col gap-2.5 sm:grid sm:grid-cols-12 sm:items-center sm:gap-3"
               >
                 <div className="flex items-baseline justify-between gap-2 sm:block sm:col-span-4 lg:col-span-3 min-w-0">
                   <div className="min-w-0">
-                    <p className="text-sm sm:text-base font-bold text-stone-900 truncate">{cat.category}</p>
-                    <p className="text-xs sm:text-sm text-stone-600 tabular-nums">
+                    <p className="text-sm sm:text-base font-bold text-ink truncate">{cat.category}</p>
+                    <p className="text-xs sm:text-sm text-ink-muted tabular-nums">
                       {cat.menuCount} menu &middot; rata-rata jual {formatRupiah(cat.avgPrice)}
                     </p>
                   </div>
@@ -1867,13 +1867,13 @@ function MenuProfitabilityCard({ menuSummary, onNavigate }: { menuSummary: MenuP
                 </div>
 
                 <div className="sm:col-span-6 lg:col-span-7 relative h-7 flex items-center">
-                  <div className="absolute inset-x-0 h-3.5 rounded-full bg-stone-200" />
+                  <div className="absolute inset-x-0 h-3.5 rounded-full bg-surface-hover" />
                   <div
-                    className={`relative z-10 h-3.5 rounded-full ${isTight ? 'bg-amber-700' : 'bg-emerald-700'}`}
+                    className={`relative z-10 h-3.5 rounded-full ${isTight ? 'bg-coffee' : 'bg-brand'}`}
                     style={{ width: `${Math.min(100, Math.max(4, cat.avgGrossMarginPct))}%` }}
                   />
                   <div
-                    className="absolute z-20 h-1 bg-stone-900 rounded-full"
+                    className="absolute z-20 h-1 bg-coffee rounded-full"
                     style={{
                       left: `${Math.max(0, Math.min(100, cat.minMarginPct))}%`,
                       width: `${Math.max(
@@ -1887,7 +1887,7 @@ function MenuProfitabilityCard({ menuSummary, onNavigate }: { menuSummary: MenuP
                     }}
                     title={`Rentang untung kotor ${formatPercent(cat.minMarginPct)} sampai ${formatPercent(cat.maxMarginPct)}`}
                   />
-                  <span className="pointer-events-none absolute top-0 bottom-0 z-20 border-l-2 border-dashed border-amber-800" style={{ left: '65%' }} aria-hidden="true" />
+                  <span className="pointer-events-none absolute top-0 bottom-0 z-20 border-l-2 border-dashed border-coffee" style={{ left: '65%' }} aria-hidden="true" />
                 </div>
 
                 <div className="hidden sm:block sm:col-span-2 text-right tabular-nums">{summaryNode}</div>
@@ -1897,7 +1897,7 @@ function MenuProfitabilityCard({ menuSummary, onNavigate }: { menuSummary: MenuP
         </div>
       ) : (
         <div className="mt-5">
-          <div className="hidden sm:grid sm:grid-cols-12 items-end gap-3 pb-2.5 text-xs font-semibold text-stone-600 tabular-nums">
+          <div className="hidden sm:grid sm:grid-cols-12 items-end gap-3 pb-2.5 text-xs font-semibold text-ink-muted tabular-nums">
             <div className="col-span-4 lg:col-span-3">Nama Menu</div>
             <div className="col-span-6 lg:col-span-7 relative h-5">
               {menuMode === 'margin' ? (
@@ -1913,7 +1913,7 @@ function MenuProfitabilityCard({ menuSummary, onNavigate }: { menuSummary: MenuP
             <div className="col-span-2 text-right">{menuMode === 'margin' ? 'Untung Kotor' : 'Harga Jual'}</div>
           </div>
 
-          <div className="sm:hidden relative h-5 mb-2 text-xs font-semibold text-stone-600 tabular-nums px-1">
+          <div className="sm:hidden relative h-5 mb-2 text-xs font-semibold text-ink-muted tabular-nums px-1">
             {menuMode === 'margin' ? (
               renderPercentAxis(true)
             ) : (
@@ -1924,7 +1924,7 @@ function MenuProfitabilityCard({ menuSummary, onNavigate }: { menuSummary: MenuP
             )}
           </div>
 
-          <div className="divide-y divide-stone-100">
+          <div className="divide-y divide-line">
             {visibleMenus.map((menu) => {
               const isSelected = inspectedMenu?.id === menu.id;
               const isCriticalMargin = menu.grossMarginPct < 55;
@@ -1936,16 +1936,16 @@ function MenuProfitabilityCard({ menuSummary, onNavigate }: { menuSummary: MenuP
                   <span
                     className={`font-bold ${
                       isCriticalMargin
-                        ? 'text-rose-700'
+                        ? 'text-status-danger-text'
                         : isTight
-                          ? 'text-amber-800'
-                          : 'text-emerald-700'
+                          ? 'text-coffee'
+                          : 'text-accent'
                     }`}
                   >
                     {formatPercent(menu.grossMarginPct)}
                   </span>
                 ) : (
-                  <span className="font-bold text-stone-900">{formatRupiah(menu.price)}</span>
+                  <span className="font-bold text-ink">{formatRupiah(menu.price)}</span>
                 );
 
               return (
@@ -1957,18 +1957,18 @@ function MenuProfitabilityCard({ menuSummary, onNavigate }: { menuSummary: MenuP
                   onFocus={() => setActiveMenuId(menu.id)}
                   onClick={() => setActiveMenuId(menu.id)}
                   className={`w-full min-h-[48px] cursor-pointer rounded-xl px-3 py-2.5 text-left ${TRANSITION} ${FOCUS_STONE} flex flex-col gap-2 sm:grid sm:grid-cols-12 sm:items-center sm:gap-3 ${
-                    isSelected ? 'bg-stone-100 ring-1 ring-stone-300' : 'hover:bg-stone-50 active:bg-stone-100'
+                    isSelected ? 'bg-surface-muted ring-1 ring-line-strong' : 'hover:bg-canvas active:bg-surface-muted'
                   }`}
                 >
                   <div className="flex items-baseline justify-between gap-2 sm:block sm:col-span-4 lg:col-span-3 min-w-0">
                     <div className="min-w-0">
-                      <span className="block truncate text-sm sm:text-base font-semibold text-stone-900">
+                      <span className="block truncate text-sm sm:text-base font-semibold text-ink">
                         {menu.name}
                         {!menu.available && (
-                          <span className="ml-1.5 text-xs font-medium text-stone-500">(Nonaktif)</span>
+                          <span className="ml-1.5 text-xs font-medium text-ink-muted">(Nonaktif)</span>
                         )}
                       </span>
-                      <span className="block text-xs text-stone-600 truncate">{menu.category}</span>
+                      <span className="block text-xs text-ink-muted truncate">{menu.category}</span>
                     </div>
                     <div className="sm:hidden shrink-0 text-right tabular-nums text-sm">{valueNode}</div>
                   </div>
@@ -1978,22 +1978,22 @@ function MenuProfitabilityCard({ menuSummary, onNavigate }: { menuSummary: MenuP
                       <HorizontalMetricBar
                         valuePct={menu.grossMarginPct > 0 ? Math.min(100, Math.max(4, menu.grossMarginPct)) : 0}
                         barClassName={
-                          isCriticalMargin ? 'bg-rose-700' : isTight ? 'bg-amber-700' : 'bg-emerald-700'
+                          isCriticalMargin ? 'bg-status-danger-text' : isTight ? 'bg-coffee' : 'bg-brand'
                         }
                         heightClassName="h-3.5"
                         markerPct={65}
                         secondaryMarkerPct={50}
-                        secondaryMarkerClassName="border-l border-stone-200"
+                        secondaryMarkerClassName="border-l border-line"
                       />
                     ) : (
                       <HorizontalMetricBar
                         valuePct={totalBarPct}
                         heightClassName="h-4"
                         secondaryMarkerPct={50}
-                        secondaryMarkerClassName="border-l border-stone-200"
+                        secondaryMarkerClassName="border-l border-line"
                         segments={[
-                          { id: 'hpp', valuePct: hppPartPct, className: 'bg-amber-700' },
-                          { id: 'profit', valuePct: Math.max(0, 100 - hppPartPct), className: 'bg-emerald-700' },
+                          { id: 'hpp', valuePct: hppPartPct, className: 'bg-coffee' },
+                          { id: 'profit', valuePct: Math.max(0, 100 - hppPartPct), className: 'bg-brand' },
                         ]}
                       />
                     )}
@@ -2011,20 +2011,20 @@ function MenuProfitabilityCard({ menuSummary, onNavigate }: { menuSummary: MenuP
         <>
           <div
             aria-live="polite"
-            className="mt-5 rounded-xl bg-stone-50 border border-stone-200 px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 text-sm sm:text-base tabular-nums"
+            className="mt-5 rounded-xl bg-canvas border border-line px-4 py-3.5 flex flex-wrap items-center justify-between gap-3 text-sm sm:text-base tabular-nums"
           >
             {inspectedMenu && menuMode !== 'category' ? (
-              <p className="text-stone-700 leading-relaxed">
-                <strong className="text-stone-900">{inspectedMenu.name}:</strong> Dijual{' '}
-                <strong className="text-stone-900">{formatRupiah(inspectedMenu.price)}</strong>, modal bahan{' '}
-                <strong className="text-amber-800">{formatRupiah(inspectedMenu.hpp)}</strong>, untung kotor{' '}
+              <p className="text-ink-secondary leading-relaxed">
+                <strong className="text-ink">{inspectedMenu.name}:</strong> Dijual{' '}
+                <strong className="text-ink">{formatRupiah(inspectedMenu.price)}</strong>, modal bahan{' '}
+                <strong className="text-coffee">{formatRupiah(inspectedMenu.hpp)}</strong>, untung kotor{' '}
                 <strong
                   className={
                     inspectedMenu.grossMarginPct < 55
-                      ? 'text-rose-700'
+                      ? 'text-status-danger-text'
                       : inspectedMenu.grossMarginPct < 65
-                        ? 'text-amber-800'
-                        : 'text-emerald-700'
+                        ? 'text-coffee'
+                        : 'text-accent'
                   }
                 >
                   {formatRupiah(inspectedMenu.grossProfit)} ({formatPercent(inspectedMenu.grossMarginPct)})
@@ -2032,30 +2032,30 @@ function MenuProfitabilityCard({ menuSummary, onNavigate }: { menuSummary: MenuP
                 {inspectedMenu.grossMarginPct < 65 ? ' (di bawah target 65%).' : '.'}
               </p>
             ) : (
-              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-stone-700">
-                <LegendItem swatchClass="h-3 w-3 rounded-full bg-emerald-700" label="Rata-rata untung kategori" />
-                <LegendItem swatchClass="h-1 w-4 rounded-full bg-stone-900" label="Rentang terendah ke tertinggi" />
+              <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-sm text-ink-secondary">
+                <LegendItem swatchClass="h-3 w-3 rounded-full bg-brand" label="Rata-rata untung kategori" />
+                <LegendItem swatchClass="h-1 w-4 rounded-full bg-coffee" label="Rentang terendah ke tertinggi" />
               </div>
             )}
 
             {menuMode === 'price-hpp' && (
-              <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-stone-700">
-                <LegendItem swatchClass="h-2.5 w-2.5 rounded-full bg-amber-700" label="Modal Bahan" />
-                <LegendItem swatchClass="h-2.5 w-2.5 rounded-full bg-emerald-700" label="Untung Kotor" />
+              <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-ink-secondary">
+                <LegendItem swatchClass="h-2.5 w-2.5 rounded-full bg-coffee" label="Modal Bahan" />
+                <LegendItem swatchClass="h-2.5 w-2.5 rounded-full bg-brand" label="Untung Kotor" />
               </div>
             )}
 
             {menuMode === 'margin' && inspectedMenu && (
-              <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-stone-700">
-                <LegendItem swatchClass="h-2.5 w-2.5 rounded-full bg-emerald-700" label="Di atas target (>=65%)" />
-                <LegendItem swatchClass="h-2.5 w-2.5 rounded-full bg-amber-700" label="Perlu dipantau (<65%)" />
+              <div className="flex flex-wrap items-center gap-4 text-xs font-semibold text-ink-secondary">
+                <LegendItem swatchClass="h-2.5 w-2.5 rounded-full bg-brand" label="Di atas target (>=65%)" />
+                <LegendItem swatchClass="h-2.5 w-2.5 rounded-full bg-coffee" label="Perlu dipantau (<65%)" />
               </div>
             )}
           </div>
 
           <CardFooterAction
             summary={footerSummaryText}
-            summaryClassName="text-sm text-stone-600 tabular-nums"
+            summaryClassName="text-sm text-ink-muted tabular-nums"
             buttonLabel={`Lihat Semua ${menuSummary.menus.length} Menu`}
             onClick={() => onNavigate('recipes')}
           />
@@ -2089,9 +2089,9 @@ function RestockAndPaymentBand({
     forecastSummary.criticalCount + forecastSummary.warningCount + forecastSummary.safeCount
   );
   const urgencyMeta = [
-    { id: 'critical', label: 'Kritis', count: forecastSummary.criticalCount, hex: '#fb7185', dot: 'bg-rose-400', text: 'text-rose-200' },
-    { id: 'warning', label: 'Waspada', count: forecastSummary.warningCount, hex: '#fbbf24', dot: 'bg-amber-400', text: 'text-amber-200' },
-    { id: 'safe', label: 'Aman', count: forecastSummary.safeCount, hex: '#34d399', dot: 'bg-emerald-400', text: 'text-emerald-200' },
+    { id: 'critical', label: 'Kritis', count: forecastSummary.criticalCount, hex: '#E4DCCB', dot: 'bg-canvas', text: 'text-canvas' },
+    { id: 'warning', label: 'Waspada', count: forecastSummary.warningCount, hex: '#C9B5A4', dot: 'bg-status-warning-border', text: 'text-status-warning-border' },
+    { id: 'safe', label: 'Aman', count: forecastSummary.safeCount, hex: '#A7C99B', dot: 'bg-highlight', text: 'text-highlight' },
   ];
 
   const urgencySlices: DonutSlice[] = urgencyMeta.map((u) => ({
@@ -2143,7 +2143,7 @@ function RestockAndPaymentBand({
 
   return (
     <section aria-label="Bahan Prioritas untuk Dipesan dan Cara Bayar Pelanggan" className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-      <div className="rounded-2xl bg-stone-900 p-5 sm:p-7 text-stone-50 flex flex-col justify-between">
+      <div className="rounded-2xl bg-coffee p-5 sm:p-7 text-white flex flex-col justify-between">
         <div>
           <SectionCardHeader
             as="h2"
@@ -2154,7 +2154,7 @@ function RestockAndPaymentBand({
             tooltipContent="Menampilkan seluruh bahan berstatus Kritis atau Waspada dari layanan prediksi permintaan (horizon 14 hari) atau fallback safety-stock berbasis rata-rata pemakaian harian, lead time supplier, dan Batas Aman Stok (ROP). Biaya belanja dihitung dari kuantitas saran pesan dikali harga beli satuan bahan."
           />
 
-          <div className="mt-5 flex flex-col sm:flex-row items-center gap-5 pb-5 border-b border-stone-800">
+          <div className="mt-5 flex flex-col sm:flex-row items-center gap-5 pb-5 border-b border-coffee-hover">
             <DonutChart
               slices={urgencySlices}
               size={112}
@@ -2168,14 +2168,14 @@ function RestockAndPaymentBand({
 
             <div className="min-w-0 flex-1 text-center sm:text-left space-y-2">
               <div>
-                <p className="text-xs font-semibold uppercase tracking-wide text-stone-300">Perkiraan Biaya Belanja</p>
-                <p className="text-2xl sm:text-3xl font-bold text-amber-200 tabular-nums mt-0.5">
+                <p className="text-xs font-semibold uppercase tracking-wide text-highlight">Perkiraan Biaya Belanja</p>
+                <p className="text-2xl sm:text-3xl font-bold text-white tabular-nums mt-0.5">
                   {hasUnquantifiedActionable
                     ? 'Perlu cek qty'
                     : formatRupiah(forecastSummary.totalEstimatedRestockCost)}
                 </p>
                 {hasUnquantifiedActionable && (
-                  <p className="text-xs text-stone-300 mt-1 leading-snug">
+                  <p className="text-xs text-highlight mt-1 leading-snug">
                     {forecastSummary.actionableCount} bahan perlu dipesan, tinjau kuantitas di Jadwal Pesan Bahan.
                   </p>
                 )}
@@ -2190,7 +2190,7 @@ function RestockAndPaymentBand({
 
           <div className="mt-5 space-y-4">
             {visibleRestock.length === 0 ? (
-              <p className="py-8 text-center text-sm text-stone-300">
+              <p className="py-8 text-center text-sm text-highlight">
                 {!hasForecastRows
                   ? 'Belum ada data prediksi bahan baku.'
                   : 'Semua bahan berada dalam status aman terhadap batas stok dan perkiraan pemakaian.'}
@@ -2210,10 +2210,10 @@ function RestockAndPaymentBand({
                   <div key={item.ingredientId} className="space-y-1.5">
                     <div className="flex items-baseline justify-between gap-2 text-sm sm:text-base">
                       <div className="min-w-0 flex items-center gap-2">
-                        <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${isCritical ? 'bg-rose-400' : 'bg-amber-400'}`} aria-hidden="true" />
+                        <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${isCritical ? 'bg-canvas' : 'bg-status-warning-border'}`} aria-hidden="true" />
                         <span className="font-semibold text-white truncate">{item.ingredientName}</span>
                       </div>
-                      <span className="shrink-0 font-bold text-amber-200 tabular-nums text-sm">
+                      <span className="shrink-0 font-bold text-canvas tabular-nums text-sm">
                         {hasQty
                           ? `+${formatDecimal(item.recommendedRestockQty, 0)} ${item.unit}`
                           : 'Perlu cek qty'}
@@ -2221,7 +2221,7 @@ function RestockAndPaymentBand({
                     </div>
 
                     <div className="flex items-center gap-2.5 sm:gap-3">
-                      <span className={`w-28 sm:w-32 text-xs font-medium tabular-nums shrink-0 ${isCritical ? 'text-rose-200' : 'text-amber-200'}`}>
+                      <span className={`w-28 sm:w-32 text-xs font-medium tabular-nums shrink-0 ${isCritical ? 'text-canvas' : 'text-status-warning-border'}`}>
                         {isCritical ? 'Kritis' : 'Waspada'} &middot; {depletionLabel}
                       </span>
                       <HorizontalMetricBar
@@ -2230,12 +2230,12 @@ function RestockAndPaymentBand({
                             ? Math.min(100, Math.max(8, (item.estimatedRestockCost / maxRestockCost) * 100))
                             : 0
                         }
-                        barClassName={isCritical ? 'bg-rose-400' : 'bg-amber-400'}
-                        trackClassName="bg-stone-800"
+                        barClassName={isCritical ? 'bg-highlight' : 'bg-status-warning-border'}
+                        trackClassName="bg-coffee-hover"
                         heightClassName="h-2"
                         className="flex-1"
                       />
-                      <span className="w-20 sm:w-24 text-right text-xs font-semibold text-stone-200 tabular-nums shrink-0">
+                      <span className="w-20 sm:w-24 text-right text-xs font-semibold text-canvas tabular-nums shrink-0">
                         {hasQty ? formatCompactRupiah(item.estimatedRestockCost) : 'Belum terhitung'}
                       </span>
                     </div>
@@ -2249,7 +2249,7 @@ function RestockAndPaymentBand({
             <button
               type="button"
               onClick={() => setShowAllRestock((prev) => !prev)}
-              className={`mt-4 min-h-[44px] w-full cursor-pointer rounded-xl border border-stone-700 px-3 py-2 text-sm font-semibold text-amber-200 hover:bg-stone-800 active:bg-stone-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-200 ${TRANSITION}`}
+              className={`mt-4 min-h-[44px] w-full cursor-pointer rounded-xl border border-coffee-hover px-3 py-2 text-sm font-semibold text-canvas hover:bg-coffee-hover active:bg-coffee-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight ${TRANSITION}`}
             >
               {showAllRestock ? 'Ringkas ke 5 Prioritas Teratas' : `Lihat Semua (${restockCandidates.length} Bahan)`}
             </button>
@@ -2259,7 +2259,7 @@ function RestockAndPaymentBand({
         <button
           type="button"
           onClick={() => onNavigate('forecast')}
-          className={`mt-6 min-h-[46px] w-full cursor-pointer rounded-xl bg-white text-stone-900 py-2.5 px-4 text-sm sm:text-base font-bold hover:bg-stone-100 active:bg-stone-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-amber-200 ${TRANSITION} flex items-center justify-center`}
+          className={`mt-6 min-h-[46px] w-full cursor-pointer rounded-xl bg-white text-ink py-2.5 px-4 text-sm sm:text-base font-bold hover:bg-surface-muted active:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight ${TRANSITION} flex items-center justify-center`}
         >
           Buka Jadwal Pesan Bahan
         </button>
@@ -2280,7 +2280,7 @@ function RestockAndPaymentBand({
               <button
                 type="button"
                 onClick={() => onChangePaymentFilter('all')}
-                className={`min-h-[44px] cursor-pointer inline-flex items-center gap-2 rounded-xl bg-stone-900 px-3.5 py-2 text-sm font-semibold text-white hover:bg-stone-800 active:bg-stone-700 ${FOCUS_STONE} ${TRANSITION}`}
+                className={`min-h-[44px] cursor-pointer inline-flex items-center gap-2 rounded-xl bg-coffee px-3.5 py-2 text-sm font-semibold text-white hover:bg-coffee-hover active:bg-coffee-hover ${FOCUS_STONE} ${TRANSITION}`}
               >
                 <span>Saringan aktif: {PAYMENT_METHOD_LABELS[paymentFilter]}</span>
                 <X className="h-4 w-4" aria-hidden="true" />
@@ -2319,24 +2319,24 @@ function RestockAndPaymentBand({
                       onClick={() => handleTogglePayment(item.method)}
                       className={`min-h-[48px] flex w-full flex-wrap cursor-pointer items-center justify-between gap-x-3 gap-y-1 rounded-xl border px-4 py-2.5 text-left text-sm sm:text-base ${TRANSITION} ${FOCUS_STONE} ${
                         isSelected
-                          ? 'border-stone-900 bg-stone-900 text-white'
-                          : 'border-stone-200 bg-stone-50 text-stone-900 hover:bg-stone-100 active:bg-stone-200/70'
+                          ? 'border-coffee bg-coffee text-white'
+                          : 'border-line bg-canvas text-ink hover:bg-surface-muted active:bg-surface-hover/70'
                       }`}
                     >
                       <span className="inline-flex items-center gap-2.5 font-bold">
                         <span
                           className="h-3 w-3 rounded-full shrink-0"
-                          style={{ backgroundColor: isSelected ? '#fde68a' : PAYMENT_METHOD_COLORS[item.method] }}
+                          style={{ backgroundColor: isSelected ? '#D4BCA9' : PAYMENT_METHOD_COLORS[item.method] }}
                           aria-hidden="true"
                         />
                         {item.label}
                       </span>
                       <span className="tabular-nums text-right text-sm">
                         <strong>{item.count} transaksi</strong>{' '}
-                        <span className={isSelected ? 'text-stone-300' : 'text-stone-600'}>
+                        <span className={isSelected ? 'text-highlight' : 'text-ink-muted'}>
                           ({formatPercent(item.countSharePct, 0)})
                         </span>
-                        <span className={`ml-2 font-semibold ${isSelected ? 'text-amber-200' : 'text-stone-700'}`}>
+                        <span className={`ml-2 font-semibold ${isSelected ? 'text-canvas' : 'text-ink-secondary'}`}>
                           {formatRupiah(item.amount)}
                         </span>
                       </span>
@@ -2348,14 +2348,14 @@ function RestockAndPaymentBand({
           )}
         </div>
 
-        <div className="mt-5 pt-4 border-t border-stone-200 flex flex-wrap items-center justify-between gap-2 text-sm text-stone-700 tabular-nums">
+        <div className="mt-5 pt-4 border-t border-line flex flex-wrap items-center justify-between gap-2 text-sm text-ink-secondary tabular-nums">
           <span>
             Total nilai transaksi:{' '}
-            <strong className="text-stone-900">{formatRupiah(recentOrdersSummary.sampleTotalAmount)}</strong>
+            <strong className="text-ink">{formatRupiah(recentOrdersSummary.sampleTotalAmount)}</strong>
           </span>
           <span>
             Rata-rata untung kotor:{' '}
-            <strong className={recentOrdersSummary.sampleGrossMarginPct < 0 ? 'text-rose-700' : 'text-emerald-700'}>
+            <strong className={recentOrdersSummary.sampleGrossMarginPct < 0 ? 'text-status-danger-text' : 'text-accent'}>
               {formatPercent(recentOrdersSummary.sampleGrossMarginPct)}
             </strong>
           </span>
@@ -2398,27 +2398,27 @@ export default function DashboardDetailsPanel({
         aria-label="Laporan Kinerja Penjualan, Jam Ramai, Cara Pesan, Menu Terlaris, dan Kebocoran Bahan"
         className="space-y-6"
       >
-        <div className="rounded-2xl border border-stone-200 bg-white p-4 sm:p-6 flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-4">
+        <div className="rounded-2xl border border-line bg-white p-4 sm:p-6 flex flex-col 2xl:flex-row 2xl:items-center justify-between gap-4">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
-              <h2 className="text-lg sm:text-xl font-bold text-stone-900 tracking-tight">
+              <h2 className="text-lg sm:text-xl font-bold text-ink tracking-tight">
                 Laporan Kinerja Outlet
               </h2>
               {isLoading && analytics && (
                 <span
                   role="status"
                   aria-live="polite"
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-stone-200 bg-stone-50 px-2.5 py-0.5 text-xs font-semibold text-stone-700"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-canvas px-2.5 py-0.5 text-xs font-semibold text-ink-secondary"
                 >
                   <RefreshCw className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none" aria-hidden="true" />
                   Memperbarui...
                 </span>
               )}
             </div>
-            <p className="mt-1 flex items-center gap-1.5 text-sm text-stone-600 tabular-nums">
-              <CalendarRange className="h-4 w-4 text-stone-500 shrink-0" aria-hidden="true" />
+            <p className="mt-1 flex items-center gap-1.5 text-sm text-ink-muted tabular-nums">
+              <CalendarRange className="h-4 w-4 text-ink-muted shrink-0" aria-hidden="true" />
               <span>
-                Rentang data: <strong className="font-semibold text-stone-800">{activeDateRangeText}</strong>
+                Rentang data: <strong className="font-semibold text-ink">{activeDateRangeText}</strong>
               </span>
             </p>
           </div>
@@ -2436,19 +2436,19 @@ export default function DashboardDetailsPanel({
         {error && (
           <div
             role="alert"
-            className="rounded-2xl border border-rose-200 bg-rose-50 p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
+            className="rounded-2xl border border-status-danger-border bg-status-danger-bg p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
           >
             <div className="flex items-start gap-3 min-w-0">
-              <AlertCircle className="h-5 w-5 text-rose-700 shrink-0 mt-0.5" aria-hidden="true" />
+              <AlertCircle className="h-5 w-5 text-status-danger-text shrink-0 mt-0.5" aria-hidden="true" />
               <div className="min-w-0">
-                <h3 className="text-base font-bold text-rose-950">Laporan kinerja belum dapat dimuat</h3>
-                <p className="text-sm text-rose-800 mt-1 leading-relaxed">{error}</p>
+                <h3 className="text-base font-bold text-status-danger-text">Laporan kinerja belum dapat dimuat</h3>
+                <p className="text-sm text-status-danger-text mt-1 leading-relaxed">{error}</p>
               </div>
             </div>
             <button
               type="button"
               onClick={onRetry}
-              className={`min-h-[44px] shrink-0 cursor-pointer inline-flex items-center justify-center gap-2 rounded-xl bg-rose-700 px-5 py-2.5 text-sm font-semibold text-white hover:bg-rose-800 active:bg-rose-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-rose-900 ${TRANSITION} self-start sm:self-auto`}
+              className={`min-h-[44px] shrink-0 cursor-pointer inline-flex items-center justify-center gap-2 rounded-xl bg-status-danger-text px-5 py-2.5 text-sm font-semibold text-white hover:bg-status-danger-text active:bg-coffee-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coffee ${TRANSITION} self-start sm:self-auto`}
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
               <span>Coba Lagi</span>

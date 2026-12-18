@@ -1,56 +1,70 @@
 @import "tailwindcss";
 
 :root {
-  /* Surfaces */
-  --bg-canvas: #f5f5f3;
-  --bg-surface: #ffffff;
-  --bg-surface-muted: #efefed;
-  --bg-surface-hover: #e7e7e3;
+  /* Core 5-Color Fresh Contemporary Coffee Shop Palette */
+  --coffee-brown: #6b422f;
+  --coffee-brown-hover: #563424;
+  --fresh-green: #347653;
+  --fresh-green-hover: #295f42;
+  --soft-green: #a7c99b;
+  --warm-cream: #f5f1e8;
+  --pure-white: #ffffff;
 
-  /* Ink */
-  --text-primary: #181817;
-  --text-secondary: #454542;
-  --text-muted: #5e5e5a;
+  /* Surfaces (Predominantly Pure White + Warm Cream, zero dark/black) */
+  --bg-canvas: var(--warm-cream);
+  --bg-surface: var(--pure-white);
+  --bg-surface-muted: #ede7da;
+  --bg-surface-hover: #e5ddc9;
 
-  /* Borders */
-  --border-default: #e4e4e0;
-  --border-strong: #cecec8;
+  /* Ink (Rooted in Coffee Brown for warmth and high WCAG AA contrast) */
+  --text-primary: #3d2418;
+  --text-secondary: #5c3b2a;
+  --text-muted: #6b4d3e;
 
-  /* BeskaBean Brand (Matte Espresso Charcoal + Architectural Booth Sage) */
-  --brand-primary: #181817;
-  --brand-primary-hover: #2e2e2b;
-  --brand-primary-text: #ffffff;
-  --brand-accent: #2b5948;
-  --brand-accent-soft: #ebf3f0;
-  --brand-accent-border: #bfd7cd;
-  --brand-highlight: #d9e8e1;
+  /* Borders (Warm cream-brown hairlines) */
+  --border-default: #e4dccb;
+  --border-strong: #cfc3ac;
 
-  /* Semantic Status */
-  --olive: #2b5948;
-  --olive-soft: #ebf3f0;
-  --olive-border: #bfd7cd;
+  /* Brand & Interactive Accents */
+  --brand-primary: var(--fresh-green);
+  --brand-primary-hover: var(--fresh-green-hover);
+  --brand-primary-text: var(--pure-white);
 
-  --status-success-bg: var(--olive-soft);
-  --status-success-text: var(--olive);
-  --status-success-border: var(--olive-border);
+  --brand-coffee: var(--coffee-brown);
+  --brand-coffee-hover: var(--coffee-brown-hover);
+  --brand-coffee-soft: #f3eae4;
 
-  --status-warning-bg: #fef7e6;
-  --status-warning-text: #9a5809;
-  --status-warning-border: #f3d79b;
+  --brand-accent: var(--fresh-green);
+  --brand-accent-soft: #ebf3e8;
+  --brand-accent-border: var(--soft-green);
+  --brand-highlight: var(--soft-green);
 
-  --status-danger-bg: #fef3f2;
-  --status-danger-text: #b42318;
-  --status-danger-border: #f5c2be;
+  /* Semantic Status (Harmonized with Fresh Green & Coffee Brown) */
+  --olive: var(--fresh-green);
+  --olive-soft: #ebf3e8;
+  --olive-border: var(--soft-green);
 
-  /* Radius & Elevation Scale */
-  --radius-sm: 6px;
-  --radius-md: 8px;
-  --radius-lg: 12px;
-  --shadow-sm: 0 1px 2px rgba(24, 24, 23, 0.05);
-  --shadow-md: 0 8px 24px -6px rgba(24, 24, 23, 0.1), 0 2px 6px -2px rgba(24, 24, 23, 0.05);
+  --status-success-bg: #ebf3e8;
+  --status-success-text: #26593e;
+  --status-success-border: var(--soft-green);
 
-  --scrollbar-thumb: #d0d0ca;
-  --scrollbar-thumb-hover: #a6a69e;
+  --status-warning-bg: #f3eae4;
+  --status-warning-text: #6b422f;
+  --status-warning-border: #d4bca9;
+
+  --status-danger-bg: #eadad1;
+  --status-danger-text: #4a2516;
+  --status-danger-border: #b68e7a;
+
+  /* Radius & Elevation Scale (Friendly rounded, no pill fatigue) */
+  --radius-sm: 8px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
+  --shadow-sm: 0 2px 10px -2px rgba(107, 66, 47, 0.07), 0 1px 3px rgba(107, 66, 47, 0.04);
+  --shadow-md: 0 10px 26px -8px rgba(107, 66, 47, 0.13), 0 3px 8px -3px rgba(107, 66, 47, 0.06);
+
+  --scrollbar-thumb: #cfc3ac;
+  --scrollbar-thumb-hover: #b3a286;
 }
 
 @theme inline {
@@ -73,6 +87,9 @@
   --color-brand: var(--brand-primary);
   --color-brand-hover: var(--brand-primary-hover);
   --color-brand-text: var(--brand-primary-text);
+  --color-coffee: var(--brand-coffee);
+  --color-coffee-hover: var(--brand-coffee-hover);
+  --color-coffee-soft: var(--brand-coffee-soft);
   --color-accent: var(--brand-accent);
   --color-accent-soft: var(--brand-accent-soft);
   --color-accent-border: var(--brand-accent-border);
@@ -117,7 +134,7 @@ a:focus-visible,
 input:focus-visible,
 select:focus-visible,
 textarea:focus-visible {
-  outline: 2px solid var(--brand-accent);
+  outline: 2px solid var(--fresh-green);
   outline-offset: 2px;
 }
 
@@ -128,8 +145,8 @@ select:not(:disabled) {
 }
 
 ::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
+  width: 6px;
+  height: 6px;
 }
 
 ::-webkit-scrollbar-track {
@@ -145,11 +162,12 @@ select:not(:disabled) {
   background: var(--scrollbar-thumb-hover);
 }
 
-/* Reusable Design System Primitives */
+/* Friendly Bright Coffee-Shop Surface Cards */
 .card-soft {
   background: var(--bg-surface);
   border: 1px solid var(--border-default);
   border-radius: var(--radius-lg);
+  box-shadow: var(--shadow-sm);
 }
 
 .card-elevated {
@@ -164,6 +182,7 @@ select:not(:disabled) {
     opacity: 0;
     transform: translateY(-3px);
   }
+
   to {
     opacity: 1;
     transform: none;
@@ -171,7 +190,7 @@ select:not(:disabled) {
 }
 
 .animate-line-in {
-  animation: line-in 120ms ease-out;
+  animation: line-in 140ms ease-out;
 }
 
 .pb-safe {
@@ -179,6 +198,7 @@ select:not(:disabled) {
 }
 
 @media (prefers-reduced-motion: reduce) {
+
   *,
   *::before,
   *::after {

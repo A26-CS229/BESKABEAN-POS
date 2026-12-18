@@ -92,42 +92,45 @@ export default function LoginPage() {
 
   return (
     <main className="min-h-screen bg-canvas lg:grid lg:grid-cols-12">
-      {/* Left: Full-Bleed Editorial Roastery Showcase */}
+      {/* Left: Bright Warm Cream & Coffee Brown Editorial Roastery Showcase (Zero Black) */}
       <section
         aria-label="Identitas BeskaBean"
-        className="relative hidden lg:flex lg:col-span-6 xl:col-span-7 flex-col justify-between bg-brand text-brand-text overflow-hidden"
+        className="relative hidden lg:flex lg:col-span-6 xl:col-span-7 flex-col justify-between bg-coffee text-white overflow-hidden"
       >
         {/* eslint-disable-next-line @next/next/no-img-element */}
         <img
           src="/images/hero-roastery.jpg"
           alt="BeskaBean Coffee Roasters"
-          className="absolute inset-0 h-full w-full object-cover object-center opacity-85"
+          className="absolute inset-0 h-full w-full object-cover object-center opacity-90"
         />
         <div
-          className="absolute inset-0 bg-gradient-to-t from-[#1E1714] via-[#1E1714]/35 to-transparent"
+          className="absolute inset-0 bg-gradient-to-t from-[#6B422F] via-[#6B422F]/35 to-[#6B422F]/10"
           aria-hidden="true"
         />
 
-          <div className="relative z-10 p-10">
-            <span className="inline-flex items-center gap-2 rounded-full bg-surface/20 backdrop-blur-xs border border-white/30 px-3.5 py-1.5 text-xs font-semibold tracking-wide text-white">
-              <Coffee className="h-3.5 w-3.5 text-highlight" />
-              Outlet UPN Veteran Jakarta
-            </span>
-          </div>
+        <div className="relative z-10 p-10">
+          <span className="inline-flex items-center gap-2 rounded-xl bg-surface/95 px-3.5 py-2 text-xs font-semibold tracking-wide text-coffee shadow-sm">
+            <Coffee className="h-4 w-4 text-accent" />
+            Outlet UPN Veteran Jakarta
+          </span>
+        </div>
 
-        <div className="relative z-10 p-10 xl:p-12 max-w-xl space-y-2.5">
-          <h1 className="font-display text-4xl xl:text-5xl font-semibold tracking-tight text-brand-text leading-[1.1]">
+        <div className="relative z-10 p-10 xl:p-12 max-w-xl space-y-3">
+          <span className="inline-flex items-center gap-1.5 rounded-lg bg-highlight/95 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-ink">
+            Fresh Coffee Shop POS
+          </span>
+          <h1 className="font-display text-4xl xl:text-5xl font-bold tracking-tight text-white leading-[1.1]">
             BeskaBean Coffee Roastery
           </h1>
-          <p className="text-sm text-brand-text/85 leading-relaxed">
-            Sistem kasir modern terintegrasi pemotongan bahan baku otomatis (BOM),
+          <p className="text-sm text-white/90 leading-relaxed">
+            Sistem kasir modern yang ramah digunakan, terintegrasi pemotongan bahan baku otomatis (BOM),
             stock opname, analisis HPP, dan prediksi restock.
           </p>
         </div>
       </section>
 
-      {/* Right: Modern Sign-In Panel */}
-      <section className="lg:col-span-6 xl:col-span-5 flex flex-col justify-center px-6 py-10 sm:px-12 bg-surface min-h-screen">
+      {/* Right: Bright Pure White Sign-In Panel */}
+      <section className="lg:col-span-6 xl:col-span-5 flex flex-col justify-center px-6 py-10 sm:px-12 bg-surface min-h-screen border-l border-line">
         <div className="w-full max-w-sm mx-auto space-y-6">
             {/* Mobile compact brand header */}
             <div className="lg:hidden flex items-center gap-3 pb-4 border-b border-line/70">
@@ -225,7 +228,7 @@ export default function LoginPage() {
             <button
               type="submit"
               disabled={isSubmitting || !username.trim() || !password}
-              className="w-full h-11 rounded-lg bg-brand text-sm font-semibold text-brand-text hover:bg-brand-hover active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed transition flex items-center justify-center gap-2"
+              className="w-full h-12 rounded-xl bg-brand text-sm font-bold text-brand-text shadow-xs hover:bg-brand-hover active:scale-[0.99] disabled:opacity-45 disabled:cursor-not-allowed transition flex items-center justify-center gap-2"
             >
                 {isSubmitting ? (
                   <>

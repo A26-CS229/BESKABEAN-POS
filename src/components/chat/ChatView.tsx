@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
-import { useRouter } from "next/navigation";
 import { useApp } from "@/context/AppContext";
 import { ChatMessage } from "@/types";
 import {
@@ -12,6 +11,7 @@ import {
   Loader2,
   AlertCircle,
   CheckCircle2,
+  Coffee,
 } from "lucide-react";
 
 function cleanDisplayText(text: string): string {
@@ -19,14 +19,13 @@ function cleanDisplayText(text: string): string {
 }
 
 export default function ChatView() {
-  const router = useRouter();
   const { pushToast } = useApp();
   const [sessionId, setSessionId] = useState<string | undefined>(undefined);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: "msg-1",
       sender: "assistant",
-      text: "Halo Tim BeskaBean.\nSaya Asisten Operasional untuk memantau sisa stok bahan baku, rekomendasi pengiriman pasokan dari roastery Palembang, serta evaluasi HPP dan margin menu.\n\nPilih salah satu pertanyaan cepat di bawah atau ketik pertanyaan Anda.",
+      text: "Halo Tim BeskaBean! Saya siap membantu cek stok bahan menipis, perhitungan HPP menu, dan rekomendasi restock.\n\nPilih topik cepat di bawah atau ketik pertanyaan Anda.",
       timestamp: "Baru saja",
       status: "sent",
     },
@@ -49,15 +48,15 @@ export default function ChatView() {
 
   const quickPrompts = [
     {
-      label: "Bahan kritis sekarang",
+      label: "Stok menipis sekarang",
       text: "Bahan apa yang sedang menipis atau mau habis?",
     },
     {
-      label: "Rekomendasi restock Palembang",
+      label: "Saran restock minggu ini",
       text: "Berapa rekomendasi restock ke Palembang minggu ini?",
     },
     {
-      label: "Rincian HPP Kopi Susu",
+      label: "Cek HPP Kopi Susu",
       text: "Berapa rincian HPP Kopi Susu Beska Creamy?",
     },
     {
@@ -71,7 +70,7 @@ export default function ChatView() {
     if (isLoading) return;
 
     if (!text.trim()) {
-      const msg = "Pesan pertanyaan tidak boleh kosong. Ketik pertanyaan seputar stok, HPP, atau restock.";
+      const msg = "Pertanyaan tidak boleh kosong.";
       setInputError(msg);
       pushToast({ status: "error", title: "Pesan Kosong Ditolak", message: msg });
       return;
@@ -105,11 +104,6 @@ export default function ChatView() {
         }),
       });
 
-      if (res.status === 401) {
-        router.replace("/login");
-        return;
-      }
-
       const data = await res.json();
       if (typeof data.sessionId === "string" && data.sessionId) {
         setSessionId(data.sessionId);
@@ -141,7 +135,7 @@ export default function ChatView() {
       setChatStatus("ready");
     } catch (err) {
       setChatStatus("error");
-      const msg = err instanceof Error ? err.message : "Maaf, gagal menghubungi server asisten AI.";
+      const msg = err instanceof Error ? err.message : "Maaf, gagal menghubungi asisten AI.";
       pushToast({ status: "error", title: "Chatbot Gangguan", message: msg });
       setMessages((prev) => [
         ...prev,
@@ -181,44 +175,49 @@ export default function ChatView() {
   };
 
   return (
-    <div className="h-[calc(100dvh-168px)] md:h-[calc(100dvh-120px)] flex flex-col rounded-lg border border-line bg-surface overflow-hidden">
-      {/* Header */}
-      <header className="px-5 py-3.5 border-b border-line bg-surface-muted/40 flex items-center justify-between gap-3">
-        <div>
-          <div className="flex items-center gap-2.5 flex-wrap">
-            <h2 className="font-display text-xl font-semibold text-ink">
-              Asisten Operasional
-            </h2>
-            {chatStatus === "processing" ? (
-              <span className="inline-flex items-center gap-1 rounded-sm bg-status-warning-bg px-2 py-0.5 text-[10px] font-semibold text-status-warning-text border border-status-warning-border">
-                <Loader2 className="h-3 w-3 animate-spin" />
-                Diproses
-              </span>
-            ) : chatStatus === "error" ? (
-              <span className="inline-flex items-center gap-1 rounded-sm bg-status-danger-bg px-2 py-0.5 text-[10px] font-semibold text-status-danger-text border border-status-danger-border">
-                <AlertCircle className="h-3 w-3" />
-                Gangguan
-              </span>
-            ) : (
-              <span className="inline-flex items-center gap-1 rounded-sm bg-olive-soft px-2 py-0.5 text-[10px] font-semibold text-olive border border-olive-border">
-                <CheckCircle2 className="h-3 w-3" />
-                Siap
-              </span>
-            )}
+    <div className="h-[calc(100dvh-168px)] md:h-[calc(100dvh-116px)] flex flex-col card-soft overflow-hidden">
+      {/* Friendly Café Assistant Header */}
+      <header className="px-5 py-4 border-b border-line bg-surface flex items-center justify-between gap-3">
+        <div className="flex items-center gap-3 min-w-0">
+          <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-coffee text-white shrink-0">
+            <Coffee className="h-5 w-5" aria-hidden="true" />
+          </span>
+          <div className="min-w-0">
+            <div className="flex items-center gap-2.5 flex-wrap">
+              <h1 className="font-display text-lg sm:text-xl font-bold text-coffee">
+                Asisten Operasional
+              </h1>
+              {chatStatus === "processing" ? (
+                <span className="inline-flex items-center gap-1 rounded-lg bg-status-warning-bg px-2.5 py-0.5 text-xs font-semibold text-status-warning-text border border-status-warning-border">
+                  <Loader2 className="h-3 w-3 animate-spin" />
+                  Diproses
+                </span>
+              ) : chatStatus === "error" ? (
+                <span className="inline-flex items-center gap-1 rounded-lg bg-status-danger-bg px-2.5 py-0.5 text-xs font-semibold text-status-danger-text border border-status-danger-border">
+                  <AlertCircle className="h-3 w-3" />
+                  Gangguan
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 rounded-lg bg-status-success-bg px-2.5 py-0.5 text-xs font-semibold text-status-success-text border border-status-success-border">
+                  <CheckCircle2 className="h-3 w-3" />
+                  Siap
+                </span>
+              )}
+            </div>
+            <p className="text-xs text-ink-muted mt-0.5 truncate">
+              Tanya stok bahan, HPP menu, dan saran order restock.
+            </p>
           </div>
-          <p className="text-xs text-ink-muted mt-0.5">
-            Tanya status stok bahan, kalkulasi HPP, dan rekomendasi order Palembang
-          </p>
         </div>
 
-        <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-ink-secondary font-medium border border-line bg-surface px-2.5 py-1 rounded-md shrink-0">
-          <ShieldCheck className="h-3.5 w-3.5 text-olive" />
+        <div className="hidden sm:flex items-center gap-1.5 text-xs text-ink-secondary font-medium border border-line bg-canvas px-3 py-1.5 rounded-xl shrink-0">
+          <ShieldCheck className="h-4 w-4 text-accent" aria-hidden="true" />
           <span>Konteks F&amp;B Aktif</span>
         </div>
       </header>
 
-      {/* Editorial Message Stream */}
-      <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+      {/* Message Stream */}
+      <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 bg-canvas/35">
         {messages.map((msg, idx) => {
           const isUser = msg.sender === "user";
           const isError = msg.status === "error";
@@ -226,9 +225,9 @@ export default function ChatView() {
           if (isUser) {
             return (
               <div key={msg.id} className="flex justify-end">
-                <div className="max-w-[85%] sm:max-w-[68%] rounded-md bg-brand px-4 py-3 text-xs sm:text-sm text-brand-text leading-relaxed whitespace-pre-wrap">
+                <div className="max-w-[85%] sm:max-w-[68%] rounded-2xl rounded-tr-sm bg-coffee px-4 py-3 text-sm text-white leading-relaxed whitespace-pre-wrap shadow-2xs">
                   {msg.text}
-                  <p className="mt-1.5 text-[10px] font-mono text-brand-text/70 text-right">
+                  <p className="mt-1.5 text-[11px] font-mono text-white/75 text-right">
                     {msg.timestamp}
                   </p>
                 </div>
@@ -237,32 +236,32 @@ export default function ChatView() {
           }
 
           return (
-            <div key={msg.id} className="group max-w-[92%] sm:max-w-[78%]">
+            <div key={msg.id} className="max-w-[92%] sm:max-w-[78%]">
               <div
-                className={`border-l-2 pl-4 py-1 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap ${
+                className={`rounded-2xl rounded-tl-sm px-4 py-3.5 text-sm leading-relaxed whitespace-pre-wrap border ${
                   isError
-                    ? "border-status-danger-text text-status-danger-text"
-                    : "border-accent text-ink"
+                    ? "bg-status-danger-bg border-status-danger-border text-status-danger-text"
+                    : "bg-surface border-line text-ink shadow-2xs"
                 }`}
               >
                 {msg.text}
-                <div className="mt-2 flex items-center gap-3 text-[10px] font-mono text-ink-muted">
+                <div className="mt-2.5 flex items-center gap-3 text-xs font-mono text-ink-muted">
                   <span>{msg.timestamp}</span>
                   {!isError && (
                     <button
                       type="button"
-                      onClick={() => copyText(msg.text, idx)}
-                      className="inline-flex items-center gap-1 text-ink-muted hover:text-ink transition"
+                      onClick={() => void copyText(msg.text, idx)}
+                      className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-sans text-xs font-medium text-ink-secondary hover:bg-canvas hover:text-coffee transition"
                     >
                       {copiedIndex === idx ? (
                         <>
-                          <Check className="h-3 w-3 text-olive" />
-                          <span className="text-olive font-sans font-semibold">Tersalin</span>
+                          <Check className="h-3.5 w-3.5 text-accent" />
+                          <span className="text-accent font-semibold">Tersalin</span>
                         </>
                       ) : (
                         <>
-                          <Copy className="h-3 w-3" />
-                          <span className="font-sans">Salin</span>
+                          <Copy className="h-3.5 w-3.5" />
+                          <span>Salin</span>
                         </>
                       )}
                     </button>
@@ -274,19 +273,19 @@ export default function ChatView() {
         })}
 
         {isLoading && (
-          <div className="border-l-2 border-accent pl-4 py-1 text-xs text-ink-secondary flex items-center gap-2">
-            <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
-            <span>Menganalisis data stok dan resep BeskaBean...</span>
+          <div className="inline-flex items-center gap-2 rounded-2xl bg-surface border border-line px-4 py-3 text-xs sm:text-sm text-ink-secondary shadow-2xs">
+            <Loader2 className="h-4 w-4 animate-spin text-accent" />
+            <span>Menganalisis data stok dan resep...</span>
           </div>
         )}
 
         <div ref={messagesEndRef} />
       </div>
 
-      {/* Contextual Quick Prompts */}
-      <div className="px-5 py-2.5 bg-surface-muted/50 border-t border-line flex items-center gap-2 overflow-x-auto">
-        <span className="text-[11px] font-semibold text-ink-muted shrink-0">
-          Pertanyaan cepat:
+      {/* Quick Prompts */}
+      <div className="px-5 py-2.5 bg-canvas/70 border-t border-line flex items-center gap-2 overflow-x-auto">
+        <span className="text-xs font-semibold text-ink-muted shrink-0">
+          Topik cepat:
         </span>
         {quickPrompts.map((p, idx) => (
           <button
@@ -294,7 +293,7 @@ export default function ChatView() {
             type="button"
             onClick={() => void handleSendMessage(p.text)}
             disabled={isLoading}
-            className="rounded-md bg-surface border border-line-strong px-2.5 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink transition shrink-0"
+            className="rounded-xl bg-surface border border-line px-3 py-1.5 text-xs font-medium text-ink-secondary hover:border-highlight hover:text-coffee hover:bg-accent-soft/40 transition shrink-0"
           >
             {p.label}
           </button>
@@ -304,9 +303,9 @@ export default function ChatView() {
       {inputError && (
         <div
           role="alert"
-          className="px-5 py-2 bg-status-danger-bg border-t border-status-danger-border text-[11px] text-status-danger-text flex items-center gap-1.5"
+          className="px-5 py-2 bg-status-danger-bg border-t border-status-danger-border text-xs text-status-danger-text flex items-center gap-1.5"
         >
-          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+          <AlertCircle className="h-4 w-4 shrink-0" />
           <span>{inputError}</span>
         </div>
       )}
@@ -317,7 +316,7 @@ export default function ChatView() {
           e.preventDefault();
           void handleSendMessage();
         }}
-        className="p-3.5 border-t border-line bg-surface flex items-center gap-2"
+        className="p-3.5 border-t border-line bg-surface flex items-center gap-2.5"
       >
         <input
           type="text"
@@ -327,21 +326,21 @@ export default function ChatView() {
             setInputText(e.target.value);
             if (inputError) setInputError(null);
           }}
-          placeholder="Tanyakan status stok, HPP menu, atau saran order ke Palembang..."
-          className="flex-1 h-11 rounded-md border border-line-strong bg-canvas/40 px-3.5 text-xs sm:text-sm text-ink placeholder:text-ink-muted focus:bg-surface focus:border-accent focus:outline-none"
+          placeholder="Tanya sisa stok, HPP menu, atau saran restock..."
+          className="flex-1 h-11 rounded-xl border border-line bg-canvas/55 px-4 text-sm text-ink placeholder:text-ink-muted focus:bg-surface focus:border-accent focus:outline-none transition"
         />
         <button
           type="submit"
           disabled={isLoading}
           aria-label="Kirim pesan"
-          className="rounded-md bg-brand px-4 h-11 text-brand-text hover:bg-brand-hover disabled:opacity-50 transition font-semibold flex items-center gap-1.5 shrink-0"
+          className="rounded-xl bg-brand px-4 h-11 text-brand-text hover:bg-brand-hover disabled:opacity-50 transition font-semibold flex items-center gap-2 shrink-0"
         >
           {isLoading ? (
-            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+            <Loader2 className="h-4 w-4 animate-spin" />
           ) : (
-            <Send className="h-3.5 w-3.5" />
+            <Send className="h-4 w-4" />
           )}
-          <span className="hidden sm:inline text-xs">Kirim</span>
+          <span className="hidden sm:inline text-xs sm:text-sm">Kirim</span>
         </button>
       </form>
     </div>

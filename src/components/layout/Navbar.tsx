@@ -16,6 +16,7 @@ import {
   Menu,
   X,
   Bell,
+  Coffee,
 } from 'lucide-react';
 
 export default function Navbar() {
@@ -70,7 +71,7 @@ export default function Navbar() {
 
   return (
     <>
-      <header className="sticky top-0 z-50 flex h-12 w-full items-center justify-between border-b border-line bg-surface px-3 sm:px-4">
+      <header className="sticky top-0 z-50 flex h-14 w-full items-center justify-between border-b border-line bg-surface px-4 sm:px-5 shadow-[0_1px_4px_rgba(107,66,47,0.04)]">
         <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
@@ -93,14 +94,14 @@ export default function Navbar() {
             }}
             className="flex items-center gap-2.5 text-left min-w-0"
           >
-            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-brand font-display text-xs font-bold text-brand-text shrink-0">
-              B
+            <span className="flex h-9 w-9 items-center justify-center rounded-xl bg-coffee text-white shadow-xs shrink-0">
+              <Coffee className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
             </span>
             <div className="flex items-baseline gap-2 min-w-0">
-              <span className="font-display text-[15px] font-semibold tracking-tight text-ink">
+              <span className="font-display text-base font-bold tracking-tight text-coffee">
                 BeskaBean
               </span>
-              <span className="hidden sm:inline text-xs text-ink-muted truncate">
+              <span className="hidden sm:inline-flex items-center rounded-lg bg-canvas px-2 py-0.5 text-[11px] font-medium text-ink-muted truncate">
                 UPN Veteran Jakarta
               </span>
             </div>
@@ -194,8 +195,8 @@ export default function Navbar() {
 
           {currentUser && (
             <div className="flex items-center gap-2 pl-2.5 border-l border-line">
-              <div className="hidden md:flex items-center gap-2 rounded-lg bg-surface-muted/70 pl-1.5 pr-2.5 h-8">
-                <span className="flex h-5 w-5 items-center justify-center rounded-md bg-brand text-[10px] font-bold uppercase text-brand-text shrink-0">
+              <div className="hidden md:flex items-center gap-2 rounded-xl bg-canvas pl-1.5 pr-2.5 h-8 border border-line/80">
+                <span className="flex h-5 w-5 items-center justify-center rounded-lg bg-coffee text-[10px] font-bold uppercase text-white shrink-0">
                   {currentUser.username.charAt(0)}
                 </span>
                 <span className="text-xs font-semibold text-ink max-w-[96px] truncate">

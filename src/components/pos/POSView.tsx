@@ -39,6 +39,9 @@ import {
   Printer,
   Copy,
   SlidersHorizontal,
+  LayoutGrid,
+  Sparkles,
+  CupSoda,
 } from 'lucide-react';
 
 function generateCheckoutIdempotencyKey(): string {
@@ -67,21 +70,21 @@ function ProductImage({ name, src }: { name: string; src: string | null }) {
 
   if (!src || hasError) {
     return (
-      <div className="h-24 sm:h-28 w-full bg-surface-muted flex items-center justify-center select-none">
-        <Coffee className="h-5 w-5 text-ink-muted/60" strokeWidth={1.6} />
+      <div className="h-24 w-24 sm:h-26 sm:w-26 rounded-xl bg-canvas flex items-center justify-center select-none shrink-0 border border-line/60">
+        <Coffee className="h-6 w-6 text-coffee/45" strokeWidth={1.6} />
       </div>
     );
   }
 
   return (
-    <div className="h-24 sm:h-28 w-full overflow-hidden bg-surface-muted">
+    <div className="h-24 w-24 sm:h-26 sm:w-26 overflow-hidden rounded-xl bg-canvas shrink-0 border border-line/60">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={src}
         alt={name}
         loading="lazy"
         onError={() => setHasError(true)}
-        className="h-full w-full object-cover transition-transform duration-200 group-hover:scale-[1.03] motion-reduce:transition-none"
+        className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105 motion-reduce:transition-none"
       />
     </div>
   );
@@ -375,76 +378,28 @@ export default function POSView() {
   };
 
   return (
-    <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_410px] xl:grid-cols-[minmax(0,1fr)_430px] lg:h-[calc(100dvh-3rem)]">
-      {/* LEFT WORKSPACE: Single-Row Toolbar + Compact Product Grid */}
-      <section aria-label="Katalog menu" className="flex flex-col min-h-0 lg:overflow-y-auto">
-        {/* Unified Single-Row Toolbar */}
-        <div className="sticky top-12 lg:top-0 z-20 bg-surface border-b border-line px-4 sm:px-5">
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 lg:gap-4 py-2.5 lg:py-0 lg:min-h-[56px]">
-            {/* Clean Underline Category Tabs */}
-            <nav
-              aria-label="Kategori menu"
-              className="flex items-center gap-5 overflow-x-auto max-w-full -mb-2.5 lg:mb-0"
-            >
-              {categories.map((cat) => {
-                const isSelected = selectedCategory === cat.id;
-                return (
-                  <button
-                    key={cat.id}
-                    type="button"
-                    onClick={() => setSelectedCategory(cat.id)}
-                    aria-pressed={isSelected}
-                    className={`relative shrink-0 h-11 lg:h-[56px] inline-flex items-center gap-1.5 text-sm transition-colors ${
-                      isSelected
-                        ? 'font-semibold text-ink'
-                        : 'font-medium text-ink-muted hover:text-ink'
-                    }`}
-                  >
-                    <span>{cat.label}</span>
-                    <span className="font-mono text-xs text-ink-muted tabular-nums">
-                      {countFor(cat.id)}
-                    </span>
-                    {isSelected && (
-                      <span
-                        className="absolute inset-x-0 bottom-0 h-[2px] bg-accent"
-                        aria-hidden="true"
-                      />
-                    )}
-                  </button>
-                );
-              })}
-            </nav>
-
-            {/* Compact Search + Cashier Selector */}
-            <div className="flex items-center gap-2 shrink-0 min-w-0">
-              <div className="relative flex-1 min-w-0 sm:w-56 lg:w-52 xl:w-64">
-                <Search className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" aria-hidden="true" />
-                <input
-                  type="text"
-                  aria-label="Cari menu"
-                  placeholder="Cari menu..."
-                  value={searchQuery}
-                  onChange={(e) => setSearchQuery(e.target.value)}
-                  className="w-full h-10 rounded-lg border border-line bg-canvas pl-9 pr-8 text-sm text-ink placeholder:text-ink-muted focus:bg-surface focus:border-accent focus:outline-none transition-colors"
-                />
-                {searchQuery && (
-                  <button
-                    type="button"
-                    onClick={() => setSearchQuery('')}
-                    aria-label="Hapus pencarian"
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 p-1 text-ink-muted hover:text-ink"
-                  >
-                    <X className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                )}
-              </div>
-
+    <div className="mx-auto max-w-[1600px] px-4 sm:px-6 py-5 lg:py-6 pb-28 lg:pb-8 lg:grid lg:grid-cols-[minmax(0,1fr)_410px] xl:grid-cols-[minmax(0,1fr)_430px] lg:gap-6 items-start">
+      {/* LEFT STAGE: Fresh Café Menu Catalog */}
+      <section aria-label="Katalog menu" className="min-w-0 space-y-5">
+        {/* Friendly Café Header + Prominent Search */}
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div>
+            <div className="flex flex-wrap items-center gap-2.5">
+              <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-coffee">
+                Menu BeskaBean
+              </h1>
+              <span className="rounded-lg bg-accent-soft border border-accent-border px-2.5 py-0.5 text-xs font-semibold text-accent">
+                {filteredMenu.length} minuman
+              </span>
+            </div>
+            <div className="mt-1.5 flex items-center gap-2 text-xs text-ink-muted">
+              <span>Kasir bertugas:</span>
               <select
                 id="pos-cashier"
                 aria-label="Pilih kasir bertugas"
                 value={cashierName}
                 onChange={(e) => setCashierName(e.target.value)}
-                className="h-10 rounded-lg border border-line bg-canvas px-2.5 text-sm font-medium text-ink focus:bg-surface focus:border-accent focus:outline-none transition-colors max-w-[155px] truncate shrink-0"
+                className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-semibold text-coffee focus:border-accent focus:outline-none transition-colors"
               >
                 {currentUser?.fullName &&
                   !['Barista Anas', 'Staf Kasir 1', 'Staf Barista 2'].includes(currentUser.fullName) && (
@@ -456,19 +411,88 @@ export default function POSView() {
               </select>
             </div>
           </div>
+
+          <div className="relative w-full md:w-80">
+            <Search
+              className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted"
+              aria-hidden="true"
+            />
+            <input
+              type="text"
+              aria-label="Cari menu"
+              placeholder="Cari Kopi Susu, Americano, Matcha..."
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
+              className="w-full h-11 rounded-2xl border border-line bg-surface pl-10 pr-9 text-sm text-ink placeholder:text-ink-muted shadow-sm focus:border-accent focus:outline-none transition-colors"
+            />
+            {searchQuery && (
+              <button
+                type="button"
+                onClick={() => setSearchQuery('')}
+                aria-label="Hapus pencarian"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-ink-muted hover:text-coffee"
+              >
+                <X className="h-4 w-4" aria-hidden="true" />
+              </button>
+            )}
+          </div>
         </div>
 
-        {/* Balanced Product Grid */}
-        <div className="flex-1 p-4 sm:p-5 pb-28 lg:pb-6">
+        {/* Tactile Category Cards Strip */}
+        <nav aria-label="Kategori menu" className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+          {categories.map((cat) => {
+            const isSelected = selectedCategory === cat.id;
+            const CatIcon =
+              cat.id === 'All'
+                ? LayoutGrid
+                : cat.id === 'Signature Coffee'
+                  ? Sparkles
+                  : cat.id === 'Classic Coffee'
+                    ? Coffee
+                    : CupSoda;
+            return (
+              <button
+                key={cat.id}
+                type="button"
+                onClick={() => setSelectedCategory(cat.id)}
+                aria-pressed={isSelected}
+                className={`flex items-center justify-between gap-2 rounded-2xl px-4 py-3 text-left transition-all ${isSelected
+                    ? 'bg-coffee text-white shadow-md'
+                    : 'bg-surface text-ink-secondary border border-line hover:border-highlight hover:text-coffee shadow-2xs'
+                  }`}
+              >
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className={`flex h-8 w-8 items-center justify-center rounded-xl shrink-0 ${isSelected ? 'bg-surface/15 text-highlight' : 'bg-canvas text-coffee'
+                      }`}
+                  >
+                    <CatIcon className="h-4 w-4" aria-hidden="true" />
+                  </span>
+                  <span className="text-xs sm:text-sm font-bold truncate">{cat.label}</span>
+                </div>
+                <span
+                  className={`font-mono text-xs font-bold tabular-nums ${isSelected ? 'text-highlight' : 'text-ink-muted'
+                    }`}
+                >
+                  {countFor(cat.id)}
+                </span>
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* Horizontal Kopi Kenangan-Style Café Menu Cards */}
+        <div>
           {filteredMenu.length === 0 ? (
-            <div className="rounded-xl border border-dashed border-line-strong bg-surface py-14 px-4 text-center space-y-1.5">
-              <p className="text-base font-semibold text-ink">Menu tidak ditemukan</p>
+            <div className="rounded-2xl border border-dashed border-line-strong bg-surface py-16 px-4 text-center space-y-2">
+              <Coffee className="h-8 w-8 mx-auto text-coffee/40" />
+              <p className="text-base font-bold text-coffee">Menu tidak ditemukan</p>
               <p className="text-sm text-ink-muted">
                 Coba kata kunci lain atau pilih kategori Semua.
               </p>
             </div>
           ) : (
-            <ul className="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-3 xl:grid-cols-4 2xl:grid-cols-5 gap-3">
+            <ul className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-3.5 sm:gap-4">
               {filteredMenu.map((menu) => {
                 const { dbPortions, livePortions, bottleneck } = getMenuCapacity(menu);
                 const isDbOutOfStock = dbPortions <= 0;
@@ -481,8 +505,8 @@ export default function POSView() {
                   !Number.isFinite(livePortions)
                     ? 'Resep belum terhubung ke bahan baku'
                     : isDbOutOfStock
-                    ? `Stok bahan habis (${bottleneck ?? 'bahan baku'})`
-                    : `Bisa dibuat: ${livePortions} porsi lagi dari stok tersedia (pembatas: ${bottleneck ?? 'bahan baku'})`;
+                      ? `Stok bahan habis (${bottleneck ?? 'bahan baku'})`
+                      : `Bisa dibuat: ${livePortions} porsi lagi dari stok tersedia (pembatas: ${bottleneck ?? 'bahan baku'})`;
 
                 return (
                   <li key={menu.id}>
@@ -494,69 +518,84 @@ export default function POSView() {
                         setErrorMessage(null);
                         addToCart(menu);
                       }}
-                      aria-label={`Tambah ${menu.name}, ${rp(menu.price)}, ${
-                        isDbOutOfStock
+                      aria-label={`Tambah ${menu.name}, ${rp(menu.price)}, ${isDbOutOfStock
                           ? 'stok habis'
                           : isLimitReached
-                          ? 'batas stok tercapai di keranjang'
-                          : `tersedia ${livePortions} porsi`
-                      }`}
-                      className={`group relative flex h-full w-full flex-col overflow-hidden rounded-lg bg-surface text-left transition-all duration-150 ${
-                        isDbOutOfStock
-                          ? 'opacity-50 cursor-not-allowed border border-line'
+                            ? 'batas stok tercapai di keranjang'
+                            : `tersedia ${livePortions} porsi`
+                        }`}
+                      className={`group relative flex h-full w-full items-center gap-3.5 rounded-2xl bg-surface p-3 text-left transition-all duration-200 ${isDbOutOfStock
+                          ? 'opacity-55 cursor-not-allowed border border-line'
                           : isLimitReached
-                          ? 'border border-accent ring-1 ring-accent cursor-not-allowed'
-                          : cartQty > 0
-                          ? 'border border-accent ring-1 ring-accent active:scale-[0.98]'
-                          : 'border border-line hover:border-line-strong active:scale-[0.98]'
-                      } motion-reduce:transition-none`}
+                            ? 'border-2 border-brand shadow-sm cursor-not-allowed'
+                            : cartQty > 0
+                              ? 'border-2 border-brand shadow-md active:scale-[0.99]'
+                              : 'border border-line shadow-[0_2px_10px_-2px_rgba(107,66,47,0.07)] hover:border-highlight hover:shadow-[0_10px_24px_-6px_rgba(107,66,47,0.14)] hover:-translate-y-0.5 active:scale-[0.99]'
+                        } motion-reduce:transition-none motion-reduce:hover:translate-y-0`}
                     >
-                      <div className={`relative w-full ${isDbOutOfStock ? 'grayscale' : ''}`}>
+                      <div className={`relative shrink-0 ${isDbOutOfStock ? 'grayscale' : ''}`}>
                         <ProductImage name={menu.name} src={resolveMenuImage(menu.name, menu.imageUrl)} />
-
                         {cartQty > 0 && (
-                          <span className="absolute top-2 right-2 flex h-6 min-w-6 items-center justify-center rounded-md bg-accent px-1.5 font-mono text-xs font-bold text-white tabular-nums">
+                          <span className="absolute -top-1.5 -right-1.5 flex h-6 min-w-6 items-center justify-center rounded-lg bg-brand px-1.5 font-mono text-xs font-bold text-white shadow-sm tabular-nums">
                             {cartQty}
                           </span>
                         )}
                       </div>
 
-                      <div className="flex flex-1 flex-col justify-between gap-2 px-3 py-2.5">
-                        <p className="text-sm font-semibold leading-snug text-ink line-clamp-2">
-                          {menu.name}
-                        </p>
+                      <div className="flex flex-1 flex-col justify-between min-w-0 self-stretch py-0.5">
+                        <div className="space-y-1">
+                          <p className="text-[15px] font-bold leading-snug text-coffee line-clamp-1">
+                            {menu.name}
+                          </p>
+                          <p className="text-xs text-ink-muted line-clamp-1">
+                            {menu.description || menu.category}
+                          </p>
+                        </div>
 
-                        <div className="flex flex-wrap items-center justify-between gap-1.5">
-                          <span className="font-mono text-sm font-semibold text-ink tabular-nums">
-                            {rp(menu.price)}
-                          </span>
-
-                          {Number.isFinite(livePortions) && (
-                            <span
-                              className={`inline-flex items-center gap-1 text-xs font-medium whitespace-nowrap tabular-nums ${
-                                isDbOutOfStock
-                                  ? 'text-status-danger-text font-semibold'
-                                  : isLimitReached || isLow
-                                  ? 'text-status-warning-text font-semibold'
-                                  : 'text-ink-muted'
-                              }`}
-                            >
+                        <div className="flex items-end justify-between gap-2 pt-2">
+                          <div>
+                            <span className="block font-mono text-[15px] font-bold text-ink tabular-nums">
+                              {rp(menu.price)}
+                            </span>
+                            {Number.isFinite(livePortions) && (
                               <span
-                                className={`h-1.5 w-1.5 rounded-full shrink-0 ${
-                                  isDbOutOfStock
-                                    ? 'bg-status-danger-text'
+                                className={`inline-flex items-center gap-1 text-[11px] font-medium whitespace-nowrap tabular-nums ${isDbOutOfStock
+                                    ? 'text-status-danger-text font-semibold'
                                     : isLimitReached || isLow
-                                    ? 'bg-status-warning-text'
-                                    : 'bg-accent'
+                                      ? 'text-status-warning-text font-semibold'
+                                      : 'text-ink-muted'
+                                  }`}
+                              >
+                                <span
+                                  className={`h-1.5 w-1.5 rounded-full shrink-0 ${isDbOutOfStock
+                                      ? 'bg-status-danger-text'
+                                      : isLimitReached || isLow
+                                        ? 'bg-status-warning-text'
+                                        : 'bg-brand'
+                                    }`}
+                                />
+                                {isDbOutOfStock
+                                  ? 'Stok habis'
+                                  : isLimitReached
+                                    ? 'Maks. stok'
+                                    : isLow
+                                      ? `Sisa ${livePortions} porsi`
+                                      : `Tersedia ${livePortions}`}
+                              </span>
+                            )}
+                          </div>
+
+                          {!isDbOutOfStock && (
+                            <span
+                              className={`inline-flex h-8 items-center gap-1 rounded-xl px-3 text-xs font-bold transition-colors shrink-0 ${isLimitReached
+                                  ? 'bg-surface-muted text-ink-muted'
+                                  : cartQty > 0
+                                    ? 'bg-accent-soft text-accent border border-accent-border'
+                                    : 'bg-brand text-white group-hover:bg-brand-hover'
                                 }`}
-                              />
-                              {isDbOutOfStock
-                                ? 'Habis'
-                                : isLimitReached
-                                ? 'Maks. stok'
-                                : isLow
-                                ? `Sisa ${livePortions}`
-                                : `Tersedia ${livePortions}`}
+                            >
+                              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                              <span>{cartQty > 0 ? 'Tambah' : 'Pilih'}</span>
                             </span>
                           )}
                         </div>
@@ -573,87 +612,86 @@ export default function POSView() {
       {/* Mobile Order Sheet Backdrop */}
       {isTicketOpen && (
         <div
-          className="lg:hidden fixed inset-0 z-40 bg-ink/45"
+          className="lg:hidden fixed inset-0 z-40 bg-ink/40"
           onClick={() => setIsTicketOpen(false)}
           aria-hidden="true"
         />
       )}
 
-      {/* RIGHT PANEL: Integrated Flush Order Dock (Zero Cards Inside Cards) */}
+      {/* RIGHT PANEL: Floating Café Order Ticket with Warm Coffee Brown Header */}
       <aside
         id="pos-billing-panel"
         aria-label="Ringkasan pesanan"
-        className={`${
-          isTicketOpen ? 'flex' : 'hidden'
-        } lg:flex fixed lg:static inset-x-0 bottom-0 z-50 lg:z-auto max-h-[90dvh] lg:max-h-none flex-col rounded-t-xl lg:rounded-none border-t lg:border-t-0 lg:border-l border-line bg-surface min-h-0`}
+        className={`${isTicketOpen ? 'flex' : 'hidden'
+          } lg:flex fixed lg:sticky lg:top-[4.5rem] inset-x-0 bottom-0 z-50 lg:z-auto max-h-[90dvh] lg:h-[calc(100dvh-5.5rem)] flex-col rounded-t-3xl lg:rounded-3xl border border-line bg-surface shadow-md overflow-hidden min-h-0`}
       >
-        {/* Order Header (Matches feat/ui-pos-redesign) */}
-        <header className="px-4 pt-3.5 pb-3 border-b border-line space-y-2.5">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <div className="flex items-center gap-2 min-w-0">
-              <h2 className="font-display text-base sm:text-lg font-semibold text-ink">Pesanan</h2>
-              {totalCartItems > 0 && (
-                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-accent-soft px-1.5 font-mono text-xs font-bold text-accent tabular-nums">
-                  {totalCartItems}
-                </span>
-              )}
-              {cart.length > 0 && (
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => {
-                    clearCart();
-                    setCashGiven(0);
-                  }}
-                  title="Kosongkan keranjang pesanan"
-                  className="inline-flex items-center gap-1 rounded-md px-2 h-7 text-xs font-medium text-ink-muted hover:bg-status-danger-bg hover:text-status-danger-text disabled:opacity-40 transition-colors"
-                >
-                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span>Reset</span>
-                </button>
-              )}
-            </div>
+        {/* Warm Coffee Brown Ticket Banner */}
+        <div className="bg-coffee px-5 py-3.5 text-white flex items-center justify-between gap-2">
+          <div className="flex items-center gap-2.5 min-w-0">
+            <h2 className="font-display text-lg font-bold tracking-tight">Pesanan Aktif</h2>
+            {totalCartItems > 0 && (
+              <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-lg bg-highlight px-2 font-mono text-xs font-bold text-ink tabular-nums">
+                {totalCartItems}
+              </span>
+            )}
+          </div>
 
-            <div className="flex items-center gap-1.5 shrink-0">
-              <div
-                role="group"
-                aria-label="Tipe pesanan"
-                className="inline-flex rounded-lg bg-surface-muted p-0.5 border border-line/70"
-              >
-                {([
-                  { id: 'Dine In' as const, label: 'Dine In', icon: UtensilsCrossed },
-                  { id: 'Take Away' as const, label: 'Take Away', icon: ShoppingBag },
-                  { id: 'Online Delivery' as const, label: 'Delivery', icon: Bike },
-                ]).map(({ id: t, label, icon: ModeIcon }) => {
-                  const active = orderType === t;
-                  return (
-                    <button
-                      key={t}
-                      type="button"
-                      aria-pressed={active}
-                      onClick={() => setOrderType(t)}
-                      className={`inline-flex items-center gap-1 rounded-md px-2 h-8 text-xs transition-all ${
-                        active
-                          ? 'bg-surface text-ink font-semibold shadow-2xs'
-                          : 'text-ink-muted hover:text-ink font-medium'
-                      }`}
-                    >
-                      <ModeIcon className={`h-3.5 w-3.5 shrink-0 ${active ? 'text-accent' : ''}`} aria-hidden="true" />
-                      <span>{label}</span>
-                    </button>
-                  );
-                })}
-              </div>
-
+          <div className="flex items-center gap-2 shrink-0">
+            {cart.length > 0 && (
               <button
                 type="button"
-                onClick={() => setIsTicketOpen(false)}
-                aria-label="Tutup panel pesanan"
-                className="lg:hidden flex h-9 w-9 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-muted"
+                disabled={isSubmitting}
+                onClick={() => {
+                  clearCart();
+                  setCashGiven(0);
+                }}
+                title="Kosongkan keranjang pesanan"
+                className="inline-flex items-center gap-1 rounded-lg bg-surface/15 px-2.5 h-7 text-xs font-semibold text-white hover:bg-surface/25 disabled:opacity-40 transition-colors"
               >
-                <X className="h-4 w-4" aria-hidden="true" />
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Reset</span>
               </button>
-            </div>
+            )}
+            <button
+              type="button"
+              onClick={() => setIsTicketOpen(false)}
+              aria-label="Tutup panel pesanan"
+              className="lg:hidden flex h-8 w-8 items-center justify-center rounded-lg bg-surface/15 text-white hover:bg-surface/25"
+            >
+              <X className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+
+        {/* Order Fulfillment & Customer Input */}
+        <header className="px-4 pt-3 pb-3 border-b border-line bg-canvas/55 space-y-2.5">
+          <div
+            role="group"
+            aria-label="Tipe pesanan"
+            className="grid grid-cols-3 rounded-xl bg-surface p-1 border border-line gap-1"
+          >
+            {([
+              { id: 'Dine In' as const, label: 'Dine In', icon: UtensilsCrossed },
+              { id: 'Take Away' as const, label: 'Take Away', icon: ShoppingBag },
+              { id: 'Online Delivery' as const, label: 'Delivery', icon: Bike },
+            ]).map(({ id: t, label, icon: ModeIcon }) => {
+              const active = orderType === t;
+              return (
+                <button
+                  key={t}
+                  type="button"
+                  aria-pressed={active}
+                  onClick={() => setOrderType(t)}
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-lg h-8 text-xs transition-all ${active
+                      ? 'bg-coffee text-white font-semibold shadow-2xs'
+                      : 'text-ink-secondary hover:bg-canvas font-medium'
+                    }`}
+                >
+                  <ModeIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
           </div>
 
           <input
@@ -662,7 +700,7 @@ export default function POSView() {
             placeholder="Nama pelanggan / no. meja (opsional)"
             value={customerName}
             onChange={(e) => setCustomerName(e.target.value)}
-            className="w-full h-10 rounded-lg bg-canvas px-3 text-sm text-ink placeholder:text-ink-muted border border-transparent focus:bg-surface focus:border-accent focus:outline-none transition-colors"
+            className="w-full h-9 rounded-xl bg-surface px-3 text-xs sm:text-sm text-ink placeholder:text-ink-muted border border-line focus:border-accent focus:outline-none transition-colors"
           />
         </header>
 
@@ -727,11 +765,10 @@ export default function POSView() {
                             type="button"
                             onClick={() => openModifierModal(item)}
                             aria-label={`Atur takaran ${item.menuItem.name}${modifierSummary ? `, saat ini ${modifierSummary}` : ''}`}
-                            className={`inline-flex items-center gap-1 rounded-md border px-2 h-7 text-xs font-medium transition-colors ${
-                              modifierSummary
+                            className={`inline-flex items-center gap-1 rounded-md border px-2 h-7 text-xs font-medium transition-colors ${modifierSummary
                                 ? 'border-accent-border bg-accent-soft text-accent hover:bg-highlight'
                                 : 'border-line-strong bg-surface text-ink-secondary hover:bg-surface-muted hover:text-ink'
-                            }`}
+                              }`}
                           >
                             <SlidersHorizontal className="h-3 w-3 shrink-0" aria-hidden="true" />
                             <span>{modifierSummary ? 'Ubah' : 'Takaran'}</span>
@@ -800,9 +837,8 @@ export default function POSView() {
                   )}
                 </span>
                 <ChevronDown
-                  className={`h-4 w-4 text-ink-muted transition-transform ${
-                    showBOMDetails ? 'rotate-180' : ''
-                  }`}
+                  className={`h-4 w-4 text-ink-muted transition-transform ${showBOMDetails ? 'rotate-180' : ''
+                    }`}
                   aria-hidden="true"
                 />
               </button>
@@ -812,9 +848,8 @@ export default function POSView() {
                   {previewDeductions.map((d) => (
                     <div
                       key={d.name}
-                      className={`flex justify-between gap-2 ${
-                        d.insufficient ? 'text-status-danger-text font-semibold' : 'text-ink-muted'
-                      }`}
+                      className={`flex justify-between gap-2 ${d.insufficient ? 'text-status-danger-text font-semibold' : 'text-ink-muted'
+                        }`}
                     >
                       <span className="truncate">{d.name}</span>
                       <span className="font-mono tabular-nums shrink-0">
@@ -864,11 +899,10 @@ export default function POSView() {
                     setPaymentMethod(id);
                     setErrorMessage(null);
                   }}
-                  className={`flex items-center justify-center gap-1.5 h-10 rounded-lg border text-xs sm:text-sm font-semibold transition-colors ${
-                    active
+                  className={`flex items-center justify-center gap-1.5 h-10 rounded-lg border text-xs sm:text-sm font-semibold transition-colors ${active
                       ? 'border-accent bg-accent-soft text-accent'
                       : 'border-line bg-surface text-ink-secondary hover:bg-surface-muted'
-                  }`}
+                    }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
                   <span>{label}</span>
@@ -885,11 +919,10 @@ export default function POSView() {
                   type="button"
                   disabled={totalAmount === 0}
                   onClick={() => setCashGiven(totalAmount)}
-                  className={`h-9 rounded-md border text-xs sm:text-sm font-medium transition-colors disabled:opacity-40 ${
-                    cashGiven === totalAmount && totalAmount > 0
+                  className={`h-9 rounded-md border text-xs sm:text-sm font-medium transition-colors disabled:opacity-40 ${cashGiven === totalAmount && totalAmount > 0
                       ? 'border-brand bg-brand text-brand-text'
                       : 'border-line bg-surface text-ink hover:bg-surface-muted'
-                  }`}
+                    }`}
                 >
                   Pas
                 </button>
@@ -902,11 +935,10 @@ export default function POSView() {
                       setCashGiven(amt);
                       setErrorMessage(null);
                     }}
-                    className={`h-9 rounded-md border font-mono text-xs sm:text-sm font-medium transition-colors disabled:opacity-35 disabled:cursor-not-allowed ${
-                      cashGiven === amt && cashGiven !== totalAmount
+                    className={`h-9 rounded-md border font-mono text-xs sm:text-sm font-medium transition-colors disabled:opacity-35 disabled:cursor-not-allowed ${cashGiven === amt && cashGiven !== totalAmount
                         ? 'border-brand bg-brand text-brand-text'
                         : 'border-line bg-surface text-ink hover:bg-surface-muted'
-                    }`}
+                      }`}
                   >
                     {amt / 1000}rb
                   </button>
@@ -937,11 +969,10 @@ export default function POSView() {
 
                 <div
                   aria-live="polite"
-                  className={`flex items-center justify-between h-10 rounded-lg px-3 text-xs sm:text-sm ${
-                    isCashInsufficient
+                  className={`flex items-center justify-between h-10 rounded-lg px-3 text-xs sm:text-sm ${isCashInsufficient
                       ? 'bg-status-danger-bg text-status-danger-text'
                       : 'bg-accent-soft text-accent'
-                  }`}
+                    }`}
                 >
                   <span className="font-medium">{isCashInsufficient ? 'Kurang' : 'Kembali'}</span>
                   <span className="font-mono font-bold tabular-nums">
@@ -981,7 +1012,7 @@ export default function POSView() {
             type="button"
             onClick={handleCheckout}
             disabled={!canPay}
-            className="flex w-full h-12 items-center justify-between rounded-lg bg-brand px-4 text-sm sm:text-base font-semibold text-brand-text hover:bg-brand-hover active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+            className="flex w-full h-12 items-center justify-between rounded-xl bg-brand px-5 text-sm sm:text-base font-bold text-brand-text shadow-[0_6px_18px_-4px_rgba(52,118,83,0.35)] hover:bg-brand-hover active:scale-[0.99] disabled:opacity-40 disabled:shadow-none disabled:cursor-not-allowed transition-all"
           >
             {isSubmitting ? (
               <span className="flex items-center gap-2 mx-auto">
@@ -1135,11 +1166,10 @@ export default function POSView() {
                                   [group.key]: opt.value,
                                 }))
                               }
-                              className={`flex min-h-[52px] flex-col items-start justify-center rounded-lg border px-3.5 py-2.5 text-left transition-colors ${
-                                isSelected
+                              className={`flex min-h-[52px] flex-col items-start justify-center rounded-lg border px-3.5 py-2.5 text-left transition-colors ${isSelected
                                   ? 'border-accent bg-accent-soft ring-1 ring-accent'
                                   : 'border-line bg-surface hover:border-line-strong hover:bg-surface-muted'
-                              }`}
+                                }`}
                             >
                               <span className="text-sm font-semibold leading-tight text-ink">
                                 {opt.label}
@@ -1341,11 +1371,10 @@ export default function POSView() {
                       key={width}
                       type="button"
                       onClick={() => setReceiptPaperWidth(width)}
-                      className={`rounded-md px-3 h-9 font-mono text-xs font-semibold transition-colors ${
-                        receiptPaperWidth === width
+                      className={`rounded-md px-3 h-9 font-mono text-xs font-semibold transition-colors ${receiptPaperWidth === width
                           ? 'bg-brand text-brand-text'
                           : 'text-ink-muted hover:text-ink'
-                      }`}
+                        }`}
                     >
                       {width}
                     </button>
