@@ -43,7 +43,7 @@ test.describe("POS Checkout, Idempotency & Core Operational Flows", () => {
   test("POST /api/orders enforces Idempotency-Key replay and rejects excessive stock demand", async ({
     page,
   }) => {
-    await loginAs(page, "developer", process.env.SEED_DEVELOPER_PASSWORD ?? "dev123");
+    await loginAs(page, "developer", process.env.SEED_DEVELOPER_PASSWORD ?? "developer123");
 
     // 1. Idempotency replay test
     const idemKey = `e2e-idem-${Date.now()}`;
@@ -196,7 +196,7 @@ test.describe("POS Checkout, Idempotency & Core Operational Flows", () => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
     });
 
-    await loginAs(page, "developer", process.env.SEED_DEVELOPER_PASSWORD ?? "dev123");
+    await loginAs(page, "developer", process.env.SEED_DEVELOPER_PASSWORD ?? "developer123");
 
     // 1. Snapshot stock before order
     type BootstrapPayload = {

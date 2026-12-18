@@ -54,7 +54,7 @@ export function getDefaultAccounts(): DefaultAccountSpec[] {
       fullName: "Developer Tim A26-CS229",
       role: "developer",
       prismaRole: UserRole.DEVELOPER,
-      password: process.env.SEED_DEVELOPER_PASSWORD?.trim() || "dev123",
+      password: process.env.SEED_DEVELOPER_PASSWORD?.trim() || "developer123",
     },
   ];
 }

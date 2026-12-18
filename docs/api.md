@@ -57,8 +57,8 @@ Seluruh error (termasuk JSON rusak, validasi Zod, stok tidak cukup, data tidak d
 | `POST` | `/api/v1/auth/logout` | Publik | Menghapus cookie sesi `beskabean_session`. |
 
 **Matriks Hak Akses Peran (RBAC):**
-- `owner`: Dashboard Analitik, Stok & Opname, Resep & HPP, Prediksi AI, Asisten AI *(tidak boleh akses `POST /orders` & `POST /pos/reset`)*.
-- `kasir`: `POST /orders`, `GET /orders` (tanpa HPP), `GET /alerts`, `GET /pos/bootstrap` (tanpa HPP/biaya bahan/opname).
+- `owner`: Dashboard Analitik, Stok & Opname, Resep & HPP, Prediksi AI, Pemasok & MOQ, Asisten AI *(tidak boleh akses `POST /orders`, `POST /orders/[id]/complete`, `POST /orders/[id]/cancel`, & `POST /pos/reset`)*.
+- `kasir`: `POST /orders`, `POST /orders/[id]/complete`, `POST /orders/[id]/cancel`, `GET /orders` (tanpa HPP), `GET /alerts`, `GET /pos/bootstrap` (tanpa HPP/biaya bahan/opname).
 - `developer`: Akses penuh seluruh endpoint termasuk `POST /pos/reset`.
 
 ---
@@ -214,7 +214,7 @@ Menghapus menu. Jika menu masih direferensikan di `order_items`, mengembalikan `
 ### 2.4 Transaksi POS, Riwayat & Impor CSV (`orders`)
 
 #### `GET /api/orders`
-Riwayat transaksi POS terpaginasi (`page`, `limit`) dengan filter opsional `from`, `to` (`YYYY-MM-DD`), `channel`, dan `paymentMethod`. Field `totalHpp` hanya disertakan untuk `owner`/`developer`.
+Riwayat transaksi POS terpaginasi (`page`, `limit`) dengan filter opsional `from`, `to` (`YYYY-MM-DD`), `channel`, dan `paymentMethod`. Setiap objek pesanan menyertakan `orderChannel` (`Dine-in | Takeaway | Online Delivery`) dan `discountAmount`. Field `totalHPP` / `totalHpp` dan `hppPerUnit` hanya disertakan untuk `owner`/`developer` (disensor `0` untuk `kasir`).
 
 #### `POST /api/orders`
 Mencatat transaksi penjualan dan memotong seluruh bahan baku sesuai resep dalam **satu transaksi atomik** dengan `SELECT ... FOR UPDATE` terurut.
@@ -223,7 +223,13 @@ Header opsional:
 Body JSON:
 ```json
 {
-  "items": [{ "menuItemId": "MN01", "quantity": 10 }],
+  "items": [
+    {
+      "menuItemId": "MN01",
+      "quantity": 10,
+      "modifiers": { "sweetness": "less", "coffee": "extra_shot", "milk": "normal", "ice": "less" }
+    }
+  ],
   "paymentMethod": "qris",
   "cashierName": "Barista Anas",
   "orderType": "Dine In",
@@ -231,10 +237,23 @@ Body JSON:
   "notes": "Meja 4"
 }
 ```
+- Mendukung `modifiers` opsional per item minuman (`sweetness`, `coffee`, `milk`, `ice`) yang menyesuaikan takaran BOM dan tambahan harga (`extra_shot`, `milk: extra`, `sweetness: extra`) secara otomatis di backend.
 - Mendukung kanal `Dine In` / `Dine-in`, `Take Away` / `Takeaway`, dan `Online Delivery`.
 - Memvalidasi `availableStock = physical_stock - reserved_stock >= needed`.
 - Menyimpan *batch* mutasi `DEDUCT` via `createMany` dan snapshot `hppPerUnit` & `totalHpp`.
 - Respons `201 Created` menyertakan `{ order, ingredients, lowStockAlerts }`.
+
+#### `POST /api/orders/[id]/complete`
+Menyelesaikan pesanan antrean aktif (`PENDING`, `PAID_RESERVED`, atau `PROCESSING`) menjadi `COMPLETED` dalam transaksi atomik (`kasir`/`developer`; menolak `COMPLETED`/`CANCELLED` dengan `409 CONFLICT`):
+- `PENDING`: menghitung kebutuhan BOM dari `order_items` + `recipes`, memvalidasi `availableStock >= needed`, memotong `physical_stock`, menulis log `DEDUCT`, dan mengisi `paid_at`, `processed_at`, `completed_at`.
+- `PAID_RESERVED`: memotong `physical_stock` dan melepas `reserved_stock` sesuai log `RESERVE`, menulis log `DEDUCT`, serta mengisi `processed_at` dan `completed_at`.
+- `PROCESSING`: jika log `DEDUCT` sudah tercatat saat proses peracikan, tidak memotong stok dua kali (`alreadyDeducted: true`) dan hanya melengkapi status `COMPLETED` + `completed_at`.
+
+#### `POST /api/orders/[id]/cancel`
+Membatalkan pesanan (`COMPLETED`, `PROCESSING`, `PAID_RESERVED`, atau `PENDING`) menjadi `CANCELLED` dalam transaksi atomik (`kasir`/`developer`; menolak `CANCELLED` dengan `409 CONFLICT`). Body opsional `{ "reason": "..." }` (maks 200 karakter):
+- `COMPLETED` / `PROCESSING` (memiliki log `DEDUCT`): mengembalikan `physical_stock` sesuai log `DEDUCT` dan menulis log kompensasi `RESTOCK` (`reference_order_id = NULL`, notes `[VOID:<orderId>]`, `stockAction: "restored_physical"`).
+- `PAID_RESERVED` (memiliki log `RESERVE` tanpa `DEDUCT`): melepas `reserved_stock` tanpa mengubah `physical_stock` dan menulis log `RELEASE_RESERVE` (`qty_change < 0`, `reference_order_id = <orderId>`, `stockAction: "released_reserve"`).
+- `PENDING` (tanpa log `DEDUCT`/`RESERVE`): mengubah status menjadi `CANCELLED` tanpa mutasi stok (`stockAction: "none"`).
 
 #### `POST /api/orders/import`
 Impor massal rekap penjualan CSV (`owner`/`developer`) via `multipart/form-data` (field `file`), `text/csv`, atau JSON `{ "csv": "..." }` dengan format header `date,menu_id,qty,channel,payment_method` (template tersedia di `public/templates/orders-import-template.csv`). Setiap baris diproses melalui service checkout atomik dan mengembalikan ringkasan `{ summary: { totalRows, succeeded, failed }, results }`.
@@ -251,6 +270,11 @@ Mengembalikan estimasi hari stok habis dan saran jumlah restock per bahan:
 - Memakai *cache* ML dari tabel `forecast_results` jika umur `< 6 jam` dan `refresh !== true`.
 - Jika `AI_SERVICE_URL` tersedia dan merespons valid, menyimpan prediksi ML (`source: "ml"`).
 - Jika layanan AI belum dikonfigurasi/mati/timeout, mengembalikan *cache* ML terakhir atau **estimasi rumus safety stock** (`source: "fallback"`, `confidenceScore: null`, pembulatan MOQ sesuai `data/RAG.md`) disertai `meta.aiServiceAvailable = false` dan pesan gangguan yang jelas.
+
+#### `GET / POST / PATCH / DELETE /api/ai/suppliers`
+Mengelola kebijakan pemasok, MOQ, dan *lead time* (`owner`/`developer`) dari `ai-service/config/replenishment_policy.json`:
+- `GET` dapat berjalan penuh di lingkungan produksi *serverless* (Vercel) karena file JSON kebijakan dibundel melalui `outputFileTracingIncludes` di `next.config.ts`.
+- Mutasi tulis (`POST`, `PATCH`, `DELETE`) pada filesystem *read-only* (seperti deployment serverless Vercel) secara eksplisit mengembalikan **`503 AI_SERVICE_UNAVAILABLE`** dengan pesan informatif.
 
 ---
 

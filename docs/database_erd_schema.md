@@ -282,4 +282,15 @@ Untuk mendukung sistem login berbasis peran (**`owner`**, **`kasir`**, **`develo
 | `users` | `user_id` (`VARCHAR(24)`) | `UNIQUE (username)`; `idx_users_role (role)` | Menyimpan kredensial pengguna (`username`, `password_hash` berbasis `scrypt`, `full_name`, `role` enum `user_role`, `is_active`, `created_at`, `updated_at`). |
 
 - **Supabase Row Level Security:** `ALTER TABLE "users" ENABLE ROW LEVEL SECURITY;` aktif sehingga kredensial/hash tidak pernah terekspos ke kunci `anon` Supabase.
-- **Seeding akun default:** jalankan `npm run db:seed:users` (`prisma/seed-users.ts`) setelah migrasi diterapkan. Password dapat dikustomisasi melalui variabel env `SEED_OWNER_PASSWORD`, `SEED_KASIR_PASSWORD`, dan `SEED_DEV_PASSWORD`.
+- **Seeding akun default:** jalankan `npm run db:seed:users` (`prisma/seed-users.ts`) setelah migrasi diterapkan. Password dapat dikustomisasi melalui variabel env `SEED_OWNER_PASSWORD`, `SEED_KASIR_PASSWORD`, dan `SEED_DEVELOPER_PASSWORD`.
+
+---
+
+## 8. Hardening Skema Wave 3 (Migrasi `20261218023000` & `20261218190000`)
+
+Dua migrasi lanjutan diterapkan untuk integritas produksi dan keamanan sesi:
+- `orders.idempotency_key` (`VARCHAR(128) UNIQUE`): mencegah pencatatan transaksi ganda saat *double-click* atau *retry* jaringan.
+- `chat_sessions.user_id` (`VARCHAR(24)`): mengikat kepemilikan sesi riwayat Asisten AI per pengguna terautentikasi.
+- `chk_ingredients_physical_gte_reserved`: memastikan `physical_stock >= reserved_stock` pada setiap mutasi stok.
+- `inventory_logs_reference_order_id_fkey`: diperketat menjadi `ON DELETE RESTRICT` agar order yang masih memiliki jejak mutasi stok tidak dapat terhapus tanpa membersihkan log terkait terlebih dahulu.
+- `v_ingredient_shrinkage_summary`: diperbarui agar mengecualikan mutasi `DEDUCT` yang berasal dari pesanan berstatus `CANCELLED`.

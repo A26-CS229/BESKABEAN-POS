@@ -27,6 +27,7 @@ import {
 } from "@/lib/pos-serializers";
 import { calculateMenuHpp } from "@/lib/services/hppService";
 import type {
+  DeductedStockItem,
   Ingredient,
   LowStockAlertItem,
   Order,
@@ -65,11 +66,27 @@ export interface CancelOrderServiceInput {
   performedBy: string;
 }
 
+export type CancelStockAction = "restored_physical" | "released_reserve" | "none";
+
 export interface CancelOrderServiceResult {
   order: Order;
   ingredients: Ingredient[];
   lowStockAlerts: LowStockAlertItem[];
   restoredItems: RestoredStockItem[];
+  stockAction: CancelStockAction;
+}
+
+export interface CompleteOrderServiceInput {
+  orderId: string;
+  performedBy: string;
+}
+
+export interface CompleteOrderServiceResult {
+  order: Order;
+  ingredients: Ingredient[];
+  lowStockAlerts: LowStockAlertItem[];
+  deductedItems: DeductedStockItem[];
+  alreadyDeducted: boolean;
 }
 
 export function buildIdempotencyMarker(key: string): string {
@@ -508,6 +525,315 @@ export async function createOrderWithBomDeduction(
   }, { maxWait: 10_000, timeout: 15_000 });
 }
 
+export async function completeOrderInProgress(
+  input: CompleteOrderServiceInput,
+): Promise<CompleteOrderServiceResult> {
+  const orderId = input.orderId.trim();
+  const cleanPerformer = input.performedBy.trim() || "Staf BeskaBean";
+
+  return prisma.$transaction(async (tx) => {
+    // 1. Lock order row exclusively to prevent concurrent double-completion / race with cancel
+    await tx.$queryRaw`
+      SELECT order_id
+      FROM orders
+      WHERE order_id = ${orderId}
+      FOR UPDATE
+    `;
+
+    // 2. Load order and check existence + status
+    const existingOrder = await tx.order.findUnique({
+      where: { id: orderId },
+      include: { items: true },
+    });
+    if (!existingOrder) {
+      throw new AppError(
+        "NOT_FOUND",
+        `Pesanan '${orderId}' tidak ditemukan.`,
+        404,
+      );
+    }
+    if (existingOrder.status === OrderStatus.COMPLETED) {
+      throw new AppError(
+        "CONFLICT",
+        `Pesanan '${orderId}' sudah berstatus Selesai (COMPLETED).`,
+        409,
+      );
+    }
+    if (existingOrder.status === OrderStatus.CANCELLED) {
+      throw new AppError(
+        "CONFLICT",
+        `Pesanan '${orderId}' sudah dibatalkan dan tidak dapat diselesaikan.`,
+        409,
+      );
+    }
+
+    // 3. Check existing DEDUCT and RESERVE logs linked to this order
+    const existingDeductLogs = await tx.inventoryLog.findMany({
+      where: {
+        referenceOrderId: orderId,
+        mutationType: StockMutationType.DEDUCT,
+      },
+      orderBy: { ingredientId: "asc" },
+    });
+
+    const now = new Date();
+    const createdAt = existingOrder.createdAt ?? now;
+    const paidAt =
+      existingOrder.paidAt ??
+      new Date(Math.max(now.getTime(), createdAt.getTime()));
+    const processedAt =
+      existingOrder.processedAt ??
+      new Date(Math.max(now.getTime(), paidAt.getTime()));
+    const completedAt = new Date(
+      Math.max(now.getTime(), processedAt.getTime()),
+    );
+
+    // Standard PROCESSING order: physical stock was already deducted and reservation released
+    if (existingDeductLogs.length > 0) {
+      const updatedOrder = await tx.order.update({
+        where: { id: orderId },
+        data: {
+          status: OrderStatus.COMPLETED,
+          paidAt,
+          processedAt,
+          completedAt,
+        },
+        include: { items: true },
+      });
+
+      const allIngredients = await tx.ingredient.findMany({
+        orderBy: { id: "asc" },
+      });
+      const serializedIngredients = allIngredients.map(serializeIngredient);
+
+      return {
+        order: serializeOrder(updatedOrder),
+        ingredients: serializedIngredients,
+        lowStockAlerts: buildLowStockAlerts(serializedIngredients),
+        deductedItems: [],
+        alreadyDeducted: true,
+      };
+    }
+
+    // No DEDUCT logs yet: PAID_RESERVED (has RESERVE logs), PENDING (compute from BOM), or defensive PROCESSING
+    const existingReserveLogs = await tx.inventoryLog.findMany({
+      where: {
+        referenceOrderId: orderId,
+        mutationType: StockMutationType.RESERVE,
+      },
+      orderBy: { ingredientId: "asc" },
+    });
+
+    const reserveMap = new Map<string, number>();
+    for (const log of existingReserveLogs) {
+      const qty = Math.abs(Number(log.qtyChange));
+      if (!Number.isFinite(qty) || qty <= 0) continue;
+      reserveMap.set(
+        log.ingredientId,
+        Number(((reserveMap.get(log.ingredientId) ?? 0) + qty).toFixed(3)),
+      );
+    }
+
+    const deductMap = new Map<string, number>();
+    const recipeUnitMap = new Map<string, Set<IngredientUnit>>();
+
+    if (reserveMap.size > 0) {
+      for (const [ingId, qty] of reserveMap.entries()) {
+        deductMap.set(ingId, qty);
+      }
+    } else if (existingOrder.items.length > 0) {
+      const menuIds = Array.from(
+        new Set(existingOrder.items.map((item) => item.menuId)),
+      );
+      const menus = await tx.menu.findMany({
+        where: { id: { in: menuIds } },
+        include: { recipes: true },
+      });
+      const menuMap = new Map(menus.map((m) => [m.id, m]));
+
+      for (const item of existingOrder.items) {
+        const menu = menuMap.get(item.menuId);
+        if (!menu) continue;
+        for (const r of menu.recipes) {
+          const needed = Number((Number(r.qtyRequired) * item.qty).toFixed(3));
+          if (!Number.isFinite(needed) || needed <= 0) continue;
+          deductMap.set(
+            r.ingredientId,
+            Number(((deductMap.get(r.ingredientId) ?? 0) + needed).toFixed(3)),
+          );
+          const unitSet =
+            recipeUnitMap.get(r.ingredientId) ?? new Set<IngredientUnit>();
+          unitSet.add(r.unit);
+          recipeUnitMap.set(r.ingredientId, unitSet);
+        }
+      }
+    }
+
+    // 4. Lock affected ingredients in ascending ID order to prevent deadlocks
+    const ingredientIds = [...deductMap.keys()].sort();
+    if (ingredientIds.length > 0) {
+      await tx.$queryRaw`
+        SELECT ingredient_id
+        FROM ingredients
+        WHERE ingredient_id = ANY(${ingredientIds}::text[])
+        ORDER BY ingredient_id ASC
+        FOR UPDATE
+      `;
+    }
+
+    const lockedIngredients =
+      ingredientIds.length > 0
+        ? await tx.ingredient.findMany({
+            where: { id: { in: ingredientIds } },
+            orderBy: { id: "asc" },
+          })
+        : [];
+    const ingredientMap = new Map(lockedIngredients.map((i) => [i.id, i]));
+
+    // 5. Validate stock availability & chk_ingredients_physical_gte_reserved invariant
+    for (const ingId of ingredientIds) {
+      const ing = ingredientMap.get(ingId);
+      const deductQty = deductMap.get(ingId) ?? 0;
+      if (!ing) {
+        throw new AppError(
+          "NOT_FOUND",
+          `Bahan baku '${ingId}' pada pesanan tidak ditemukan.`,
+          404,
+        );
+      }
+      const recipeUnits = recipeUnitMap.get(ingId);
+      if (recipeUnits) {
+        for (const recipeUnit of recipeUnits) {
+          if (recipeUnit && recipeUnit !== ing.unit) {
+            throw new AppError(
+              "CONFLICT",
+              `Satuan resep untuk "${ing.name}" (${recipeUnit}) tidak sesuai dengan satuan master bahan (${ing.unit}).`,
+              409,
+            );
+          }
+        }
+      }
+
+      const physicalStock = Number(ing.physicalStock);
+      const reservedStock = Number(ing.reservedStock);
+      const releaseReservedQty = reserveMap.get(ingId) ?? 0;
+      const nextPhysical = Number((physicalStock - deductQty).toFixed(3));
+      const nextReserved = Number(
+        Math.max(0, reservedStock - releaseReservedQty).toFixed(3),
+      );
+      const effectiveAvailable = Number(
+        Math.max(
+          0,
+          physicalStock - Math.max(0, reservedStock - releaseReservedQty),
+        ).toFixed(3),
+      );
+
+      if (nextPhysical < 0 || nextPhysical < nextReserved) {
+        throw new AppError(
+          "INSUFFICIENT_STOCK",
+          `Stok tidak cukup untuk menyelesaikan pesanan! "${ing.name}" tersedia ${effectiveAvailable} ${ing.unit}, dibutuhkan ${deductQty} ${ing.unit}.`,
+          400,
+        );
+      }
+    }
+
+    // 6. Deduct physicalStock, release reservedStock if reserved, and write DEDUCT audit logs
+    const deductedItems: DeductedStockItem[] = [];
+    const logRows: Array<{
+      id: string;
+      ingredientId: string;
+      mutationType: StockMutationType;
+      qtyChange: number;
+      unitCostRecorded: number;
+      referenceOrderId: string;
+      performedBy: string;
+      notes: string;
+      createdAt: Date;
+    }> = [];
+
+    let logSeq = 0;
+    let computedHpp = 0;
+    for (const ingId of ingredientIds) {
+      const ing = ingredientMap.get(ingId)!;
+      const deductQty = Number((deductMap.get(ingId) ?? 0).toFixed(3));
+      if (deductQty <= 0) continue;
+
+      const physicalStock = Number(ing.physicalStock);
+      const reservedStock = Number(ing.reservedStock);
+      const releaseReservedQty = reserveMap.get(ingId) ?? 0;
+      const nextPhysical = Number(
+        Math.max(0, physicalStock - deductQty).toFixed(3),
+      );
+      const nextReserved = Number(
+        Math.max(0, reservedStock - releaseReservedQty).toFixed(3),
+      );
+
+      await tx.ingredient.update({
+        where: { id: ingId },
+        data:
+          releaseReservedQty > 0
+            ? { physicalStock: nextPhysical, reservedStock: nextReserved }
+            : { physicalStock: nextPhysical },
+      });
+
+      const unitCost = Math.max(0, Number(ing.unitCost));
+      computedHpp += deductQty * unitCost;
+
+      logRows.push({
+        id: createShortId20("LOG", logSeq++),
+        ingredientId: ingId,
+        mutationType: StockMutationType.DEDUCT,
+        qtyChange: -deductQty,
+        unitCostRecorded: unitCost,
+        referenceOrderId: orderId,
+        performedBy: cleanPerformer,
+        notes: `Penyelesaian pesanan ${orderId} (status awal: ${existingOrder.status})`,
+        createdAt: now,
+      });
+
+      deductedItems.push({
+        ingredientId: ing.id,
+        ingredientName: ing.name,
+        deductedQty: deductQty,
+        unit: fromPrismaIngredientUnit(ing.unit),
+      });
+    }
+
+    if (logRows.length > 0) {
+      await tx.inventoryLog.createMany({ data: logRows });
+    }
+
+    const shouldBackfillHpp =
+      Number(existingOrder.totalHpp) <= 0 && computedHpp > 0;
+    const updatedOrder = await tx.order.update({
+      where: { id: orderId },
+      data: {
+        status: OrderStatus.COMPLETED,
+        paidAt,
+        processedAt,
+        completedAt,
+        ...(shouldBackfillHpp
+          ? { totalHpp: Number(computedHpp.toFixed(2)) }
+          : {}),
+      },
+      include: { items: true },
+    });
+
+    const allIngredients = await tx.ingredient.findMany({
+      orderBy: { id: "asc" },
+    });
+    const serializedIngredients = allIngredients.map(serializeIngredient);
+
+    return {
+      order: serializeOrder(updatedOrder),
+      ingredients: serializedIngredients,
+      lowStockAlerts: buildLowStockAlerts(serializedIngredients),
+      deductedItems,
+      alreadyDeducted: false,
+    };
+  }, { maxWait: 10_000, timeout: 15_000 });
+}
+
 export async function cancelOrderWithStockRestore(
   input: CancelOrderServiceInput,
 ): Promise<CancelOrderServiceResult> {
@@ -543,15 +869,15 @@ export async function cancelOrderWithStockRestore(
         409,
       );
     }
-    if (existingOrder.status !== OrderStatus.COMPLETED) {
-      throw new AppError(
-        "CONFLICT",
-        `Pembatalan otomatis hanya mendukung pesanan berstatus Selesai (COMPLETED); pembatalan pesanan berstatus ${existingOrder.status} belum didukung.`,
-        409,
-      );
-    }
 
-    // 3. Load all DEDUCT logs linked to this order and aggregate exact deducted qty per ingredient
+    const voidMarker = cleanReason
+      ? `[VOID:${cleanPerformer}] ${cleanReason}`
+      : `[VOID:${cleanPerformer}]`;
+    const nextNotes = existingOrder.notes?.trim()
+      ? `${existingOrder.notes.trim()} | ${voidMarker}`
+      : voidMarker;
+
+    // 3. Load all DEDUCT logs linked to this order (present for COMPLETED and standard PROCESSING)
     const deductLogs = await tx.inventoryLog.findMany({
       where: {
         referenceOrderId: orderId,
@@ -560,54 +886,179 @@ export async function cancelOrderWithStockRestore(
       orderBy: { ingredientId: "asc" },
     });
 
-    const restoreMap = new Map<
+    if (deductLogs.length > 0) {
+      const restoreMap = new Map<
+        string,
+        { qty: number; unitCostRecorded: number }
+      >();
+      for (const log of deductLogs) {
+        const absQty = Math.abs(Number(log.qtyChange));
+        if (!Number.isFinite(absQty) || absQty <= 0) continue;
+        const recordedCost = Math.max(0, Number(log.unitCostRecorded));
+        const existing = restoreMap.get(log.ingredientId);
+        if (existing) {
+          existing.qty = Number((existing.qty + absQty).toFixed(3));
+        } else {
+          restoreMap.set(log.ingredientId, {
+            qty: Number(absQty.toFixed(3)),
+            unitCostRecorded: recordedCost,
+          });
+        }
+      }
+
+      // 4. Lock affected ingredients in ascending ID order to prevent deadlocks
+      const ingredientIds = [...restoreMap.keys()].sort();
+      if (ingredientIds.length > 0) {
+        await tx.$queryRaw`
+          SELECT ingredient_id
+          FROM ingredients
+          WHERE ingredient_id = ANY(${ingredientIds}::text[])
+          ORDER BY ingredient_id ASC
+          FOR UPDATE
+        `;
+      }
+
+      const lockedIngredients =
+        ingredientIds.length > 0
+          ? await tx.ingredient.findMany({
+              where: { id: { in: ingredientIds } },
+              orderBy: { id: "asc" },
+            })
+          : [];
+      const ingredientMap = new Map(lockedIngredients.map((i) => [i.id, i]));
+
+      // 5. Update order status to CANCELLED and clear processedAt & completedAt
+      //    (required by PostgreSQL CHECK constraint chk_orders_status_ts_consistency)
+      const updatedOrder = await tx.order.update({
+        where: { id: orderId },
+        data: {
+          status: OrderStatus.CANCELLED,
+          processedAt: null,
+          completedAt: null,
+          notes: nextNotes,
+        },
+        include: { items: true },
+      });
+
+      // 6. Restore exact physicalStock and write RESTOCK audit logs (referenceOrderId: null per CHECK constraint)
+      const now = new Date();
+      const restoredItems: RestoredStockItem[] = [];
+      const logRows: Array<{
+        id: string;
+        ingredientId: string;
+        mutationType: StockMutationType;
+        qtyChange: number;
+        unitCostRecorded: number;
+        referenceOrderId: null;
+        performedBy: string;
+        notes: string;
+        createdAt: Date;
+      }> = [];
+
+      let logSeq = 0;
+      for (const ingId of ingredientIds) {
+        const ing = ingredientMap.get(ingId);
+        const restoreEntry = restoreMap.get(ingId);
+        if (!ing || !restoreEntry) continue;
+
+        const restoreQty = Number(restoreEntry.qty.toFixed(3));
+        if (restoreQty <= 0) continue;
+
+        const nextStock = Number(
+          (Number(ing.physicalStock) + restoreQty).toFixed(3),
+        );
+        await tx.ingredient.update({
+          where: { id: ingId },
+          data: { physicalStock: nextStock },
+        });
+
+        logRows.push({
+          id: createShortId20("LOG", logSeq++),
+          ingredientId: ingId,
+          mutationType: StockMutationType.RESTOCK,
+          qtyChange: restoreQty,
+          unitCostRecorded: restoreEntry.unitCostRecorded,
+          referenceOrderId: null,
+          performedBy: cleanPerformer,
+          notes: `[VOID:${orderId}] Pengembalian stok pembatalan pesanan ${orderId}${cleanReason ? ` (${cleanReason})` : ""}`,
+          createdAt: now,
+        });
+
+        restoredItems.push({
+          ingredientId: ing.id,
+          ingredientName: ing.name,
+          restoredQty: restoreQty,
+          unit: fromPrismaIngredientUnit(ing.unit),
+        });
+      }
+
+      if (logRows.length > 0) {
+        await tx.inventoryLog.createMany({ data: logRows });
+      }
+
+      const allIngredients = await tx.ingredient.findMany({
+        orderBy: { id: "asc" },
+      });
+      const serializedIngredients = allIngredients.map(serializeIngredient);
+
+      return {
+        order: serializeOrder(updatedOrder),
+        ingredients: serializedIngredients,
+        lowStockAlerts: buildLowStockAlerts(serializedIngredients),
+        restoredItems,
+        stockAction: restoredItems.length > 0 ? "restored_physical" : "none",
+      };
+    }
+
+    // No DEDUCT logs: check RESERVE logs (standard PAID_RESERVED, or defensive PROCESSING/PENDING)
+    const reserveLogs = await tx.inventoryLog.findMany({
+      where: {
+        referenceOrderId: orderId,
+        mutationType: StockMutationType.RESERVE,
+      },
+      orderBy: { ingredientId: "asc" },
+    });
+
+    const releaseMap = new Map<
       string,
       { qty: number; unitCostRecorded: number }
     >();
-    for (const log of deductLogs) {
+    for (const log of reserveLogs) {
       const absQty = Math.abs(Number(log.qtyChange));
       if (!Number.isFinite(absQty) || absQty <= 0) continue;
       const recordedCost = Math.max(0, Number(log.unitCostRecorded));
-      const existing = restoreMap.get(log.ingredientId);
+      const existing = releaseMap.get(log.ingredientId);
       if (existing) {
         existing.qty = Number((existing.qty + absQty).toFixed(3));
       } else {
-        restoreMap.set(log.ingredientId, {
+        releaseMap.set(log.ingredientId, {
           qty: Number(absQty.toFixed(3)),
           unitCostRecorded: recordedCost,
         });
       }
     }
 
-    // 4. Lock affected ingredients in ascending ID order to prevent deadlocks
-    const ingredientIds = [...restoreMap.keys()].sort();
-    if (ingredientIds.length > 0) {
+    const releaseIngredientIds = [...releaseMap.keys()].sort();
+    if (releaseIngredientIds.length > 0) {
       await tx.$queryRaw`
         SELECT ingredient_id
         FROM ingredients
-        WHERE ingredient_id = ANY(${ingredientIds}::text[])
+        WHERE ingredient_id = ANY(${releaseIngredientIds}::text[])
         ORDER BY ingredient_id ASC
         FOR UPDATE
       `;
     }
 
-    const lockedIngredients =
-      ingredientIds.length > 0
+    const lockedReserveIngredients =
+      releaseIngredientIds.length > 0
         ? await tx.ingredient.findMany({
-            where: { id: { in: ingredientIds } },
+            where: { id: { in: releaseIngredientIds } },
             orderBy: { id: "asc" },
           })
         : [];
-    const ingredientMap = new Map(lockedIngredients.map((i) => [i.id, i]));
-
-    // 5. Update order status to CANCELLED and clear processedAt & completedAt
-    //    (required by PostgreSQL CHECK constraint chk_orders_status_ts_consistency)
-    const voidMarker = cleanReason
-      ? `[VOID:${cleanPerformer}] ${cleanReason}`
-      : `[VOID:${cleanPerformer}]`;
-    const nextNotes = existingOrder.notes?.trim()
-      ? `${existingOrder.notes.trim()} | ${voidMarker}`
-      : voidMarker;
+    const reserveIngredientMap = new Map(
+      lockedReserveIngredients.map((i) => [i.id, i]),
+    );
 
     const updatedOrder = await tx.order.update({
       where: { id: orderId },
@@ -620,63 +1071,61 @@ export async function cancelOrderWithStockRestore(
       include: { items: true },
     });
 
-    // 6. Restore exact physicalStock and write RESTOCK audit logs (referenceOrderId: null per CHECK constraint)
     const now = new Date();
     const restoredItems: RestoredStockItem[] = [];
-    const logRows: Array<{
+    const releaseLogRows: Array<{
       id: string;
       ingredientId: string;
       mutationType: StockMutationType;
       qtyChange: number;
       unitCostRecorded: number;
-      referenceOrderId: null;
+      referenceOrderId: string;
       performedBy: string;
       notes: string;
       createdAt: Date;
     }> = [];
 
-    let logSeq = 0;
-    for (const ingId of ingredientIds) {
-      const ing = ingredientMap.get(ingId);
-      const restoreEntry = restoreMap.get(ingId);
-      if (!ing || !restoreEntry) continue;
+    let releaseLogSeq = 0;
+    for (const ingId of releaseIngredientIds) {
+      const ing = reserveIngredientMap.get(ingId);
+      const releaseEntry = releaseMap.get(ingId);
+      if (!ing || !releaseEntry) continue;
 
-      const restoreQty = Number(restoreEntry.qty.toFixed(3));
-      if (restoreQty <= 0) continue;
+      const releaseQty = Number(releaseEntry.qty.toFixed(3));
+      if (releaseQty <= 0) continue;
 
-      const nextStock = Number(
-        (Number(ing.physicalStock) + restoreQty).toFixed(3),
+      const nextReserved = Number(
+        Math.max(0, Number(ing.reservedStock) - releaseQty).toFixed(3),
       );
       await tx.ingredient.update({
         where: { id: ingId },
-        data: { physicalStock: nextStock },
+        data: { reservedStock: nextReserved },
       });
 
-      logRows.push({
-        id: createShortId20("LOG", logSeq++),
+      releaseLogRows.push({
+        id: createShortId20("LOG", releaseLogSeq++),
         ingredientId: ingId,
-        mutationType: StockMutationType.RESTOCK,
-        qtyChange: restoreQty,
-        unitCostRecorded: restoreEntry.unitCostRecorded,
-        referenceOrderId: null,
+        mutationType: StockMutationType.RELEASE_RESERVE,
+        qtyChange: -releaseQty,
+        unitCostRecorded: releaseEntry.unitCostRecorded,
+        referenceOrderId: orderId,
         performedBy: cleanPerformer,
-        notes: `[VOID:${orderId}] Pengembalian stok pembatalan pesanan ${orderId}${cleanReason ? ` (${cleanReason})` : ""}`,
+        notes: `[VOID:${orderId}] Pelepasan reservasi stok pembatalan pesanan ${orderId}${cleanReason ? ` (${cleanReason})` : ""}`,
         createdAt: now,
       });
 
       restoredItems.push({
         ingredientId: ing.id,
         ingredientName: ing.name,
-        restoredQty: restoreQty,
+        restoredQty: releaseQty,
         unit: fromPrismaIngredientUnit(ing.unit),
       });
     }
 
-    if (logRows.length > 0) {
-      await tx.inventoryLog.createMany({ data: logRows });
+    if (releaseLogRows.length > 0) {
+      await tx.inventoryLog.createMany({ data: releaseLogRows });
     }
 
-    // 7. Return updated order, full ingredient list, alerts, and restored items summary
     const allIngredients = await tx.ingredient.findMany({
       orderBy: { id: "asc" },
     });
@@ -687,6 +1136,7 @@ export async function cancelOrderWithStockRestore(
       ingredients: serializedIngredients,
       lowStockAlerts: buildLowStockAlerts(serializedIngredients),
       restoredItems,
+      stockAction: restoredItems.length > 0 ? "released_reserve" : "none",
     };
   }, { maxWait: 10_000, timeout: 15_000 });
 }

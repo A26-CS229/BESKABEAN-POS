@@ -12,7 +12,7 @@ Buka aplikasi di browser lalu masuk melalui halaman **`/login`**.
 | :--- | :--- | :--- |
 | **Kasir / Barista** | `kasir` / `kasir123` | **Kasir POS** dan **Dashboard Overview** (ringkasan pesanan & alert stok operasional tanpa data HPP/margin sensitif). |
 | **Owner / PIC Cabang** | `owner` / `owner123` | **Dashboard Analitik Lengkap** (omzet, HPP, laba bersih, shrinkage), **Stok & Opname**, **Resep & HPP**, **Prediksi AI**, dan **Asisten AI**. *(Tidak mengakses tab Kasir POS maupun Reset Demo).* |
-| **Developer** | `developer` / `dev123` | **Akses Penuh** ke seluruh fitur termasuk Kasir POS dan Reset Data Simulasi. |
+| **Developer** | `developer` / `developer123` | **Akses Penuh** ke seluruh fitur termasuk Kasir POS dan Reset Data Simulasi. |
 
 > [!TIP]
 > Klik tombol **Keluar** di pojok kanan atas bilah navigasi saat berganti shift kasir.

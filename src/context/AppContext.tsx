@@ -9,6 +9,7 @@ import React, {
   type ReactNode,
 } from 'react';
 import {
+  DeductedStockItem,
   Ingredient,
   MenuItem,
   Order,
@@ -105,6 +106,16 @@ interface AppContextType {
     message: string;
     order?: Order;
     restoredItems?: RestoredStockItem[];
+    stockAction?: 'restored_physical' | 'released_reserve' | 'none';
+  }>;
+  completeOrder: (
+    orderId: string
+  ) => Promise<{
+    success: boolean;
+    message: string;
+    order?: Order;
+    deductedItems?: DeductedStockItem[];
+    alreadyDeducted?: boolean;
   }>;
   performStockOpname: (
     ingredientId: string,
@@ -587,6 +598,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     message: string;
     order?: Order;
     restoredItems?: RestoredStockItem[];
+    stockAction?: 'restored_physical' | 'released_reserve' | 'none';
   }> => {
     const existingOrder = orders.find((o) => o.id === orderId);
     const wasCompleted = existingOrder
@@ -634,15 +646,81 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return {
         success: true,
         message:
-          data.message || 'Transaksi berhasil dibatalkan dan stok bahan baku dikembalikan.',
+          data.message || 'Transaksi berhasil dibatalkan.',
         order: data.order,
         restoredItems: Array.isArray(data.restoredItems) ? data.restoredItems : [],
+        stockAction: data.stockAction,
       };
     } catch (err) {
       console.error('Cancel order error:', err);
       return {
         success: false,
         message: 'Koneksi ke server database gagal saat membatalkan transaksi.',
+      };
+    }
+  };
+
+  const completeOrder = async (
+    orderId: string
+  ): Promise<{
+    success: boolean;
+    message: string;
+    order?: Order;
+    deductedItems?: DeductedStockItem[];
+    alreadyDeducted?: boolean;
+  }> => {
+    const existingOrder = orders.find((o) => o.id === orderId);
+    const wasCompleted = existingOrder
+      ? (existingOrder.status ?? 'COMPLETED') === 'COMPLETED'
+      : false;
+
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/complete`, {
+        method: 'POST',
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        return {
+          success: false,
+          message: extractApiError(data, 'Gagal menyelesaikan pesanan.'),
+        };
+      }
+
+      if (data.order) {
+        setOrders((prev) =>
+          prev.map((o) => (o.id === data.order.id ? data.order : o))
+        );
+      }
+      if (data.ingredients) {
+        setIngredients(data.ingredients);
+      }
+      if (!wasCompleted && data.order) {
+        const revDelta = Number(data.order.totalAmount ?? existingOrder?.totalAmount ?? 0);
+        const hppDelta = Number(data.order.totalHPP ?? existingOrder?.totalHPP ?? 0);
+        setDashboardStats((prev) => ({
+          ...prev,
+          totalRevenue: Math.round((prev.totalRevenue + revDelta) * 100) / 100,
+          totalHPP: Math.round((prev.totalHPP + hppDelta) * 100) / 100,
+          completedOrdersCount: prev.completedOrdersCount + 1,
+        }));
+      }
+      if (currentUser && canViewForecast(currentUser.role)) {
+        void refreshForecasts(false);
+      }
+
+      return {
+        success: true,
+        message: data.message || 'Pesanan berhasil diselesaikan.',
+        order: data.order,
+        deductedItems: Array.isArray(data.deductedItems) ? data.deductedItems : [],
+        alreadyDeducted: Boolean(data.alreadyDeducted),
+      };
+    } catch (err) {
+      console.error('Complete order error:', err);
+      return {
+        success: false,
+        message: 'Koneksi ke server database gagal saat menyelesaikan pesanan.',
       };
     }
   };
@@ -882,6 +960,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         calculateMenuHPP,
         checkout,
         cancelOrder,
+        completeOrder,
         performStockOpname,
         addIngredient,
         updateIngredient,

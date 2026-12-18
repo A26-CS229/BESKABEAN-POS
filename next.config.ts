@@ -4,6 +4,16 @@ const nextConfig: NextConfig = {
   /* config options here */
   cacheComponents: true,
   partialPrefetching: true,
+  outputFileTracingIncludes: {
+    "/api/ai/forecast": [
+      "./ai-service/config/replenishment_policy.json",
+      "./ai-service/artifacts/latest_replenishment_output.json",
+    ],
+    "/api/ai/suppliers": ["./ai-service/config/replenishment_policy.json"],
+    "/api/forecast/stock": ["./ai-service/config/replenishment_policy.json"],
+    "/api/alerts": ["./ai-service/config/replenishment_policy.json"],
+    "/api/ai/chat": ["./ai-service/config/replenishment_policy.json"],
+  },
   turbopack: {
     rules: {
       "*.css": {

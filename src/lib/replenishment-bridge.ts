@@ -531,11 +531,11 @@ export async function writePolicyFile(
       typeof err === "object" && err !== null && "code" in err
         ? (err as { code?: unknown }).code
         : undefined;
-    if (code === "EROFS" || code === "EACCES") {
+    if (code === "EROFS" || code === "EACCES" || code === "EPERM") {
       throw new AppError(
-        "INTERNAL_ERROR",
-        "Penyimpanan konfigurasi pemasok tidak didukung pada filesystem read-only.",
-        500
+        "AI_SERVICE_UNAVAILABLE",
+        "Konfigurasi pemasok tidak dapat disimpan karena filesystem server bersifat read-only.",
+        503
       );
     }
     throw err;
