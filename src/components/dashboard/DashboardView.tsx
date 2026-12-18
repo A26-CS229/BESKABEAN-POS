@@ -316,7 +316,7 @@ function CancelOrderModal({
             disabled={isSubmitting}
             onChange={(e) => onChangeReason(e.target.value)}
             placeholder="Contoh: salah input menu atau batal oleh pelanggan"
-            className="min-h-[44px] w-full rounded-lg border border-line-strong bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-ink-muted disabled:bg-surface-muted disabled:cursor-not-allowed focus:border-accent focus:outline-none transition-colors"
+            className="min-h-[44px] w-full rounded-lg border border-ink-muted/75 bg-surface px-3.5 py-2 text-sm text-ink placeholder:text-ink-muted disabled:bg-surface-muted disabled:cursor-not-allowed focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition-colors"
           />
         </div>
 
@@ -335,7 +335,7 @@ function CancelOrderModal({
             type="button"
             onClick={onClose}
             disabled={isSubmitting}
-            className="min-h-[44px] sm:w-auto sm:px-5 rounded-lg border border-line-strong bg-surface py-2.5 text-xs font-semibold text-ink-secondary hover:bg-surface-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 transition-colors motion-reduce:transition-none"
+            className="min-h-[44px] sm:w-auto sm:px-5 rounded-lg border border-ink-muted/75 bg-surface py-2.5 text-xs font-semibold text-ink-secondary hover:bg-surface-muted hover:text-ink disabled:cursor-not-allowed disabled:opacity-50 transition-colors motion-reduce:transition-none"
           >
             Batal
           </button>
@@ -664,7 +664,11 @@ function RecentTransactionsTable({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Cari nomor, menu, atau kasir..."
+<<<<<<< Updated upstream
                 className="min-h-[44px] w-full rounded-xl border border-line-strong bg-white pl-10 pr-3.5 py-2 text-base sm:text-sm text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+=======
+                className="min-h-[44px] w-full rounded-xl border border-ink-muted/75 bg-white pl-10 pr-3.5 py-2 text-base sm:text-sm text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+>>>>>>> Stashed changes
               />
             </div>
 
@@ -681,7 +685,11 @@ function RecentTransactionsTable({
                     type="button"
                     aria-pressed={isActive}
                     onClick={() => setStatusFilter(opt.value)}
+<<<<<<< Updated upstream
                     className={`min-h-[44px] sm:min-h-[36px] cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+=======
+                    className={`min-h-[44px] cursor-pointer rounded-lg px-3 py-2 text-xs font-semibold transition motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
+>>>>>>> Stashed changes
                       isActive
                         ? 'bg-coffee text-white shadow-xs'
                         : 'text-ink-secondary hover:bg-white hover:text-ink'
@@ -703,7 +711,11 @@ function RecentTransactionsTable({
                 id="dashboard-tx-rows"
                 value={visibleLimit}
                 onChange={(e) => setVisibleLimit(Number(e.target.value) as 5 | 15 | 50)}
+<<<<<<< Updated upstream
                 className="min-h-[44px] cursor-pointer rounded-xl border border-line-strong bg-white px-3 py-2 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+=======
+                className="min-h-[44px] cursor-pointer rounded-xl border border-ink-muted/75 bg-white px-3 py-2 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
+>>>>>>> Stashed changes
               >
                 <option value={5}>5 baris</option>
                 <option value={15}>15 baris</option>
@@ -778,7 +790,7 @@ function RecentTransactionsTable({
               ? 'Tidak ada transaksi yang cocok dengan saringan atau pencarian Anda.'
               : 'Belum ada transaksi terbaru yang tercatat.'}
           </p>
-          {hasActiveFilters && (
+          {hasActiveFilters ? (
             <button
               type="button"
               onClick={() => {
@@ -786,11 +798,24 @@ function RecentTransactionsTable({
                 onChangePaymentFilter('all');
                 setSearchQuery('');
               }}
+<<<<<<< Updated upstream
               className="min-h-[44px] cursor-pointer rounded-xl border border-line-strong bg-white px-4 py-2 text-sm font-semibold text-ink hover:bg-canvas active:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
+=======
+              className="min-h-[44px] cursor-pointer rounded-xl border border-ink-muted/75 bg-white px-4 py-2 text-sm font-semibold text-ink hover:bg-canvas active:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
+>>>>>>> Stashed changes
             >
               Hapus Semua Saringan
             </button>
-          )}
+          ) : canOpenPos ? (
+            <button
+              type="button"
+              onClick={() => onNavigate('pos')}
+              className="min-h-[44px] cursor-pointer inline-flex items-center justify-center gap-2 rounded-xl bg-brand px-5 py-2 text-sm font-semibold text-white hover:bg-brand-hover active:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
+            >
+              <ShoppingCart className="h-4 w-4" aria-hidden="true" />
+              <span>Mulai Transaksi di Kasir</span>
+            </button>
+          ) : null}
         </div>
       ) : (
         <>
@@ -969,10 +994,17 @@ function RecentTransactionsTable({
                       </tr>
 
                       {isExpanded && (
+<<<<<<< Updated upstream
                         <tr className="bg-canvas">
                           <td colSpan={showFinancialDetails ? 8 : 6} className="px-5 py-4">
                             <div className="rounded-xl border border-line bg-white p-4 space-y-3">
                               <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-secondary pb-2.5 border-b border-line tabular-nums">
+=======
+                        <tr className="bg-canvas/75">
+                          <td colSpan={showFinancialDetails ? 8 : 6} className="px-4 sm:px-5 py-4">
+                            <div className="space-y-3">
+                              <div className="flex flex-wrap items-center justify-between gap-2.5 text-sm text-ink-secondary pb-3 border-b border-line tabular-nums">
+>>>>>>> Stashed changes
                                 <div className="flex flex-wrap items-center gap-2">
                                   <span>
                                     Kasir:{' '}
@@ -1006,7 +1038,11 @@ function RecentTransactionsTable({
                                   <button
                                     type="button"
                                     onClick={() => handleReprintOrder(order)}
+<<<<<<< Updated upstream
                                     className="min-h-[36px] cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-white px-2.5 py-1.5 text-xs font-semibold text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
+=======
+                                    className="min-h-[44px] cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-ink-muted/75 bg-white px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
+>>>>>>> Stashed changes
                                   >
                                     <Printer className="h-3.5 w-3.5" aria-hidden="true" />
                                     <span>Cetak Ulang</span>
@@ -1014,7 +1050,11 @@ function RecentTransactionsTable({
                                   <button
                                     type="button"
                                     onClick={() => void handleCopyOrderReceipt(order)}
+<<<<<<< Updated upstream
                                     className="min-h-[36px] cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-white px-2.5 py-1.5 text-xs font-semibold text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
+=======
+                                    className="min-h-[44px] cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-ink-muted/75 bg-white px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
+>>>>>>> Stashed changes
                                   >
                                     {copiedOrderId === order.id ? (
                                       <>
@@ -1031,8 +1071,37 @@ function RecentTransactionsTable({
                                   {canCancelOrders && orderStatus === 'COMPLETED' && (
                                     <button
                                       type="button"
+<<<<<<< Updated upstream
                                       onClick={() => openCancelModal(order)}
                                       className="min-h-[36px] cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-status-danger-border bg-status-danger-bg px-2.5 py-1.5 text-xs font-semibold text-status-danger-text hover:bg-status-danger-bg active:bg-status-danger-border/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
+=======
+                                      disabled={completingOrderId !== null}
+                                      onClick={() => void handleCompleteOrder(order)}
+                                      className="min-h-[44px] cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-status-success-border bg-status-success-bg px-3 py-2 text-xs font-semibold text-status-success-text hover:bg-status-success-border/45 hover:border-accent active:bg-status-success-border/60 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
+                                    >
+                                      {isCompletingThis ? (
+                                        <>
+                                          <Loader2
+                                            className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
+                                            aria-hidden="true"
+                                          />
+                                          <span>Menyelesaikan...</span>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                                          <span>Selesaikan Pesanan</span>
+                                        </>
+                                      )}
+                                    </button>
+                                  )}
+                                  {canCancelOrders && (isCompleted || isInProgress) && (
+                                    <button
+                                      type="button"
+                                      disabled={isCompletingThis}
+                                      onClick={() => openCancelModal(order)}
+                                      className="min-h-[44px] cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs font-semibold text-status-danger-text hover:bg-status-danger-border/50 hover:border-coffee active:bg-status-danger-border/65 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
+>>>>>>> Stashed changes
                                     >
                                       <Ban className="h-3.5 w-3.5" aria-hidden="true" />
                                       <span>Batalkan Transaksi</span>
@@ -1056,14 +1125,18 @@ function RecentTransactionsTable({
                                 </div>
                               )}
 
-                              <div className="grid grid-cols-1 lg:grid-cols-2 gap-3">
+                              <ul className="divide-y divide-line">
                                 {order.items.map((item, idx) => {
                                   const itemGrossProfit =
                                     item.subtotal - item.hppPerUnit * item.quantity;
                                   return (
-                                    <div
+                                    <li
                                       key={`${order.id}-${item.menuItemId}-${idx}`}
+<<<<<<< Updated upstream
                                       className="flex items-start justify-between gap-3 rounded-lg bg-canvas px-3.5 py-2.5 text-sm border border-line/70 tabular-nums"
+=======
+                                      className="flex items-start justify-between gap-4 py-2.5 first:pt-0.5 last:pb-0.5 text-sm tabular-nums"
+>>>>>>> Stashed changes
                                     >
                                       <div className="space-y-0.5 min-w-0">
                                         <p className="font-semibold text-ink break-words">
@@ -1097,10 +1170,10 @@ function RecentTransactionsTable({
                                       >
                                         {formatRupiah(item.subtotal)}
                                       </span>
-                                    </div>
+                                    </li>
                                   );
                                 })}
-                              </div>
+                              </ul>
                             </div>
                           </td>
                         </tr>
@@ -1243,7 +1316,11 @@ function RecentTransactionsTable({
                         <button
                           type="button"
                           onClick={() => handleReprintOrder(order)}
+<<<<<<< Updated upstream
                           className="min-h-[44px] flex-1 cursor-pointer inline-flex items-center justify-center gap-1.5 rounded-lg border border-line-strong bg-white px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
+=======
+                          className="min-h-[44px] flex-1 cursor-pointer inline-flex items-center justify-center gap-1.5 rounded-lg border border-ink-muted/75 bg-white px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
+>>>>>>> Stashed changes
                         >
                           <Printer className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Cetak Ulang Struk</span>
@@ -1251,7 +1328,11 @@ function RecentTransactionsTable({
                         <button
                           type="button"
                           onClick={() => void handleCopyOrderReceipt(order)}
+<<<<<<< Updated upstream
                           className="min-h-[44px] flex-1 cursor-pointer inline-flex items-center justify-center gap-1.5 rounded-lg border border-line-strong bg-white px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
+=======
+                          className="min-h-[44px] flex-1 cursor-pointer inline-flex items-center justify-center gap-1.5 rounded-lg border border-ink-muted/75 bg-white px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
+>>>>>>> Stashed changes
                         >
                           {copiedOrderId === order.id ? (
                             <>
@@ -1267,11 +1348,52 @@ function RecentTransactionsTable({
                         </button>
                       </div>
 
+<<<<<<< Updated upstream
                       {canCancelOrders && orderStatus === 'COMPLETED' ? (
                         <button
                           type="button"
                           onClick={() => openCancelModal(order)}
                           className="min-h-[44px] w-full cursor-pointer inline-flex items-center justify-center gap-1.5 rounded-lg border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs font-semibold text-status-danger-text hover:bg-status-danger-bg active:bg-status-danger-border/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
+=======
+                      {canCancelOrders && isInProgress ? (
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <button
+                            type="button"
+                            disabled={completingOrderId !== null}
+                            onClick={() => void handleCompleteOrder(order)}
+                            className="min-h-[44px] flex-1 cursor-pointer inline-flex items-center justify-center gap-1.5 rounded-lg border border-status-success-border bg-status-success-bg px-3 py-2 text-xs font-semibold text-status-success-text hover:bg-status-success-border/45 hover:border-accent active:bg-status-success-border/60 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
+                          >
+                            {isCompletingThis ? (
+                              <>
+                                <Loader2
+                                  className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
+                                  aria-hidden="true"
+                                />
+                                <span>Menyelesaikan...</span>
+                              </>
+                            ) : (
+                              <>
+                                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Selesaikan Pesanan</span>
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isCompletingThis}
+                            onClick={() => openCancelModal(order)}
+                            className="min-h-[44px] flex-1 cursor-pointer inline-flex items-center justify-center gap-1.5 rounded-lg border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs font-semibold text-status-danger-text hover:bg-status-danger-border/50 hover:border-coffee active:bg-status-danger-border/65 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
+                          >
+                            <Ban className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Batalkan Transaksi</span>
+                          </button>
+                        </div>
+                      ) : canCancelOrders && orderStatus === 'COMPLETED' ? (
+                        <button
+                          type="button"
+                          onClick={() => openCancelModal(order)}
+                          className="min-h-[44px] w-full cursor-pointer inline-flex items-center justify-center gap-1.5 rounded-lg border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs font-semibold text-status-danger-text hover:bg-status-danger-border/50 hover:border-coffee active:bg-status-danger-border/65 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
+>>>>>>> Stashed changes
                         >
                           <Ban className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Batalkan Transaksi</span>
@@ -1618,7 +1740,11 @@ export default function DashboardView() {
       label: 'Laba Kotor',
       value: Math.max(0, financial.grossProfit),
       sharePct: financial.grossMarginPct,
+<<<<<<< Updated upstream
       color: '#347653',
+=======
+      color: '#A7C99B',
+>>>>>>> Stashed changes
       formattedValue: formatRupiah(financial.grossProfit),
     },
     {
@@ -1626,7 +1752,11 @@ export default function DashboardView() {
       label: 'Modal Bahan (HPP Resep)',
       value: Math.max(0, financial.totalHPP),
       sharePct: financial.hppRatioPct,
+<<<<<<< Updated upstream
       color: '#8D5B42',
+=======
+      color: '#6B422F',
+>>>>>>> Stashed changes
       formattedValue: formatRupiah(financial.totalHPP),
     },
   ];
@@ -1758,7 +1888,11 @@ export default function DashboardView() {
             <button
               type="button"
               onClick={() => setActiveTab('inventory')}
+<<<<<<< Updated upstream
               className="min-h-[44px] shrink-0 cursor-pointer inline-flex items-center justify-center rounded-xl bg-status-danger-text px-5 py-2 text-sm font-semibold text-white hover:bg-status-danger-text active:bg-coffee-hover focus-visible:outline-2 focus-visible:outline-coffee transition motion-reduce:transition-none self-start md:self-auto"
+=======
+              className="min-h-[44px] shrink-0 cursor-pointer inline-flex items-center justify-center rounded-xl bg-status-danger-text px-5 py-2 text-sm font-semibold text-white hover:bg-coffee active:bg-coffee-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coffee transition motion-reduce:transition-none self-start md:self-auto"
+>>>>>>> Stashed changes
             >
               Cek Stok Sekarang
             </button>
@@ -1999,7 +2133,7 @@ export default function DashboardView() {
                   >
                     <span className="inline-flex items-center gap-2.5 font-semibold text-ink leading-snug">
                       <span
-                        className="h-3 w-3 rounded-full shrink-0"
+                        className="h-3.5 w-3.5 rounded-full shrink-0 border border-ink-muted/75"
                         style={{ backgroundColor: slice.color }}
                         aria-hidden="true"
                       />
@@ -2207,7 +2341,11 @@ export default function DashboardView() {
             </div>
           </div>
 
+<<<<<<< Updated upstream
           <span className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-line-strong bg-white px-4 py-2 text-sm font-semibold text-ink self-start sm:self-center">
+=======
+          <span className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-ink-muted/75 bg-white px-4 py-2 text-sm font-semibold text-ink self-start sm:self-center">
+>>>>>>> Stashed changes
             <span>{showDetailedAnalytics ? 'Sembunyikan' : 'Tampilkan Semua'}</span>
             {showDetailedAnalytics ? (
               <ChevronUp className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
@@ -2265,7 +2403,11 @@ export default function DashboardView() {
           type="button"
           onClick={() => setShowAuditNotes((prev) => !prev)}
           aria-expanded={showAuditNotes}
+<<<<<<< Updated upstream
           className="min-h-[44px] cursor-pointer inline-flex items-center gap-2 rounded-xl border border-line-strong bg-white px-4 py-2 text-sm font-semibold text-ink-secondary hover:bg-canvas active:bg-surface-muted focus-visible:outline-2 focus-visible:outline-accent transition motion-reduce:transition-none"
+=======
+          className="min-h-[44px] cursor-pointer inline-flex items-center gap-2 rounded-xl border border-ink-muted/75 bg-white px-4 py-2 text-sm font-semibold text-ink-secondary hover:bg-canvas active:bg-surface-muted focus-visible:outline-2 focus-visible:outline-accent transition motion-reduce:transition-none"
+>>>>>>> Stashed changes
         >
           <Info className="h-4 w-4 text-ink-muted" aria-hidden="true" />
           <span>Cara Hitung &amp; Catatan Data</span>

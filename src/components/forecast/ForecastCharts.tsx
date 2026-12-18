@@ -1015,7 +1015,11 @@ export function StockRunwayChart({
                   <div className="col-span-2 text-right">
                     <span
                       className={`font-mono text-[11px] font-bold ${
+<<<<<<< Updated upstream
                         isSelected ? 'text-brand-highlight' : urgencyTextColor(item.urgency)
+=======
+                        isSelected ? 'text-white' : urgencyTextColor(item.urgency)
+>>>>>>> Stashed changes
                       }`}
                     >
                       {item.daysUntilDepleted.toFixed(1).replace('.0', '')}h
@@ -1031,7 +1035,7 @@ export function StockRunwayChart({
                     className={`shrink-0 rounded p-0.5 transition ${
                       isSelected
                         ? 'text-brand-text/75 hover:text-white'
-                        : 'text-brand-text/75 hover:text-ink-secondary'
+                        : 'text-ink-muted hover:text-ink'
                     }`}
                   >
                     <ArrowUpRight className="h-3.5 w-3.5" />
@@ -1452,7 +1456,7 @@ export function ProductionCapacityChart({
                   </div>
 
                   <div className="col-span-1 flex justify-end">
-                    <ArrowUpRight className="h-3.5 w-3.5 text-brand-text/75 group-hover:text-ink-secondary transition" />
+                    <ArrowUpRight className="h-3.5 w-3.5 text-ink-muted group-hover:text-ink transition" />
                   </div>
                 </div>
               </button>

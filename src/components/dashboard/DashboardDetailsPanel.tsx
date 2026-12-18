@@ -1145,7 +1145,11 @@ function OwnerDigestBand({
                     <div className="flex items-center gap-2.5 min-w-0">
                       <span
                         className={`inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-md text-xs font-bold tabular-nums ${
+<<<<<<< Updated upstream
                           idx === 0 ? 'bg-coffee text-brand-highlight' : 'bg-surface-muted text-ink-secondary'
+=======
+                          idx === 0 ? 'bg-coffee text-highlight' : 'bg-surface-muted text-ink-secondary'
+>>>>>>> Stashed changes
                         }`}
                       >
                         {idx + 1}
@@ -2089,8 +2093,13 @@ function RestockAndPaymentBand({
     forecastSummary.criticalCount + forecastSummary.warningCount + forecastSummary.safeCount
   );
   const urgencyMeta = [
+<<<<<<< Updated upstream
     { id: 'critical', label: 'Kritis', count: forecastSummary.criticalCount, hex: '#E4DCCB', dot: 'bg-highlight', text: 'text-brand-highlight' },
     { id: 'warning', label: 'Waspada', count: forecastSummary.warningCount, hex: '#C9B5A4', dot: 'bg-coffee', text: 'text-brand-highlight' },
+=======
+    { id: 'critical', label: 'Kritis', count: forecastSummary.criticalCount, hex: '#E4DCCB', dot: 'bg-canvas', text: 'text-canvas' },
+    { id: 'warning', label: 'Waspada', count: forecastSummary.warningCount, hex: '#C9B5A4', dot: 'bg-status-warning-border', text: 'text-status-warning-border' },
+>>>>>>> Stashed changes
     { id: 'safe', label: 'Aman', count: forecastSummary.safeCount, hex: '#A7C99B', dot: 'bg-highlight', text: 'text-highlight' },
   ];
 
@@ -2169,7 +2178,11 @@ function RestockAndPaymentBand({
             <div className="min-w-0 flex-1 text-center sm:text-left space-y-2">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-wide text-highlight">Perkiraan Biaya Belanja</p>
+<<<<<<< Updated upstream
                 <p className="text-2xl sm:text-3xl font-bold text-brand-highlight tabular-nums mt-0.5">
+=======
+                <p className="text-2xl sm:text-3xl font-bold text-white tabular-nums mt-0.5">
+>>>>>>> Stashed changes
                   {hasUnquantifiedActionable
                     ? 'Perlu cek qty'
                     : formatRupiah(forecastSummary.totalEstimatedRestockCost)}
@@ -2210,10 +2223,17 @@ function RestockAndPaymentBand({
                   <div key={item.ingredientId} className="space-y-1.5">
                     <div className="flex items-baseline justify-between gap-2 text-sm sm:text-base">
                       <div className="min-w-0 flex items-center gap-2">
+<<<<<<< Updated upstream
                         <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${isCritical ? 'bg-highlight' : 'bg-coffee'}`} aria-hidden="true" />
                         <span className="font-semibold text-white truncate">{item.ingredientName}</span>
                       </div>
                       <span className="shrink-0 font-bold text-brand-highlight tabular-nums text-sm">
+=======
+                        <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${isCritical ? 'bg-canvas' : 'bg-status-warning-border'}`} aria-hidden="true" />
+                        <span className="font-semibold text-white truncate">{item.ingredientName}</span>
+                      </div>
+                      <span className="shrink-0 font-bold text-canvas tabular-nums text-sm">
+>>>>>>> Stashed changes
                         {hasQty
                           ? `+${formatDecimal(item.recommendedRestockQty, 0)} ${item.unit}`
                           : 'Perlu cek qty'}
@@ -2221,7 +2241,11 @@ function RestockAndPaymentBand({
                     </div>
 
                     <div className="flex items-center gap-2.5 sm:gap-3">
+<<<<<<< Updated upstream
                       <span className={`w-28 sm:w-32 text-xs font-medium tabular-nums shrink-0 ${isCritical ? 'text-brand-highlight' : 'text-brand-highlight'}`}>
+=======
+                      <span className={`w-28 sm:w-32 text-xs font-medium tabular-nums shrink-0 ${isCritical ? 'text-canvas' : 'text-status-warning-border'}`}>
+>>>>>>> Stashed changes
                         {isCritical ? 'Kritis' : 'Waspada'} &middot; {depletionLabel}
                       </span>
                       <HorizontalMetricBar
@@ -2230,7 +2254,11 @@ function RestockAndPaymentBand({
                             ? Math.min(100, Math.max(8, (item.estimatedRestockCost / maxRestockCost) * 100))
                             : 0
                         }
+<<<<<<< Updated upstream
                         barClassName={isCritical ? 'bg-highlight' : 'bg-coffee'}
+=======
+                        barClassName={isCritical ? 'bg-highlight' : 'bg-status-warning-border'}
+>>>>>>> Stashed changes
                         trackClassName="bg-coffee-hover"
                         heightClassName="h-2"
                         className="flex-1"
@@ -2249,7 +2277,11 @@ function RestockAndPaymentBand({
             <button
               type="button"
               onClick={() => setShowAllRestock((prev) => !prev)}
+<<<<<<< Updated upstream
               className={`mt-4 min-h-[44px] w-full cursor-pointer rounded-xl border border-coffee-hover px-3 py-2 text-sm font-semibold text-brand-highlight hover:bg-coffee-hover active:bg-coffee-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight ${TRANSITION}`}
+=======
+              className={`mt-4 min-h-[44px] w-full cursor-pointer rounded-xl border border-coffee-hover px-3 py-2 text-sm font-semibold text-canvas hover:bg-coffee-hover active:bg-coffee-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-highlight ${TRANSITION}`}
+>>>>>>> Stashed changes
             >
               {showAllRestock ? 'Ringkas ke 5 Prioritas Teratas' : `Lihat Semua (${restockCandidates.length} Bahan)`}
             </button>
@@ -2336,7 +2368,11 @@ function RestockAndPaymentBand({
                         <span className={isSelected ? 'text-highlight' : 'text-ink-muted'}>
                           ({formatPercent(item.countSharePct, 0)})
                         </span>
+<<<<<<< Updated upstream
                         <span className={`ml-2 font-semibold ${isSelected ? 'text-brand-highlight' : 'text-ink-secondary'}`}>
+=======
+                        <span className={`ml-2 font-semibold ${isSelected ? 'text-canvas' : 'text-ink-secondary'}`}>
+>>>>>>> Stashed changes
                           {formatRupiah(item.amount)}
                         </span>
                       </span>
