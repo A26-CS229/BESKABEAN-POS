@@ -1,5 +1,25 @@
 export type IngredientCategory = 'coffee' | 'dairy' | 'sweetener' | 'flavor' | 'packaging' | 'other';
 export type IngredientStockStatus = 'AMAN' | 'MENIPIS' | 'HABIS';
+export type OrderStatusValue = 'PENDING' | 'PAID_RESERVED' | 'PROCESSING' | 'COMPLETED' | 'CANCELLED';
+
+export type SweetnessModifier = 'normal' | 'half' | 'less' | 'none' | 'extra';
+export type CoffeeModifier = 'normal' | 'light' | 'extra_shot';
+export type MilkModifier = 'normal' | 'less' | 'extra';
+export type IceModifier = 'normal' | 'less' | 'no_ice';
+
+export interface OrderItemModifiers {
+  sweetness?: SweetnessModifier;
+  coffee?: CoffeeModifier;
+  milk?: MilkModifier;
+  ice?: IceModifier;
+}
+
+export interface RestoredStockItem {
+  ingredientId: string;
+  ingredientName: string;
+  restoredQty: number;
+  unit: 'gr' | 'ml' | 'pcs';
+}
 
 export interface Ingredient {
   id: string;
@@ -36,8 +56,10 @@ export interface MenuItem {
 }
 
 export interface CartItem {
+  lineKey: string;
   menuItem: MenuItem;
   quantity: number;
+  modifiers?: OrderItemModifiers;
 }
 
 export interface OrderItem {
@@ -52,6 +74,7 @@ export interface OrderItem {
 export interface Order {
   id: string;
   timestamp: string;
+  status?: OrderStatusValue;
   items: OrderItem[];
   totalAmount: number;
   totalHPP: number;

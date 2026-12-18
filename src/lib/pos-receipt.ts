@@ -39,7 +39,10 @@ export function escapeHtml(value: string): string {
 
 export function extractCustomerNameFromNotes(notes?: string): string | undefined {
   if (!notes) return undefined;
-  const cleaned = notes.replace(/\[idem:[^\]]*\]/gi, '').trim();
+  const cleaned = notes
+    .replace(/\|?\s*\[VOID:[^\]]*\][\s\S]*$/i, '')
+    .replace(/\[idem:[^\]]*\]/gi, '')
+    .trim();
   if (!cleaned) return undefined;
   const match = cleaned.match(/^Pelanggan:\s*(.+)$/i);
   if (match && match[1]?.trim()) {
@@ -50,12 +53,14 @@ export function extractCustomerNameFromNotes(notes?: string): string | undefined
 
 export function formatReceiptWhatsApp(payload: ReceiptPayload): string {
   const { order, orderType, cashGiven, cashChange, isReprint } = payload;
+  const isCancelled = order.status === 'CANCELLED';
   const customerName = payload.customerName?.trim() || extractCustomerNameFromNotes(order.notes);
   const paymentLabel = PAYMENT_METHOD_RECEIPT_LABELS[order.paymentMethod] ?? order.paymentMethod;
 
   const lines: string[] = [
     `*${OUTLET_RECEIPT_INFO.brandName}*`,
     OUTLET_RECEIPT_INFO.branchName,
+    ...(isCancelled ? ['_(TRANSAKSI DIBATALKAN / VOID)_'] : []),
     ...(isReprint ? ['_(Cetak Ulang Struk)_'] : []),
     '--------------------------------',
     `No. Order : ${order.id}`,
@@ -87,6 +92,7 @@ export function buildReceiptHtml(
   paperWidth: ReceiptPaperWidth = '58mm'
 ): string {
   const { order, orderType, cashGiven, cashChange, isReprint } = payload;
+  const isCancelled = order.status === 'CANCELLED';
   const customerName = payload.customerName?.trim() || extractCustomerNameFromNotes(order.notes);
   const paymentLabel = PAYMENT_METHOD_RECEIPT_LABELS[order.paymentMethod] ?? order.paymentMethod;
   const contentWidthMm = paperWidth === '80mm' ? 72 : 50;
@@ -162,6 +168,14 @@ export function buildReceiptHtml(
       font-weight: 700;
       letter-spacing: 0.8px;
     }
+    .void-banner {
+      margin-top: 5px;
+      padding: 3px 4px;
+      border: 1px solid #000;
+      font-size: 10px;
+      font-weight: 700;
+      letter-spacing: 0.6px;
+    }
     .divider {
       border-top: 1px dashed #000;
       margin: 6px 0;
@@ -197,6 +211,7 @@ export function buildReceiptHtml(
     <div class="center">
       <div class="brand">${escapeHtml(OUTLET_RECEIPT_INFO.brandName)}</div>
       <div class="sub">${escapeHtml(OUTLET_RECEIPT_INFO.branchName)}</div>
+      ${isCancelled ? '<div class="void-banner">*** DIBATALKAN (VOID) ***</div>' : ''}
       ${isReprint ? '<div class="reprint">*** CETAK ULANG ***</div>' : ''}
     </div>
 

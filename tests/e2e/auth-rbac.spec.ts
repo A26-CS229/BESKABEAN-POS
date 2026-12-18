@@ -53,5 +53,22 @@ test.describe("Auth & RBAC Smoke Suite (Single Coffee Shop)", () => {
       },
     });
     expect(orderRes.status()).toBe(403);
+
+    // API guard check: Owner calling POST /api/orders/[id]/cancel must be rejected with 403
+    const cancelRes = await page.request.post("/api/orders/ORD-RBAC-CHECK/cancel", {
+      data: { reason: "Direct owner attempt" },
+    });
+    expect(cancelRes.status()).toBe(403);
+    const cancelBody = (await cancelRes.json()) as { error?: { code?: string } };
+    expect(cancelBody.error?.code).toBe("FORBIDDEN");
+
+    // UI guard check: Owner can inspect Daftar Transaksi Terbaru & reprint, but never sees Batalkan Transaksi
+    const txSection = page.getByRole("region", { name: "Daftar Transaksi Terbaru" });
+    await expect(txSection).toBeVisible({ timeout: 15_000 });
+    const firstOrderToggle = txSection.locator("tbody tr button").first();
+    await expect(firstOrderToggle).toBeVisible();
+    await firstOrderToggle.click();
+    await expect(txSection.getByRole("button", { name: /Cetak Ulang/i })).toBeVisible();
+    await expect(txSection.getByRole("button", { name: /Batalkan Transaksi/i })).toHaveCount(0);
   });
 });

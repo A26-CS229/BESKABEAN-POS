@@ -3,10 +3,25 @@ import {
   IngredientCategory,
   IngredientUnit,
   OrderChannel,
+  OrderStatus,
   PaymentMethod,
   StockMutationType,
 } from "@/generated/prisma/enums";
 import { AppError, mapUnknownError } from "@/lib/api/errors";
+import { requireRole } from "@/lib/auth/guard";
+import {
+  buildCartLineKey,
+  computeModifiedRecipe,
+  computeModifierPriceDelta,
+  formatOrderItemDisplayName,
+  getAvailableModifierGroups,
+  type ModifierIngredientMeta,
+} from "@/lib/pos-modifiers";
+import {
+  buildReceiptHtml,
+  extractCustomerNameFromNotes,
+  formatReceiptWhatsApp,
+} from "@/lib/pos-receipt";
 import { createShortId10 } from "@/lib/pos-serializers";
 
 vi.mock("next/server", async (importOriginal) => {
@@ -189,6 +204,23 @@ vi.mock("@/lib/prisma", () => {
           );
         }
       ),
+      findUnique: vi.fn(async ({ where }: { where: { id: string } }) => {
+        return mockState.createdOrders.find((o) => o.id === where.id) ?? null;
+      }),
+      update: vi.fn(
+        async ({
+          where,
+          data,
+        }: {
+          where: { id: string };
+          data: Record<string, unknown>;
+        }) => {
+          const order = mockState.createdOrders.find((o) => o.id === where.id);
+          if (!order) return null;
+          Object.assign(order, data);
+          return order;
+        }
+      ),
       create: vi.fn(async ({ data }: { data: Record<string, unknown> }) => {
         const itemsCreate = (data.items as { create: Array<Record<string, unknown>> }).create;
         const created = {
@@ -200,6 +232,32 @@ vi.mock("@/lib/prisma", () => {
       }),
     },
     inventoryLog: {
+      findMany: vi.fn(
+        async ({
+          where,
+        }: {
+          where?: {
+            referenceOrderId?: string;
+            mutationType?: StockMutationType;
+          };
+        }) => {
+          return mockState.createdLogs.filter((log) => {
+            if (
+              where?.referenceOrderId !== undefined &&
+              log.referenceOrderId !== where.referenceOrderId
+            ) {
+              return false;
+            }
+            if (
+              where?.mutationType !== undefined &&
+              log.mutationType !== where.mutationType
+            ) {
+              return false;
+            }
+            return true;
+          });
+        }
+      ),
       create: vi.fn(
         async ({
           data,
@@ -234,6 +292,7 @@ vi.mock("@/lib/prisma", () => {
 });
 
 import {
+  cancelOrderWithStockRestore,
   createOrderWithBomDeduction,
   normalizeOrderChannel,
 } from "@/lib/services/orderService";
@@ -639,5 +698,468 @@ describe("Stock Integrity, Error Mapping & ID Entropy Regression (BH-012 / BH-01
       expect(id.length).toBeLessThanOrEqual(10);
       expect(id.startsWith("ING")).toBe(true);
     }
+  });
+});
+
+describe("Order Cancel / Void with Atomic Stock Restore", () => {
+  beforeEach(() => {
+    seedMockData();
+  });
+
+  it("restores exact stock, sets status=CANCELLED with null processedAt/completedAt, and writes RESTOCK audit logs with referenceOrderId=null", async () => {
+    const created = await createOrderWithBomDeduction({
+      items: [{ menuItemId: "MN01", quantity: 2 }],
+      paymentMethod: "qris",
+      cashierName: "Barista Anas",
+      discountAmount: 0,
+      notes: "Pelanggan: Citra",
+    });
+
+    // After 2 cups: ING01 = 1000 - 36 = 964, ING02 = 2000 - 240 = 1760, ING04 = 500 - 40 = 460
+    expect(mockState.ingredients.get("ING01")?.physicalStock).toBe(964);
+    expect(mockState.ingredients.get("ING02")?.physicalStock).toBe(1760);
+    expect(mockState.ingredients.get("ING04")?.physicalStock).toBe(460);
+    expect(created.order.status).toBe("COMPLETED");
+
+    const cancelled = await cancelOrderWithStockRestore({
+      orderId: created.order.id,
+      reason: "Salah input menu",
+      performedBy: "Owner BeskaBean",
+    });
+
+    // Exact stock restored back to initial values
+    expect(mockState.ingredients.get("ING01")?.physicalStock).toBe(1000);
+    expect(mockState.ingredients.get("ING02")?.physicalStock).toBe(2000);
+    expect(mockState.ingredients.get("ING04")?.physicalStock).toBe(500);
+
+    expect(cancelled.order.status).toBe("CANCELLED");
+    expect(cancelled.order.notes).toContain("[VOID:Owner BeskaBean] Salah input menu");
+
+    // Verify DB order row satisfies chk_orders_status_ts_consistency
+    const storedOrder = mockState.createdOrders.find((o) => o.id === created.order.id);
+    expect(storedOrder?.status).toBe(OrderStatus.CANCELLED);
+    expect(storedOrder?.processedAt).toBeNull();
+    expect(storedOrder?.completedAt).toBeNull();
+
+    // Verify RESTOCK audit logs satisfy chk_inventory_logs_mutation_rules
+    const restockLogs = mockState.createdLogs.filter(
+      (l) => l.mutationType === StockMutationType.RESTOCK
+    );
+    expect(restockLogs).toHaveLength(3);
+    for (const log of restockLogs) {
+      expect(log.referenceOrderId).toBeNull();
+      expect(Number(log.qtyChange)).toBeGreaterThan(0);
+      expect(String(log.notes)).toContain(`[VOID:${created.order.id}]`);
+      expect(String(log.notes)).toContain("Salah input menu");
+    }
+
+    expect(cancelled.restoredItems).toEqual([
+      {
+        ingredientId: "ING01",
+        ingredientName: "Espresso Blend Beska",
+        restoredQty: 36,
+        unit: "gr",
+      },
+      {
+        ingredientId: "ING02",
+        ingredientName: "Susu UHT",
+        restoredQty: 240,
+        unit: "ml",
+      },
+      {
+        ingredientId: "ING04",
+        ingredientName: "Gula Aren Cair",
+        restoredQty: 40,
+        unit: "ml",
+      },
+    ]);
+
+    // Verify receipt void banners & customer name extraction on cancelled order
+    expect(extractCustomerNameFromNotes(cancelled.order.notes)).toBe("Citra");
+    const html = buildReceiptHtml({ order: cancelled.order });
+    const waText = formatReceiptWhatsApp({ order: cancelled.order });
+    expect(html).toContain("*** DIBATALKAN (VOID) ***");
+    expect(waText).toContain("_(TRANSAKSI DIBATALKAN / VOID)_");
+  });
+
+  it("rejects double cancellation with 409 CONFLICT and missing order with 404 NOT_FOUND", async () => {
+    const created = await createOrderWithBomDeduction({
+      items: [{ menuItemId: "MN01", quantity: 1 }],
+      paymentMethod: "cash",
+      discountAmount: 0,
+    });
+
+    await cancelOrderWithStockRestore({
+      orderId: created.order.id,
+      performedBy: "Owner BeskaBean",
+    });
+
+    const logCountAfterFirstVoid = mockState.createdLogs.length;
+
+    await expect(
+      cancelOrderWithStockRestore({
+        orderId: created.order.id,
+        performedBy: "Owner BeskaBean",
+      })
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      status: 409,
+    });
+
+    // No extra stock added or logs written on double cancel
+    expect(mockState.ingredients.get("ING01")?.physicalStock).toBe(1000);
+    expect(mockState.createdLogs).toHaveLength(logCountAfterFirstVoid);
+
+    await expect(
+      cancelOrderWithStockRestore({
+        orderId: "ORD-DOES-NOT-EXIST",
+        performedBy: "Owner BeskaBean",
+      })
+    ).rejects.toMatchObject({
+      code: "NOT_FOUND",
+      status: 404,
+    });
+  });
+
+  it("POST /api/orders/[id]/cancel allows empty body {} and redacts HPP & costPerUnit for kasir role", async () => {
+    const created = await createOrderWithBomDeduction({
+      items: [{ menuItemId: "MN01", quantity: 1 }],
+      paymentMethod: "cash",
+      discountAmount: 0,
+    });
+
+    vi.mocked(requireRole).mockResolvedValueOnce({
+      id: "USR-KASIR-01",
+      username: "kasir",
+      fullName: "Kasir BeskaBean",
+      role: "kasir",
+    });
+
+    const { POST } = await import("@/app/api/orders/[id]/cancel/route");
+    const res = await POST(
+      new Request(`http://localhost/api/orders/${created.order.id}/cancel`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({}),
+      }),
+      { params: Promise.resolve({ id: created.order.id }) }
+    );
+    const body = (await res.json()) as {
+      success: boolean;
+      order: { status: string; totalHPP: number; items: Array<{ hppPerUnit: number }> };
+      ingredients: Array<{ costPerUnit: number }>;
+      restoredItems: Array<{ ingredientId: string; restoredQty: number }>;
+    };
+
+    expect(res.status).toBe(200);
+    expect(body.success).toBe(true);
+    expect(body.order.status).toBe("CANCELLED");
+    expect(body.order.totalHPP).toBe(0);
+    expect(body.order.items.every((it) => it.hppPerUnit === 0)).toBe(true);
+    expect(body.ingredients.every((ing) => ing.costPerUnit === 0)).toBe(true);
+    expect(body.restoredItems).toHaveLength(3);
+  });
+});
+
+describe("Measurable Drink Modifiers (BOM-Accurate Checkout & Void)", () => {
+  beforeEach(() => {
+    seedMockData();
+  });
+
+  it("deducts exact 25% sweetener for less sugar with lower HPP, and 0% with NO 0-qty DEDUCT log for none sugar", async () => {
+    // Baseline MN01 HPP = 18*233.2 + 120*19 + 20*25 = 4197.6 + 2280 + 500 = 6977.6
+    const lessRes = await createOrderWithBomDeduction({
+      items: [
+        {
+          menuItemId: "MN01",
+          quantity: 1,
+          modifiers: { sweetness: "less" },
+        },
+      ],
+      paymentMethod: "cash",
+      discountAmount: 0,
+    });
+
+    // 25% of 20ml = 5ml Gula Aren -> stock 500 - 5 = 495
+    expect(mockState.ingredients.get("ING04")?.physicalStock).toBe(495);
+    expect(lessRes.order.totalAmount).toBe(24000);
+    // HPP = 4197.6 + 2280 + 5*25 (125) = 6602.6
+    expect(lessRes.order.totalHPP).toBe(6602.6);
+    expect(lessRes.order.items[0].menuItemName).toBe("Kopi Susu Beska (Less Sugar 25%)");
+
+    // Reset and test No Sugar (0%)
+    seedMockData();
+    const noneRes = await createOrderWithBomDeduction({
+      items: [
+        {
+          menuItemId: "MN01",
+          quantity: 1,
+          modifiers: { sweetness: "none" },
+        },
+      ],
+      paymentMethod: "qris",
+      discountAmount: 0,
+    });
+
+    // 0% sweetener -> stock untouched (500), NO 0-qty DEDUCT log for ING04!
+    expect(mockState.ingredients.get("ING04")?.physicalStock).toBe(500);
+    expect(mockState.createdLogs).toHaveLength(2);
+    expect(mockState.createdLogs.map((l) => l.ingredientId)).toEqual(["ING01", "ING02"]);
+    // HPP = 4197.6 + 2280 = 6477.6
+    expect(noneRes.order.totalHPP).toBe(6477.6);
+    expect(noneRes.order.items[0].menuItemName).toBe("Kopi Susu Beska (No Sugar 0%)");
+  });
+
+  it("applies extra_shot 150% coffee deduction + Rp 5.000 price delta + higher HPP, keeps distinct modified lines separate, and restores exact modified stock on cancel", async () => {
+    const res = await createOrderWithBomDeduction({
+      items: [
+        // Line 1: Less Sugar + Extra Shot (qty 1)
+        {
+          menuItemId: "MN01",
+          quantity: 1,
+          modifiers: { sweetness: "less", coffee: "extra_shot" },
+        },
+        // Line 2: Normal (qty 1) -> stays separate from Line 1!
+        {
+          menuItemId: "MN01",
+          quantity: 1,
+        },
+        // Duplicate of Line 1 -> merges into Line 1 (qty becomes 2)!
+        {
+          menuItemId: "MN01",
+          quantity: 1,
+          modifiers: { sweetness: "less", coffee: "extra_shot", ice: "normal" },
+        },
+      ],
+      paymentMethod: "qris",
+      discountAmount: 0,
+    });
+
+    // 2 separate order items (modified qty 2, normal qty 1)
+    expect(res.order.items).toHaveLength(2);
+    expect(res.order.items[0]).toMatchObject({
+      menuItemId: "MN01",
+      menuItemName: "Kopi Susu Beska (Less Sugar 25%, Extra Shot +50%)",
+      quantity: 2,
+      unitPrice: 29000, // 24000 + 5000
+      subtotal: 58000,
+    });
+    expect(res.order.items[1]).toMatchObject({
+      menuItemId: "MN01",
+      menuItemName: "Kopi Susu Beska",
+      quantity: 1,
+      unitPrice: 24000,
+      subtotal: 24000,
+    });
+    expect(res.order.totalAmount).toBe(82000);
+
+    // Expected total deductions:
+    // ING01 (coffee): 2 * (18 * 1.5 = 27) + 1 * 18 = 72gr -> 1000 - 72 = 928
+    // ING02 (milk):   2 * 120 + 1 * 120 = 360ml -> 2000 - 360 = 1640
+    // ING04 (sugar):  2 * (20 * 0.25 = 5) + 1 * 20 = 30ml -> 500 - 30 = 470
+    expect(mockState.ingredients.get("ING01")?.physicalStock).toBe(928);
+    expect(mockState.ingredients.get("ING02")?.physicalStock).toBe(1640);
+    expect(mockState.ingredients.get("ING04")?.physicalStock).toBe(470);
+
+    // Modified HPP per unit = 27*233.2 + 120*19 + 5*25 = 6296.4 + 2280 + 125 = 8701.4
+    // Normal HPP per unit = 18*233.2 + 120*19 + 20*25 = 6977.6
+    expect(res.order.items[0].hppPerUnit).toBe(8701.4);
+    expect(res.order.items[1].hppPerUnit).toBe(6977.6);
+    expect(res.order.totalHPP).toBe(Number((8701.4 * 2 + 6977.6).toFixed(2)));
+
+    // Cancelling this modified order restores the EXACT modified deducted quantities!
+    const cancelled = await cancelOrderWithStockRestore({
+      orderId: res.order.id,
+      reason: "Pelanggan batal",
+      performedBy: "Owner BeskaBean",
+    });
+
+    expect(mockState.ingredients.get("ING01")?.physicalStock).toBe(1000);
+    expect(mockState.ingredients.get("ING02")?.physicalStock).toBe(2000);
+    expect(mockState.ingredients.get("ING04")?.physicalStock).toBe(500);
+    expect(cancelled.restoredItems).toEqual([
+      {
+        ingredientId: "ING01",
+        ingredientName: "Espresso Blend Beska",
+        restoredQty: 72,
+        unit: "gr",
+      },
+      {
+        ingredientId: "ING02",
+        ingredientName: "Susu UHT",
+        restoredQty: 360,
+        unit: "ml",
+      },
+      {
+        ingredientId: "ING04",
+        ingredientName: "Gula Aren Cair",
+        restoredQty: 30,
+        unit: "ml",
+      },
+    ]);
+  });
+
+  it("pos-modifiers helpers classify BeskaBean roles accurately, exclude ice on 500ml bottles and all groups on Snacks, and cap display names at 100 chars", () => {
+    const ingMap = new Map<string, ModifierIngredientMeta>([
+      ["ING01", { id: "ING01", name: "Espresso Blend Beska", category: "coffee", unit: "gr" }],
+      ["ING02", { id: "ING02", name: "Susu UHT", category: "dairy", unit: "ml" }],
+      ["ING05", { id: "ING05", name: "SKM", category: "dairy", unit: "ml" }],
+      ["ING07", { id: "ING07", name: "Bubuk Keju", category: "dairy", unit: "gr" }],
+      ["ING10", { id: "ING10", name: "Botol 500ml", category: "packaging", unit: "pcs" }],
+    ]);
+
+    const bottleMenu = {
+      name: "Kopi Susu Beska 500ml",
+      category: "Signature Coffee",
+      recipe: [
+        { ingredientId: "ING01", amount: 45 },
+        { ingredientId: "ING02", amount: 300 },
+        { ingredientId: "ING05", amount: 40 },
+        { ingredientId: "ING10", amount: 1 },
+      ],
+    };
+    const bottleGroups = getAvailableModifierGroups(bottleMenu, ingMap);
+    expect(bottleGroups.map((g) => g.key)).toEqual(["sweetness", "coffee", "milk"]);
+
+    // Cheese drink has no sweetener (Bubuk Keju is dairy+gr -> other)
+    const cheeseMenu = {
+      name: "Kopi Beska Keju",
+      category: "Signature Coffee",
+      recipe: [
+        { ingredientId: "ING01", amount: 18 },
+        { ingredientId: "ING02", amount: 120 },
+        { ingredientId: "ING07", amount: 15 },
+      ],
+    };
+    expect(getAvailableModifierGroups(cheeseMenu, ingMap).map((g) => g.key)).toEqual([
+      "coffee",
+      "milk",
+      "ice",
+    ]);
+    // Extra sweetness should NOT add price delta on a menu without sweetener
+    expect(computeModifierPriceDelta(cheeseMenu, ingMap, { sweetness: "extra" })).toBe(0);
+    expect(computeModifiedRecipe(cheeseMenu, ingMap, { milk: "extra" })).toEqual([
+      { ingredientId: "ING01", amount: 18 },
+      { ingredientId: "ING02", amount: 150 },
+      { ingredientId: "ING07", amount: 15 },
+    ]);
+
+    const snackMenu = {
+      name: "Croissant Butter",
+      category: "Snack",
+      recipe: [{ ingredientId: "ING07", amount: 10 }],
+    };
+    expect(getAvailableModifierGroups(snackMenu, ingMap)).toEqual([]);
+    expect(buildCartLineKey("MN01", { sweetness: "normal" })).toBe("MN01");
+    expect(buildCartLineKey("MN01", { sweetness: "less" })).not.toBe("MN01");
+
+    const longName = formatOrderItemDisplayName(
+      "Kopi Signature BeskaBean Special Roast Single Origin Arabica Gayo Premium Edition",
+      { sweetness: "extra", coffee: "extra_shot", milk: "extra", ice: "no_ice" }
+    );
+    expect(longName.length).toBeLessThanOrEqual(100);
+    expect(longName.endsWith("...)")).toBe(true);
+
+    // Very long menu name (>=97 chars) must not leave an unmatched closing parenthesis
+    const ultraLongName = formatOrderItemDisplayName("A".repeat(98), {
+      sweetness: "less",
+    });
+    expect(ultraLongName.length).toBe(100);
+    expect(ultraLongName.endsWith("...")).toBe(true);
+    expect(ultraLongName.endsWith("...)")).toBe(false);
+
+    // Mixed-unit sweetener group (gr + ml) must set baseAmount/unit to null while scaling each item accurately
+    const mixedIngMap = new Map<string, ModifierIngredientMeta>([
+      ["ING04", { id: "ING04", name: "Gula Aren Cair", category: "sweetener", unit: "ml" }],
+      ["ING99", { id: "ING99", name: "Gula Pasir", category: "sweetener", unit: "gr" }],
+    ]);
+    const mixedMenu = {
+      name: "Kopi Gula Campur",
+      category: "Signature Coffee",
+      recipe: [
+        { ingredientId: "ING04", amount: 12.5 },
+        { ingredientId: "ING99", amount: 5.5 },
+      ],
+    };
+    const mixedGroups = getAvailableModifierGroups(mixedMenu, mixedIngMap);
+    const mixedSweetGroup = mixedGroups.find((g) => g.key === "sweetness");
+    expect(mixedSweetGroup?.baseAmount).toBeNull();
+    expect(mixedSweetGroup?.unit).toBeNull();
+    expect(mixedSweetGroup?.options.every((o) => o.targetAmount === null && o.unit === null)).toBe(true);
+    expect(computeModifiedRecipe(mixedMenu, mixedIngMap, { sweetness: "less" })).toEqual([
+      { ingredientId: "ING04", amount: 3.125 },
+      { ingredientId: "ING99", amount: 1.375 },
+    ]);
+  });
+
+  it("handles IEEE-754 decimal stock boundaries (0.3 - 0.1 = 0.2) accurately and rejects cancelling PAID_RESERVED orders with 409 CONFLICT", async () => {
+    const now = new Date();
+    // 0.3 - 0.1 in IEEE-754 is 0.19999999999999998; rounded availableStock must equal 0.2
+    mockState.ingredients.get("ING01")!.physicalStock = 0.3;
+    mockState.ingredients.get("ING01")!.reservedStock = 0.1;
+    mockState.menus.set("MN99", {
+      id: "MN99",
+      name: "Espresso Mikro Presisi",
+      unitPrice: 15000,
+      isActive: true,
+      category: "Classic Coffee",
+      description: null,
+      imageUrl: null,
+      createdAt: now,
+      updatedAt: now,
+      recipes: [
+        {
+          id: "RCP999",
+          menuId: "MN99",
+          ingredientId: "ING01",
+          qtyRequired: 0.2,
+          unit: IngredientUnit.GRAM,
+        },
+      ],
+    });
+
+    const precisionOrder = await createOrderWithBomDeduction({
+      items: [{ menuItemId: "MN99", quantity: 1 }],
+      paymentMethod: "cash",
+      discountAmount: 0,
+    });
+    expect(precisionOrder.order.totalAmount).toBe(15000);
+    expect(mockState.ingredients.get("ING01")?.physicalStock).toBe(0.1);
+    expect(mockState.createdLogs[0]).toMatchObject({
+      ingredientId: "ING01",
+      mutationType: StockMutationType.DEDUCT,
+      qtyChange: -0.2,
+    });
+
+    // Legacy PAID_RESERVED order must be rejected with 409 CONFLICT without mutating stock
+    mockState.createdOrders.push({
+      id: "ORD-RESERVED-01",
+      status: OrderStatus.PAID_RESERVED,
+      orderChannel: OrderChannel.DINE_IN,
+      paymentMethod: PaymentMethod.QRIS,
+      cashierName: "Staf Kasir",
+      discountAmount: 0,
+      totalAmount: 24000,
+      totalHpp: 7000,
+      notes: null,
+      createdAt: now,
+      paidAt: now,
+      processedAt: null,
+      completedAt: null,
+      items: [],
+    });
+
+    await expect(
+      cancelOrderWithStockRestore({
+        orderId: "ORD-RESERVED-01",
+        performedBy: "Kasir BeskaBean",
+      })
+    ).rejects.toMatchObject({
+      code: "CONFLICT",
+      status: 409,
+    });
+    expect(
+      mockState.createdOrders.find((o) => o.id === "ORD-RESERVED-01")?.status
+    ).toBe(OrderStatus.PAID_RESERVED);
   });
 });

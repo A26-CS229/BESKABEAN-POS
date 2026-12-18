@@ -433,7 +433,10 @@ function queryShrinkage(logDateFilter: Prisma.Sql) {
       SELECT il.ingredient_id, il.mutation_type, il.qty_change, il.unit_cost_recorded,
              (il.timestamp AT TIME ZONE 'Asia/Jakarta')::DATE AS log_date
       FROM inventory_logs il
-      WHERE il.mutation_type IN ('DEDUCT', 'WASTE', 'OPNAME_DIFF') ${logDateFilter}
+      LEFT JOIN orders o ON o.order_id = il.reference_order_id
+      WHERE il.mutation_type IN ('DEDUCT', 'WASTE', 'OPNAME_DIFF')
+        AND (il.mutation_type <> 'DEDUCT' OR o.order_id IS NULL OR o.status <> 'CANCELLED')
+        ${logDateFilter}
     ),
     coverage AS (
       SELECT MIN(log_date)::TEXT AS log_coverage_start, MAX(log_date)::TEXT AS log_coverage_end

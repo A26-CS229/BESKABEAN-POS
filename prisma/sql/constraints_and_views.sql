@@ -335,7 +335,9 @@ WITH log_costs AS (
     SUM(CASE WHEN il."mutation_type" = 'OPNAME_DIFF' AND il."qty_change" > 0 THEN il."qty_change" * il."unit_cost_recorded" ELSE 0 END) AS "opname_surplus_cost",
     SUM(CASE WHEN il."mutation_type" = 'WASTE' THEN ABS(il."qty_change") * il."unit_cost_recorded" ELSE 0 END) AS "total_waste_cost"
   FROM "inventory_logs" il
+  LEFT JOIN "orders" o ON o."order_id" = il."reference_order_id"
   WHERE il."mutation_type" IN ('DEDUCT', 'OPNAME_DIFF', 'WASTE')
+    AND (il."mutation_type" <> 'DEDUCT' OR o."order_id" IS NULL OR o."status" <> 'CANCELLED')
   GROUP BY il."ingredient_id"
 ),
 joined AS (

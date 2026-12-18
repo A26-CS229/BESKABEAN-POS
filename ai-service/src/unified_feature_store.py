@@ -119,6 +119,29 @@ def build_unified_training_table(
     max_date = max(orders["date"].max(), logs["date"].max())
     all_dates = pd.date_range(min_date, max_date, freq="D")
 
+    # Exclude DEDUCT rows linked to CANCELLED orders so voided transactions never inflate
+    # theoretical HPP, daily usage demand, or training targets (mirrors live Next.js analytics).
+    cancelled_order_ids = set(
+        orders.loc[orders["status"] == "CANCELLED", "order_id"].dropna().astype(str)
+    )
+    if "reference_order_id" in logs.columns and cancelled_order_ids:
+        is_cancelled_deduct = (
+            (logs["mutation_type"] == "DEDUCT")
+            & logs["reference_order_id"].notna()
+            & logs["reference_order_id"].astype(str).isin(cancelled_order_ids)
+        )
+        logs = logs.loc[~is_cancelled_deduct].copy()
+
+    # Identify void stock-restoration RESTOCK logs (`[VOID:...]`) so they do not pollute
+    # supplier restock_qty, days_since_last_restock, or latest observed unit cost.
+    if "notes" in logs.columns:
+        is_void_restock = (
+            (logs["mutation_type"] == "RESTOCK")
+            & logs["notes"].fillna("").astype(str).str.contains(r"\[VOID:", case=False, regex=True)
+        )
+    else:
+        is_void_restock = pd.Series(False, index=logs.index)
+
     # ------------------------------------------------------------------
     # 1. Daily Outlet-Level Context (Task A compatible, strictly causal)
     # ------------------------------------------------------------------
@@ -224,12 +247,13 @@ def build_unified_training_table(
         .agg(opname_diff_qty=("qty_change", lambda s: (-s).clip(lower=0).sum()))
     )
     restock_daily = (
-        logs[logs["mutation_type"] == "RESTOCK"]
+        logs[(logs["mutation_type"] == "RESTOCK") & (~is_void_restock)]
         .groupby(["date", "ingredient_id"], as_index=False)
         .agg(restock_qty=("qty_change", "sum"))
     )
     daily_last_cost = (
-        logs.sort_values("timestamp")
+        logs.loc[~is_void_restock]
+        .sort_values("timestamp")
         .groupby(["date", "ingredient_id"], as_index=False)["unit_cost_recorded"]
         .last()
         .rename(columns={"unit_cost_recorded": "day_observed_unit_cost"})

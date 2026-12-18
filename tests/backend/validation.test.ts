@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { AppError } from "@/lib/api/errors";
 import {
+  cancelOrderSchema,
   chatRequestSchema,
   createIngredientSchema,
   createMenuSchema,
@@ -8,6 +9,7 @@ import {
   dashboardQuerySchema,
   listOrdersQuerySchema,
   opnameSchema,
+  orderItemModifiersSchema,
   parseBody,
   restockSchema,
   updateIngredientSchema,
@@ -95,6 +97,28 @@ describe("Backend Zod Validation (Testing T1, T2, T3, T6)", () => {
         })
       )
     ).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 400 });
+
+    // Below PostgreSQL DECIMAL(12,3) precision (< 0.001) would round to 0.000
+    await expect(
+      parseBody(
+        createMenuSchema,
+        makeJsonRequest({
+          name: "Kopi Terlalu Kecil",
+          price: 25000,
+          recipe: [{ ingredientId: "ING01", amount: 0.0001 }],
+        })
+      )
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 400 });
+
+    const minPrecision = await parseBody(
+      createMenuSchema,
+      makeJsonRequest({
+        name: "Kopi Presisi 0.001",
+        price: 25000,
+        recipe: [{ ingredientId: "ING01", amount: 0.001 }],
+      })
+    );
+    expect(minPrecision.recipe[0].amount).toBe(0.001);
   });
 
   it("T2: rejects order with empty items or quantity 0", async () => {
@@ -179,5 +203,64 @@ describe("Backend Zod Validation (Testing T1, T2, T3, T6)", () => {
     expect(
       dashboardQuerySchema.safeParse({ from: "2025-01-01", to: "2025-12-31" }).success
     ).toBe(true);
+  });
+
+  it("validates orderItemModifiersSchema and createOrderSchema modifiers strictly", async () => {
+    const valid = await parseBody(
+      createOrderSchema,
+      makeJsonRequest({
+        items: [
+          {
+            menuItemId: "MN01",
+            quantity: 2,
+            modifiers: {
+              sweetness: "less",
+              coffee: "extra_shot",
+              milk: "extra",
+              ice: "no_ice",
+            },
+          },
+        ],
+        paymentMethod: "qris",
+      })
+    );
+    expect(valid.items[0].modifiers).toEqual({
+      sweetness: "less",
+      coffee: "extra_shot",
+      milk: "extra",
+      ice: "no_ice",
+    });
+
+    await expect(
+      parseBody(
+        createOrderSchema,
+        makeJsonRequest({
+          items: [
+            {
+              menuItemId: "MN01",
+              quantity: 1,
+              modifiers: { sweetness: "super_sweet" },
+            },
+          ],
+        })
+      )
+    ).rejects.toMatchObject({ code: "VALIDATION_ERROR", status: 400 });
+
+    expect(
+      orderItemModifiersSchema.safeParse({ unknownField: "extra" }).success
+    ).toBe(false);
+  });
+
+  it("validates cancelOrderSchema allowing empty object and rejecting overly long reason", async () => {
+    expect(cancelOrderSchema.safeParse({}).success).toBe(true);
+    expect(
+      cancelOrderSchema.safeParse({ reason: "Salah input transaksi" }).success
+    ).toBe(true);
+    expect(
+      cancelOrderSchema.safeParse({ reason: "a".repeat(201) }).success
+    ).toBe(false);
+    expect(
+      cancelOrderSchema.safeParse({ reason: 12345 }).success
+    ).toBe(false);
   });
 });

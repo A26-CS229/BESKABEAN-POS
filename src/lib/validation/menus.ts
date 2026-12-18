@@ -15,7 +15,7 @@ export const recipeItemSchema = z.object({
     .trim()
     .min(1, "ID bahan baku resep wajib diisi.")
     .max(10, "ID bahan baku resep maksimal 10 karakter."),
-  amount: finiteNumber("Takaran bahan resep", { positive: true, max: 999_999_999 }),
+  amount: finiteNumber("Takaran bahan resep", { min: 0.001, max: 999_999_999 }),
 });
 
 export const recipeArraySchema = z

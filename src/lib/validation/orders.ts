@@ -1,6 +1,32 @@
 import { z } from "zod";
 import { finiteNumber, isoDateSchema } from "./common";
 
+export const orderItemModifiersSchema = z
+  .object({
+    sweetness: z
+      .enum(["normal", "half", "less", "none", "extra"], {
+        error:
+          "Pilihan tingkat gula harus normal, half, less, none, atau extra.",
+      })
+      .optional(),
+    coffee: z
+      .enum(["normal", "light", "extra_shot"], {
+        error: "Pilihan takaran kopi harus normal, light, atau extra_shot.",
+      })
+      .optional(),
+    milk: z
+      .enum(["normal", "less", "extra"], {
+        error: "Pilihan takaran susu harus normal, less, atau extra.",
+      })
+      .optional(),
+    ice: z
+      .enum(["normal", "less", "no_ice"], {
+        error: "Pilihan takaran es harus normal, less, atau no_ice.",
+      })
+      .optional(),
+  })
+  .strict();
+
 const orderItemInputSchema = z.object({
   menuItemId: z
     .string({ error: "ID menu pesanan wajib diisi." })
@@ -12,6 +38,15 @@ const orderItemInputSchema = z.object({
     positive: true,
     max: 999,
   }),
+  modifiers: orderItemModifiersSchema.optional(),
+});
+
+export const cancelOrderSchema = z.object({
+  reason: z
+    .string({ error: "Alasan pembatalan harus berupa teks." })
+    .trim()
+    .max(200, "Alasan pembatalan maksimal 200 karakter.")
+    .optional(),
 });
 
 export const orderChannelInputSchema = z.enum(

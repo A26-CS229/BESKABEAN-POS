@@ -16,6 +16,7 @@ const authMockState = vi.hoisted(() => ({
   seedUpserts: 0,
   orders: [] as Array<Record<string, unknown>>,
   orderServiceResult: null as Record<string, unknown> | null,
+  cancelOrderServiceResult: null as Record<string, unknown> | null,
 }));
 
 vi.mock("next/server", async (importOriginal) => {
@@ -74,11 +75,13 @@ vi.mock("@/lib/services/orderService", async (importOriginal) => {
   return {
     ...actual,
     createOrderWithBomDeduction: vi.fn(async () => authMockState.orderServiceResult),
+    cancelOrderWithStockRestore: vi.fn(async () => authMockState.cancelOrderServiceResult),
   };
 });
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
 import {
   canAccessTab,
+  canCancelOrders,
   canManageInventory,
   canManageRecipes,
   canResetDemoData,
@@ -174,6 +177,7 @@ describe("RBAC Access Matrix (Owner, Kasir, Developer)", () => {
     ]);
     expect(canAccessTab("owner", "pos")).toBe(false);
     expect(canUsePos("owner")).toBe(false);
+    expect(canCancelOrders("owner")).toBe(false);
     expect(canViewFullOwnerDashboard("owner")).toBe(true);
     expect(canManageInventory("owner")).toBe(true);
     expect(canManageRecipes("owner")).toBe(true);
@@ -192,6 +196,7 @@ describe("RBAC Access Matrix (Owner, Kasir, Developer)", () => {
     expect(canAccessTab("kasir", "forecast")).toBe(false);
     expect(canAccessTab("kasir", "chat")).toBe(false);
     expect(canUsePos("kasir")).toBe(true);
+    expect(canCancelOrders("kasir")).toBe(true);
     expect(canViewFullOwnerDashboard("kasir")).toBe(false);
     expect(canManageInventory("kasir")).toBe(false);
     expect(canManageRecipes("kasir")).toBe(false);
@@ -211,6 +216,7 @@ describe("RBAC Access Matrix (Owner, Kasir, Developer)", () => {
       "chat",
     ]);
     expect(canUsePos("developer")).toBe(true);
+    expect(canCancelOrders("developer")).toBe(true);
     expect(canViewFullOwnerDashboard("developer")).toBe(true);
     expect(canManageInventory("developer")).toBe(true);
     expect(canManageRecipes("developer")).toBe(true);
@@ -280,6 +286,7 @@ describe("Production Hardening & Financial Redaction Regression (BH-008 / BH-002
     authMockState.seedUpserts = 0;
     authMockState.orders = [];
     authMockState.orderServiceResult = null;
+    authMockState.cancelOrderServiceResult = null;
   });
 
   it("BH-008: blocks POST /api/pos/reset with 403 FORBIDDEN for developer in production when ENABLE_DEMO_RESET is unset", async () => {
@@ -452,5 +459,127 @@ describe("Production Hardening & Financial Redaction Regression (BH-008 / BH-002
     expect(postBody.order.totalHPP).toBe(0);
     expect(postBody.order.items[0].hppPerUnit).toBe(0);
     expect(postBody.ingredients[0].costPerUnit).toBe(0);
+  });
+
+  it("enforces server-side RBAC on POST /api/orders/[id]/cancel: allows only kasir and developer, rejects owner (403) and unauthenticated (401)", async () => {
+    const cancelResultFixture = {
+      order: {
+        id: "ORD-VOID-01",
+        status: "CANCELLED",
+        timestamp: "2026-12-18 10:00:00",
+        items: [
+          {
+            menuItemId: "MN01",
+            menuItemName: "Kopi Susu Beska",
+            quantity: 1,
+            unitPrice: 24000,
+            subtotal: 24000,
+            hppPerUnit: 7127.6,
+          },
+        ],
+        totalAmount: 24000,
+        totalHPP: 7127.6,
+        paymentMethod: "qris",
+        cashierName: "Staf Kasir",
+      },
+      ingredients: [
+        {
+          id: "ING01",
+          name: "Espresso Blend Beska",
+          category: "coffee",
+          stock: 1000,
+          reservedStock: 0,
+          availableStock: 1000,
+          status: "AMAN",
+          unit: "gr",
+          minStock: 900,
+          costPerUnit: 233.2,
+          supplierLeadTimeDays: 3,
+          lastRestockDate: "2026-12-18",
+        },
+      ],
+      lowStockAlerts: [],
+      restoredItems: [
+        {
+          ingredientId: "ING01",
+          ingredientName: "Espresso Blend Beska",
+          restoredQty: 18,
+          unit: "gr",
+        },
+      ],
+    };
+    authMockState.cancelOrderServiceResult = cancelResultFixture;
+
+    const { POST } = await import("@/app/api/orders/[id]/cancel/route");
+    const makeCancelReq = () =>
+      POST(
+        new Request("http://localhost/api/orders/ORD-VOID-01/cancel", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ reason: "Salah input" }),
+        }),
+        { params: Promise.resolve({ id: "ORD-VOID-01" }) }
+      );
+
+    // 1. Unauthenticated -> 401
+    authMockState.sessionUser = null;
+    const unauthRes = await makeCancelReq();
+    expect(unauthRes.status).toBe(401);
+
+    // 2. Owner -> 403 FORBIDDEN (even via direct API call)
+    authMockState.sessionUser = {
+      id: "USR-OWNER-01",
+      username: "owner",
+      fullName: "Owner BeskaBean",
+      role: "owner",
+    };
+    const ownerRes = await makeCancelReq();
+    const ownerBody = (await ownerRes.json()) as {
+      success: boolean;
+      error: { code: string };
+    };
+    expect(ownerRes.status).toBe(403);
+    expect(ownerBody.success).toBe(false);
+    expect(ownerBody.error.code).toBe("FORBIDDEN");
+
+    // 3. Kasir -> 200 OK (with HPP & costPerUnit redacted to 0)
+    authMockState.sessionUser = {
+      id: "USR-KASIR-01",
+      username: "kasir",
+      fullName: "Staf Kasir",
+      role: "kasir",
+    };
+    const kasirRes = await makeCancelReq();
+    const kasirBody = (await kasirRes.json()) as {
+      success: boolean;
+      order: { status: string; totalHPP: number; items: Array<{ hppPerUnit: number }> };
+      ingredients: Array<{ costPerUnit: number }>;
+    };
+    expect(kasirRes.status).toBe(200);
+    expect(kasirBody.success).toBe(true);
+    expect(kasirBody.order.status).toBe("CANCELLED");
+    expect(kasirBody.order.totalHPP).toBe(0);
+    expect(kasirBody.order.items[0].hppPerUnit).toBe(0);
+    expect(kasirBody.ingredients[0].costPerUnit).toBe(0);
+
+    // 4. Developer -> 200 OK (full HPP & costPerUnit preserved)
+    authMockState.sessionUser = {
+      id: "USR-DEV-01",
+      username: "developer",
+      fullName: "Developer Tim",
+      role: "developer",
+    };
+    const devRes = await makeCancelReq();
+    const devBody = (await devRes.json()) as {
+      success: boolean;
+      order: { status: string; totalHPP: number; items: Array<{ hppPerUnit: number }> };
+      ingredients: Array<{ costPerUnit: number }>;
+    };
+    expect(devRes.status).toBe(200);
+    expect(devBody.success).toBe(true);
+    expect(devBody.order.status).toBe("CANCELLED");
+    expect(devBody.order.totalHPP).toBe(7127.6);
+    expect(devBody.order.items[0].hppPerUnit).toBe(7127.6);
+    expect(devBody.ingredients[0].costPerUnit).toBe(233.2);
   });
 });

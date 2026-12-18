@@ -35,9 +35,11 @@ export async function getIngredientDailyUsageStats(
     }>
   >`
     WITH anchor AS (
-      SELECT MAX((timestamp AT TIME ZONE 'Asia/Jakarta')::DATE) AS max_date
-      FROM inventory_logs
-      WHERE mutation_type IN ('DEDUCT', 'WASTE')
+      SELECT MAX((il.timestamp AT TIME ZONE 'Asia/Jakarta')::DATE) AS max_date
+      FROM inventory_logs il
+      LEFT JOIN orders o ON o.order_id = il.reference_order_id
+      WHERE il.mutation_type IN ('DEDUCT', 'WASTE')
+        AND (il.mutation_type <> 'DEDUCT' OR o.order_id IS NULL OR o.status <> 'CANCELLED')
     ),
     bounds AS (
       SELECT
@@ -56,8 +58,10 @@ export async function getIngredientDailyUsageStats(
         (il.timestamp AT TIME ZONE 'Asia/Jakarta')::DATE AS log_date,
         SUM(GREATEST(-il.qty_change, 0))::NUMERIC AS daily_qty
       FROM inventory_logs il
+      LEFT JOIN orders o ON o.order_id = il.reference_order_id
       CROSS JOIN bounds b
       WHERE il.mutation_type IN ('DEDUCT', 'WASTE')
+        AND (il.mutation_type <> 'DEDUCT' OR o.order_id IS NULL OR o.status <> 'CANCELLED')
         AND (il.timestamp AT TIME ZONE 'Asia/Jakarta')::DATE >= b.start_date
         AND (il.timestamp AT TIME ZONE 'Asia/Jakarta')::DATE <= b.end_date
       GROUP BY il.ingredient_id, (il.timestamp AT TIME ZONE 'Asia/Jakarta')::DATE

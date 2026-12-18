@@ -54,6 +54,10 @@ export function canUsePos(role: AppUserRole): boolean {
   return role === "kasir" || role === "developer";
 }
 
+export function canCancelOrders(role: AppUserRole): boolean {
+  return role === "kasir" || role === "developer";
+}
+
 export function canViewFullOwnerDashboard(role: AppUserRole): boolean {
   return role === "owner" || role === "developer";
 }

@@ -54,6 +54,7 @@ export const GET = withErrorHandler(
 
     const filters: Prisma.Sql[] = [
       Prisma.sql`il.mutation_type IN ('DEDUCT', 'WASTE', 'OPNAME_DIFF')`,
+      Prisma.sql`(il.mutation_type <> 'DEDUCT' OR o.order_id IS NULL OR o.status <> 'CANCELLED')`,
     ];
 
     if (query.ingredientId) {
@@ -86,6 +87,7 @@ export const GET = withErrorHandler(
         COALESCE(SUM(CASE WHEN il.mutation_type = 'OPNAME_DIFF' AND il.qty_change > 0 THEN il.qty_change * il.unit_cost_recorded ELSE 0 END), 0)::FLOAT AS opname_surplus_value
       FROM inventory_logs il
       INNER JOIN ingredients i ON i.ingredient_id = il.ingredient_id
+      LEFT JOIN orders o ON o.order_id = il.reference_order_id
       WHERE ${whereClause}
       GROUP BY 1, il.ingredient_id, i.ingredient_name, i.unit
       ORDER BY usage_date ASC, il.ingredient_id ASC

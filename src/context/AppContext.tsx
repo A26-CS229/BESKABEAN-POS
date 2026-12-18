@@ -12,6 +12,8 @@ import {
   Ingredient,
   MenuItem,
   Order,
+  OrderItemModifiers,
+  RestoredStockItem,
   StockOpnameRecord,
   CartItem,
   AIForecastItem,
@@ -20,6 +22,7 @@ import {
   ToastNotification,
 } from '@/types';
 import { BASELINE_DAILY_USAGE_BY_INGREDIENT } from '@/lib/pos-baseline';
+import { buildCartLineKey, normalizeModifiers } from '@/lib/pos-modifiers';
 import {
   canAccessTab,
   canViewForecast,
@@ -82,9 +85,10 @@ interface AppContextType {
   setActiveTab: (tab: string) => void;
   refreshPosData: () => Promise<void>;
   refreshForecasts: (forceRefresh?: boolean) => Promise<void>;
-  addToCart: (menuItem: MenuItem) => void;
-  removeFromCart: (menuItemId: string) => void;
-  updateCartQuantity: (menuItemId: string, delta: number) => void;
+  addToCart: (menuItem: MenuItem, modifiers?: OrderItemModifiers) => void;
+  removeFromCart: (lineKeyOrMenuId: string) => void;
+  updateCartQuantity: (lineKeyOrMenuId: string, delta: number) => void;
+  updateCartItemModifiers: (lineKey: string, modifiers: OrderItemModifiers) => void;
   clearCart: () => void;
   calculateMenuHPP: (recipe: RecipeItem[]) => number;
   checkout: (
@@ -93,6 +97,15 @@ interface AppContextType {
     orderType?: 'Dine In' | 'Take Away' | 'Online Delivery',
     options?: { notes?: string; idempotencyKey?: string }
   ) => Promise<{ success: boolean; message: string; order?: Order }>;
+  cancelOrder: (
+    orderId: string,
+    reason?: string
+  ) => Promise<{
+    success: boolean;
+    message: string;
+    order?: Order;
+    restoredItems?: RestoredStockItem[];
+  }>;
   performStockOpname: (
     ingredientId: string,
     physicalStock: number,
@@ -371,35 +384,108 @@ export function AppProvider({ children }: { children: ReactNode }) {
   };
 
   // Cart operations
-  const addToCart = (menuItem: MenuItem) => {
+  const addToCart = (menuItem: MenuItem, modifiers?: OrderItemModifiers) => {
+    const normalized = normalizeModifiers(modifiers);
+    const lineKey = buildCartLineKey(menuItem.id, normalized);
     setCart((prev) => {
-      const existing = prev.find((i) => i.menuItem.id === menuItem.id);
+      const existing = prev.find((i) => i.lineKey === lineKey);
       if (existing) {
         return prev.map((i) =>
-          i.menuItem.id === menuItem.id
+          i.lineKey === lineKey
             ? { ...i, quantity: i.quantity + 1 }
             : i
         );
       }
-      return [...prev, { menuItem, quantity: 1 }];
+      return [
+        ...prev,
+        {
+          lineKey,
+          menuItem,
+          quantity: 1,
+          ...(normalized ? { modifiers: normalized } : {}),
+        },
+      ];
     });
   };
 
-  const removeFromCart = (menuItemId: string) => {
-    setCart((prev) => prev.filter((i) => i.menuItem.id !== menuItemId));
+  const removeFromCart = (lineKeyOrMenuId: string) => {
+    setCart((prev) => {
+      const hasExactLineKey = prev.some((i) => i.lineKey === lineKeyOrMenuId);
+      if (hasExactLineKey) {
+        return prev.filter((i) => i.lineKey !== lineKeyOrMenuId);
+      }
+      return prev.filter((i) => i.menuItem.id !== lineKeyOrMenuId);
+    });
   };
 
-  const updateCartQuantity = (menuItemId: string, delta: number) => {
+  const updateCartQuantity = (lineKeyOrMenuId: string, delta: number) => {
     setCart((prev) => {
+      const hasExactLineKey = prev.some((i) => i.lineKey === lineKeyOrMenuId);
+      let matchedFallback = false;
       return prev
         .map((i) => {
-          if (i.menuItem.id === menuItemId) {
+          const isTarget = hasExactLineKey
+            ? i.lineKey === lineKeyOrMenuId
+            : !matchedFallback && i.menuItem.id === lineKeyOrMenuId;
+          if (isTarget) {
+            if (!hasExactLineKey) matchedFallback = true;
             const newQty = i.quantity + delta;
             return newQty > 0 ? { ...i, quantity: newQty } : null;
           }
           return i;
         })
         .filter((i): i is CartItem => i !== null);
+    });
+  };
+
+  const updateCartItemModifiers = (
+    lineKey: string,
+    modifiers: OrderItemModifiers
+  ) => {
+    setCart((prev) => {
+      const targetIndex = prev.findIndex((i) => i.lineKey === lineKey);
+      if (targetIndex === -1) return prev;
+      const target = prev[targetIndex];
+      const normalized = normalizeModifiers(modifiers);
+      const nextLineKey = buildCartLineKey(target.menuItem.id, normalized);
+
+      if (nextLineKey === target.lineKey) {
+        return prev.map((item, idx) =>
+          idx === targetIndex
+            ? {
+                lineKey: nextLineKey,
+                menuItem: item.menuItem,
+                quantity: item.quantity,
+                ...(normalized ? { modifiers: normalized } : {}),
+              }
+            : item
+        );
+      }
+
+      const existingMergeIndex = prev.findIndex(
+        (i, idx) => idx !== targetIndex && i.lineKey === nextLineKey
+      );
+
+      if (existingMergeIndex !== -1) {
+        return prev
+          .map((item, idx) =>
+            idx === existingMergeIndex
+              ? { ...item, quantity: item.quantity + target.quantity }
+              : item
+          )
+          .filter((_, idx) => idx !== targetIndex);
+      }
+
+      return prev.map((item, idx) =>
+        idx === targetIndex
+          ? {
+              lineKey: nextLineKey,
+              menuItem: item.menuItem,
+              quantity: item.quantity,
+              ...(normalized ? { modifiers: normalized } : {}),
+            }
+          : item
+      );
     });
   };
 
@@ -434,6 +520,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
           items: cart.map((c) => ({
             menuItemId: c.menuItem.id,
             quantity: c.quantity,
+            ...(c.modifiers ? { modifiers: c.modifiers } : {}),
           })),
           paymentMethod,
           cashierName: cashierName || currentUser?.fullName || 'Staf Kasir Beska',
@@ -480,6 +567,74 @@ export function AppProvider({ children }: { children: ReactNode }) {
       return {
         success: false,
         message: 'Koneksi ke server database gagal saat memproses transaksi.',
+      };
+    }
+  };
+
+  const cancelOrder = async (
+    orderId: string,
+    reason?: string
+  ): Promise<{
+    success: boolean;
+    message: string;
+    order?: Order;
+    restoredItems?: RestoredStockItem[];
+  }> => {
+    const existingOrder = orders.find((o) => o.id === orderId);
+    const wasCompleted = existingOrder
+      ? (existingOrder.status ?? 'COMPLETED') === 'COMPLETED'
+      : false;
+    const trimmedReason = reason?.trim();
+
+    try {
+      const res = await fetch(`/api/orders/${encodeURIComponent(orderId)}/cancel`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(trimmedReason ? { reason: trimmedReason } : {}),
+      });
+      const data = await res.json();
+
+      if (!res.ok || !data.success) {
+        return {
+          success: false,
+          message: extractApiError(data, 'Gagal membatalkan transaksi.'),
+        };
+      }
+
+      if (data.order) {
+        setOrders((prev) =>
+          prev.map((o) => (o.id === data.order.id ? data.order : o))
+        );
+      }
+      if (data.ingredients) {
+        setIngredients(data.ingredients);
+      }
+      if (wasCompleted) {
+        const revDelta = existingOrder?.totalAmount ?? data.order?.totalAmount ?? 0;
+        const hppDelta = existingOrder?.totalHPP ?? data.order?.totalHPP ?? 0;
+        setDashboardStats((prev) => ({
+          ...prev,
+          totalRevenue: Math.max(0, Math.round((prev.totalRevenue - revDelta) * 100) / 100),
+          totalHPP: Math.max(0, Math.round((prev.totalHPP - hppDelta) * 100) / 100),
+          completedOrdersCount: Math.max(0, prev.completedOrdersCount - 1),
+        }));
+      }
+      if (currentUser && canViewForecast(currentUser.role)) {
+        void refreshForecasts(false);
+      }
+
+      return {
+        success: true,
+        message:
+          data.message || 'Transaksi berhasil dibatalkan dan stok bahan baku dikembalikan.',
+        order: data.order,
+        restoredItems: Array.isArray(data.restoredItems) ? data.restoredItems : [],
+      };
+    } catch (err) {
+      console.error('Cancel order error:', err);
+      return {
+        success: false,
+        message: 'Koneksi ke server database gagal saat membatalkan transaksi.',
       };
     }
   };
@@ -709,9 +864,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
         addToCart,
         removeFromCart,
         updateCartQuantity,
+        updateCartItemModifiers,
         clearCart,
         calculateMenuHPP,
         checkout,
+        cancelOrder,
         performStockOpname,
         addIngredient,
         updateIngredient,

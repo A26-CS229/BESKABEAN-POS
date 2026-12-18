@@ -16,6 +16,7 @@ import type {
   IngredientCategory,
   MenuItem,
   Order,
+  OrderStatusValue,
   StockOpnameRecord,
 } from "@/types";
 
@@ -218,6 +219,7 @@ export function serializeOrder(
   return {
     id: row.id,
     timestamp: formatWibDateTime(row.createdAt, true),
+    status: row.status as OrderStatusValue,
     items: row.items.map((it) => ({
       menuItemId: it.menuId,
       menuItemName: it.menuName,
