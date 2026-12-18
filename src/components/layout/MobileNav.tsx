@@ -52,7 +52,7 @@ export default function MobileNav() {
   return (
     <nav
       aria-label="Navigasi bawah mobile"
-      className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-line bg-surface px-1 pt-1 pb-safe"
+      className="md:hidden fixed bottom-0 left-0 right-0 z-40 border-t border-line bg-surface px-1.5 pt-1.5 pb-safe shadow-[0_-2px_10px_rgba(107,66,47,0.06)]"
     >
       <div
         className="grid gap-1"
@@ -67,21 +67,23 @@ export default function MobileNav() {
               type="button"
               onClick={() => setActiveTab(item.id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`relative flex flex-col items-center justify-center min-h-[44px] py-1 rounded-lg transition-colors ${
-                isActive ? 'text-accent bg-accent-soft/70' : 'text-ink-muted hover:text-ink'
+              className={`relative flex flex-col items-center justify-center min-h-[44px] py-1 rounded-xl transition-colors ${
+                isActive ? 'bg-coffee text-white' : 'text-ink-muted hover:text-coffee'
               }`}
             >
               <div className="relative">
                 <Icon className="h-4 w-4" strokeWidth={isActive ? 2.2 : 1.75} />
                 {item.badge && (
                   <span
-                    className={`absolute -top-1.5 -right-2.5 min-w-4 h-4 px-1 rounded-full font-mono text-[9px] font-bold flex items-center justify-center ${item.badgeClass}`}
+                    className={`absolute -top-1.5 -right-2.5 min-w-4 h-4 px-1 rounded-full font-mono text-[9px] font-bold flex items-center justify-center ${
+                      isActive ? 'bg-brand text-white' : item.badgeClass
+                    }`}
                   >
                     {item.badge}
                   </span>
                 )}
               </div>
-              <span className={`text-[10px] mt-0.5 ${isActive ? 'font-semibold' : 'font-medium'}`}>
+              <span className={`text-[11px] mt-0.5 ${isActive ? 'font-semibold' : 'font-medium'}`}>
                 {item.label}
               </span>
             </button>

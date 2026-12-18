@@ -97,19 +97,19 @@ export function InfoTooltip({
         onFocus={() => setFocused(true)}
         className={`group inline-flex min-h-[44px] min-w-[44px] h-11 w-11 cursor-pointer items-center justify-center rounded-xl transition motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 ${
           dark
-            ? 'focus-visible:outline-amber-200'
-            : 'focus-visible:outline-stone-900'
+            ? 'focus-visible:outline-highlight'
+            : 'focus-visible:outline-accent'
         }`}
       >
         <span
           className={`inline-flex h-7 w-7 items-center justify-center rounded-full border transition motion-reduce:transition-none ${
             dark
               ? isOpen
-                ? 'border-amber-300 bg-stone-700 text-amber-200'
-                : 'border-stone-600 bg-stone-800 text-stone-200 group-hover:border-amber-300 group-hover:bg-stone-700 group-hover:text-amber-200'
+                ? 'border-status-warning-border bg-coffee-hover text-brand-highlight'
+                : 'border-ink-secondary bg-coffee-hover text-canvas group-hover:border-status-warning-border group-hover:bg-coffee-hover group-hover:text-brand-highlight'
               : isOpen
-                ? 'border-amber-700 bg-amber-50 text-amber-900'
-                : 'border-stone-300 bg-stone-50 text-stone-700 group-hover:border-amber-700 group-hover:bg-amber-50 group-hover:text-amber-900'
+                ? 'border-coffee bg-status-warning-bg text-ink'
+                : 'border-line-strong bg-canvas text-ink-secondary group-hover:border-coffee group-hover:bg-status-warning-bg group-hover:text-ink'
           }`}
         >
           <HelpCircle className="h-4 w-4" aria-hidden="true" />
@@ -128,8 +128,8 @@ export function InfoTooltip({
             role="tooltip"
             className={`w-72 sm:w-80 max-w-[calc(100vw-2rem)] rounded-xl border p-4 text-sm leading-relaxed shadow-lg ${
               dark
-                ? 'border-stone-600 bg-stone-800 text-stone-100'
-                : 'border-stone-300 bg-white text-stone-800'
+                ? 'border-ink-secondary bg-coffee-hover text-canvas'
+                : 'border-line-strong bg-white text-ink'
             }`}
           >
             {content}
@@ -205,7 +205,7 @@ export function DonutChart({
           cy={size / 2}
           r={radius}
           fill="none"
-          stroke={dark ? 'rgba(255,255,255,0.14)' : '#f5f5f4'}
+          stroke={dark ? 'rgba(255,255,255,0.14)' : '#F5F1E8'}
           strokeWidth={strokeWidth}
         />
 
@@ -242,7 +242,7 @@ export function DonutChart({
                 aria-pressed={onSelectSlice ? isActive : undefined}
                 aria-label={`${slice.label}: ${slice.formattedValue} (${safeSharePct.toFixed(1)}%)`}
                 className={`transition-all duration-200 motion-reduce:transition-none focus-visible:outline-2 ${
-                  dark ? 'focus-visible:outline-amber-200' : 'focus-visible:outline-stone-900'
+                  dark ? 'focus-visible:outline-highlight' : 'focus-visible:outline-accent'
                 } ${isInteractive ? 'cursor-pointer' : ''} ${
                   isDimmed ? 'opacity-45' : 'opacity-100'
                 }`}
@@ -266,14 +266,14 @@ export function DonutChart({
         <span
           className={`font-bold tracking-tight tabular-nums leading-none ${
             compactCenter ? 'text-xl' : 'text-2xl sm:text-3xl'
-          } ${dark ? 'text-white' : 'text-stone-900'}`}
+          } ${dark ? 'text-white' : 'text-ink'}`}
         >
           {centerPrimary}
         </span>
         <span
           className={`mt-1.5 font-semibold leading-snug ${
             compactCenter ? 'text-xs max-w-[96px]' : 'text-xs sm:text-sm max-w-[136px]'
-          } truncate ${dark ? 'text-stone-200' : 'text-stone-700'}`}
+          } truncate ${dark ? 'text-canvas' : 'text-ink-secondary'}`}
         >
           {centerSecondary}
         </span>
@@ -312,16 +312,16 @@ export function SectionCardHeader({
 
   const borderClass = bordered
     ? dark
-      ? 'pb-4 border-b border-stone-800'
-      : 'pb-4 border-b border-stone-200'
+      ? 'pb-4 border-b border-coffee-hover'
+      : 'pb-4 border-b border-line'
     : '';
 
   const titleClass = `text-lg sm:text-xl font-bold tracking-tight ${
-    dark ? 'text-white' : 'text-stone-900'
+    dark ? 'text-white' : 'text-ink'
   }`;
 
   const subtitleClass = `mt-1 leading-relaxed ${
-    dark ? 'text-sm text-stone-300' : 'text-sm sm:text-base text-stone-600'
+    dark ? 'text-sm text-highlight' : 'text-sm sm:text-base text-ink-muted'
   }`;
 
   const tooltipNode =
@@ -392,13 +392,13 @@ function clampPct(value: number): number {
 
 export function HorizontalMetricBar({
   valuePct,
-  barClassName = 'bg-stone-900',
-  trackClassName = 'bg-stone-100 border border-stone-200/80',
+  barClassName = 'bg-coffee',
+  trackClassName = 'bg-surface-muted border border-line/80',
   heightClassName = 'h-2.5',
   markerPct,
-  markerClassName = 'border-l-2 border-dashed border-amber-800',
+  markerClassName = 'border-l-2 border-dashed border-coffee',
   secondaryMarkerPct,
-  secondaryMarkerClassName = 'border-l border-stone-300',
+  secondaryMarkerClassName = 'border-l border-line-strong',
   segments,
   ariaLabel,
   className = '',

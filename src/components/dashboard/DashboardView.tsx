@@ -62,17 +62,17 @@ function DetailsPanelLoadingFallback() {
       aria-label="Memuat panel analitik lengkap"
       className="space-y-6"
     >
-      <div className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-6 space-y-4">
+      <div className="rounded-2xl border border-line bg-white p-5 sm:p-6 space-y-4">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
           <div className="space-y-2">
-            <div className="h-5 w-48 rounded-lg bg-stone-200 animate-pulse motion-reduce:animate-none" />
-            <div className="h-4 w-72 max-w-full rounded-lg bg-stone-100 animate-pulse motion-reduce:animate-none" />
+            <div className="h-5 w-48 rounded-lg bg-surface-hover animate-pulse motion-reduce:animate-none" />
+            <div className="h-4 w-72 max-w-full rounded-lg bg-surface-muted animate-pulse motion-reduce:animate-none" />
           </div>
           <div className="flex flex-wrap gap-2">
             {Array.from({ length: 5 }).map((_, idx) => (
               <div
                 key={idx}
-                className="h-11 w-24 rounded-xl bg-stone-100 border border-stone-200 animate-pulse motion-reduce:animate-none"
+                className="h-11 w-24 rounded-xl bg-surface-muted border border-line animate-pulse motion-reduce:animate-none"
               />
             ))}
           </div>
@@ -81,15 +81,15 @@ function DetailsPanelLoadingFallback() {
           {Array.from({ length: 3 }).map((_, idx) => (
             <div
               key={idx}
-              className="h-24 rounded-xl bg-stone-50 border border-stone-200/80 animate-pulse motion-reduce:animate-none"
+              className="h-24 rounded-xl bg-canvas border border-line/80 animate-pulse motion-reduce:animate-none"
             />
           ))}
         </div>
-        <div className="h-56 rounded-xl bg-stone-100/80 border border-stone-200/70 animate-pulse motion-reduce:animate-none" />
+        <div className="h-56 rounded-xl bg-surface-muted/80 border border-line/70 animate-pulse motion-reduce:animate-none" />
       </div>
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <div className="h-64 rounded-2xl border border-stone-200 bg-white animate-pulse motion-reduce:animate-none" />
-        <div className="h-64 rounded-2xl border border-stone-200 bg-white animate-pulse motion-reduce:animate-none" />
+        <div className="h-64 rounded-2xl border border-line bg-white animate-pulse motion-reduce:animate-none" />
+        <div className="h-64 rounded-2xl border border-line bg-white animate-pulse motion-reduce:animate-none" />
       </div>
       <span className="sr-only">Memuat panel analitik lengkap...</span>
     </div>
@@ -102,9 +102,9 @@ const DashboardDetailsPanel = dynamic(() => import('./DashboardDetailsPanel'), {
 });
 
 const PAYMENT_METHOD_BADGES: Record<Order['paymentMethod'], string> = {
-  qris: 'bg-stone-900 text-white border-stone-900',
-  cash: 'bg-emerald-50 text-emerald-800 border-emerald-200',
-  transfer: 'bg-amber-50 text-amber-800 border-amber-200',
+  qris: 'bg-coffee text-white border-coffee',
+  cash: 'bg-status-success-bg text-status-success-text border-status-success-border',
+  transfer: 'bg-status-warning-bg text-status-warning-text border-status-warning-border',
 };
 
 const ORDER_STATUS_META: Record<
@@ -133,7 +133,7 @@ const ORDER_STATUS_META: Record<
   },
   PROCESSING: {
     label: 'Diproses',
-    badgeClass: 'bg-stone-100 text-stone-800 border-stone-300',
+    badgeClass: 'bg-surface-muted text-ink border-line-strong',
   },
 };
 
@@ -585,16 +585,16 @@ function RecentTransactionsTable({
   return (
     <section
       aria-label="Daftar Transaksi Terbaru"
-      className="rounded-2xl border border-stone-200 bg-white p-5 sm:p-7 space-y-5"
+      className="rounded-2xl border border-line bg-white p-5 sm:p-7 space-y-5"
     >
       <div className="flex flex-col gap-4">
         <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2">
-              <h2 className="text-lg sm:text-xl font-bold text-stone-900 tracking-tight">
+              <h2 className="text-lg sm:text-xl font-bold text-ink tracking-tight">
                 Daftar Transaksi Terbaru
               </h2>
-              <span className="rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-xs font-semibold text-amber-800 tabular-nums">
+              <span className="rounded-lg bg-status-warning-bg border border-status-warning-border px-2.5 py-0.5 text-xs font-semibold text-coffee tabular-nums">
                 {orders.length} Transaksi Terakhir
               </span>
               {cancelledCount > 0 && (
@@ -603,7 +603,7 @@ function RecentTransactionsTable({
                 </span>
               )}
             </div>
-            <p className="text-sm sm:text-base text-stone-600 mt-1">
+            <p className="text-sm sm:text-base text-ink-muted mt-1">
               {showFinancialDetails
                 ? canCancelOrders
                   ? 'Klik nomor transaksi untuk melihat rincian menu, modal per cup, untung kotor, atau membatalkan transaksi.'
@@ -613,21 +613,21 @@ function RecentTransactionsTable({
                   : 'Klik nomor transaksi untuk melihat rincian menu, nama kasir, atau mencetak ulang struk.'}
             </p>
             {orders.length > 0 && showFinancialDetails && (
-              <p className="text-xs text-stone-600 mt-1.5 tabular-nums">
+              <p className="text-xs text-ink-muted mt-1.5 tabular-nums">
                 Ringkasan sampel aktif:{' '}
-                <strong className="font-semibold text-stone-900">
+                <strong className="font-semibold text-ink">
                   {activeCount} transaksi
                 </strong>{' '}
                 &middot; Penjualan{' '}
-                <strong className="font-semibold text-stone-900">
+                <strong className="font-semibold text-ink">
                   {formatRupiah(summary.sampleTotalAmount)}
                 </strong>{' '}
                 &middot; Margin kotor{' '}
                 <strong
                   className={`font-semibold ${
                     summary.sampleGrossMarginPct < 0
-                      ? 'text-rose-700'
-                      : 'text-emerald-700'
+                      ? 'text-status-danger-text'
+                      : 'text-accent'
                   }`}
                 >
                   {formatPercent(summary.sampleGrossMarginPct)}
@@ -655,7 +655,7 @@ function RecentTransactionsTable({
                 Cari nomor transaksi, menu, atau kasir
               </label>
               <Search
-                className="h-4 w-4 text-stone-600 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
+                className="h-4 w-4 text-ink-muted absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none"
                 aria-hidden="true"
               />
               <input
@@ -664,14 +664,14 @@ function RecentTransactionsTable({
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Cari nomor, menu, atau kasir..."
-                className="min-h-[44px] w-full rounded-xl border border-stone-300 bg-white pl-10 pr-3.5 py-2 text-base sm:text-sm text-stone-900 placeholder:text-stone-500 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
+                className="min-h-[44px] w-full rounded-xl border border-line-strong bg-white pl-10 pr-3.5 py-2 text-base sm:text-sm text-ink placeholder:text-ink-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               />
             </div>
 
             <div
               role="group"
               aria-label="Saring status transaksi"
-              className="inline-flex flex-wrap items-center rounded-xl border border-stone-200 bg-stone-100 p-1 gap-1 self-start sm:self-auto"
+              className="inline-flex flex-wrap items-center rounded-xl border border-line bg-surface-muted p-1 gap-1 self-start sm:self-auto"
             >
               {STATUS_FILTER_OPTIONS.map((opt) => {
                 const isActive = statusFilter === opt.value;
@@ -681,10 +681,10 @@ function RecentTransactionsTable({
                     type="button"
                     aria-pressed={isActive}
                     onClick={() => setStatusFilter(opt.value)}
-                    className={`min-h-[44px] sm:min-h-[36px] cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 ${
+                    className={`min-h-[44px] sm:min-h-[36px] cursor-pointer rounded-lg px-3 py-1.5 text-xs font-semibold transition motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent ${
                       isActive
-                        ? 'bg-stone-900 text-white shadow-xs'
-                        : 'text-stone-700 hover:bg-white hover:text-stone-900'
+                        ? 'bg-coffee text-white shadow-xs'
+                        : 'text-ink-secondary hover:bg-white hover:text-ink'
                     }`}
                   >
                     {opt.label}
@@ -696,14 +696,14 @@ function RecentTransactionsTable({
 
           <div className="flex flex-wrap items-center gap-2.5">
             <div className="flex items-center gap-2">
-              <label htmlFor="dashboard-tx-rows" className="text-sm font-medium text-stone-700">
+              <label htmlFor="dashboard-tx-rows" className="text-sm font-medium text-ink-secondary">
                 Tampilkan
               </label>
               <select
                 id="dashboard-tx-rows"
                 value={visibleLimit}
                 onChange={(e) => setVisibleLimit(Number(e.target.value) as 5 | 15 | 50)}
-                className="min-h-[44px] cursor-pointer rounded-xl border border-stone-300 bg-white px-3 py-2 text-sm font-medium text-stone-900 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900"
+                className="min-h-[44px] cursor-pointer rounded-xl border border-line-strong bg-white px-3 py-2 text-sm font-medium text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               >
                 <option value={5}>5 baris</option>
                 <option value={15}>15 baris</option>
@@ -711,11 +711,11 @@ function RecentTransactionsTable({
               </select>
             </div>
 
-            {canOpenPos && (
+              {canOpenPos && (
               <button
                 type="button"
                 onClick={() => onNavigate('pos')}
-                className="min-h-[44px] cursor-pointer inline-flex items-center gap-2 rounded-xl bg-stone-900 px-4 py-2 text-sm font-semibold text-white hover:bg-stone-800 active:bg-stone-700 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+                className="min-h-[44px] cursor-pointer inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white hover:bg-brand-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
               >
                 <ShoppingCart className="h-4 w-4" aria-hidden="true" />
                 <span>Buka Kasir</span>
@@ -728,12 +728,12 @@ function RecentTransactionsTable({
       {/* Active Cross-Filter Banner */}
       {hasActiveFilters && (
         <div className="flex flex-wrap items-center gap-2.5 text-sm">
-          <span className="text-stone-600 font-medium">Saringan aktif:</span>
+          <span className="text-ink-muted font-medium">Saringan aktif:</span>
           {statusFilter !== 'all' && (
             <button
               type="button"
               onClick={() => setStatusFilter('all')}
-              className="min-h-[44px] cursor-pointer inline-flex items-center gap-1.5 rounded-xl bg-stone-100 border border-stone-300 px-3.5 py-2 text-sm font-semibold text-stone-900 hover:bg-stone-200 active:bg-stone-300/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+              className="min-h-[44px] cursor-pointer inline-flex items-center gap-1.5 rounded-xl bg-surface-muted border border-line-strong px-3.5 py-2 text-sm font-semibold text-ink hover:bg-surface-hover active:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
             >
               <span>
                 Status:{' '}
@@ -748,7 +748,7 @@ function RecentTransactionsTable({
             <button
               type="button"
               onClick={() => onChangePaymentFilter('all')}
-              className="min-h-[44px] cursor-pointer inline-flex items-center gap-1.5 rounded-xl bg-stone-100 border border-stone-300 px-3.5 py-2 text-sm font-semibold text-stone-900 hover:bg-stone-200 active:bg-stone-300/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+              className="min-h-[44px] cursor-pointer inline-flex items-center gap-1.5 rounded-xl bg-surface-muted border border-line-strong px-3.5 py-2 text-sm font-semibold text-ink hover:bg-surface-hover active:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
             >
               <span>Cara bayar: {PAYMENT_METHOD_LABELS[paymentFilter]}</span>
               <X className="h-4 w-4" aria-hidden="true" />
@@ -758,22 +758,22 @@ function RecentTransactionsTable({
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              className="min-h-[44px] cursor-pointer inline-flex items-center gap-1.5 rounded-xl bg-stone-100 border border-stone-300 px-3.5 py-2 text-sm font-semibold text-stone-900 hover:bg-stone-200 active:bg-stone-300/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+              className="min-h-[44px] cursor-pointer inline-flex items-center gap-1.5 rounded-xl bg-surface-muted border border-line-strong px-3.5 py-2 text-sm font-semibold text-ink hover:bg-surface-hover active:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
             >
               <span>Kata kunci: &ldquo;{searchQuery.trim()}&rdquo;</span>
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
           )}
-          <span className="text-sm text-stone-600 tabular-nums ml-auto">
+          <span className="text-sm text-ink-muted tabular-nums ml-auto">
             {filteredOrders.length} transaksi cocok
           </span>
         </div>
       )}
 
       {visibleOrders.length === 0 ? (
-        <div className="rounded-xl border border-dashed border-stone-300 py-12 px-4 text-center space-y-3">
-          <ReceiptText className="h-8 w-8 text-stone-600 mx-auto" aria-hidden="true" />
-          <p className="text-base font-semibold text-stone-800">
+        <div className="rounded-xl border border-dashed border-line-strong py-12 px-4 text-center space-y-3">
+          <ReceiptText className="h-8 w-8 text-ink-muted mx-auto" aria-hidden="true" />
+          <p className="text-base font-semibold text-ink">
             {hasActiveFilters
               ? 'Tidak ada transaksi yang cocok dengan saringan atau pencarian Anda.'
               : 'Belum ada transaksi terbaru yang tercatat.'}
@@ -786,7 +786,7 @@ function RecentTransactionsTable({
                 onChangePaymentFilter('all');
                 setSearchQuery('');
               }}
-              className="min-h-[44px] cursor-pointer rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-900 hover:bg-stone-50 active:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+              className="min-h-[44px] cursor-pointer rounded-xl border border-line-strong bg-white px-4 py-2 text-sm font-semibold text-ink hover:bg-canvas active:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
             >
               Hapus Semua Saringan
             </button>
@@ -798,7 +798,7 @@ function RecentTransactionsTable({
           <div className="hidden md:block overflow-x-auto min-w-0">
             <table className="w-full table-auto text-left text-sm">
               <thead>
-                <tr className="border-b-2 border-stone-200 text-stone-600 font-bold text-xs uppercase tracking-wide">
+                <tr className="border-b-2 border-line text-ink-muted font-bold text-xs uppercase tracking-wide">
                   <th className="py-3 pl-0 pr-2">No. Transaksi</th>
                   <th className="py-3 px-2">Waktu (WIB)</th>
                   <th className="py-3 px-2">Menu Dipesan</th>
@@ -813,7 +813,7 @@ function RecentTransactionsTable({
                   )}
                 </tr>
               </thead>
-              <tbody className="divide-y divide-stone-100">
+              <tbody className="divide-y divide-line">
                 {visibleOrders.map((order) => {
                   const isExpanded = expandedOrderId === order.id;
                   const orderStatus: OrderStatusValue = order.status ?? 'COMPLETED';
@@ -838,34 +838,34 @@ function RecentTransactionsTable({
                       <tr
                         className={`transition motion-reduce:transition-none ${
                           isCancelled
-                            ? 'bg-stone-50/70 hover:bg-stone-100/80'
-                            : 'hover:bg-stone-50'
+                            ? 'bg-canvas/70 hover:bg-surface-muted/80'
+                            : 'hover:bg-canvas'
                         }`}
                       >
-                        <td className="py-2.5 pl-0 pr-2 font-mono text-xs font-semibold text-stone-900 whitespace-nowrap">
+                        <td className="py-2.5 pl-0 pr-2 font-mono text-xs font-semibold text-ink whitespace-nowrap">
                           <button
                             type="button"
                             onClick={() => toggleExpand(order.id)}
                             aria-expanded={isExpanded}
-                            className="min-h-[44px] cursor-pointer inline-flex items-center gap-1.5 hover:text-amber-800 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 rounded-lg px-1 -mx-1"
+                            className="min-h-[44px] cursor-pointer inline-flex items-center gap-1.5 hover:text-coffee focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent rounded-lg px-1 -mx-1"
                           >
                             {isExpanded ? (
-                              <ChevronUp className="h-4 w-4 text-stone-600 shrink-0" aria-hidden="true" />
+                              <ChevronUp className="h-4 w-4 text-ink-muted shrink-0" aria-hidden="true" />
                             ) : (
-                              <ChevronDown className="h-4 w-4 text-stone-600 shrink-0" aria-hidden="true" />
+                              <ChevronDown className="h-4 w-4 text-ink-muted shrink-0" aria-hidden="true" />
                             )}
-                            <span className={isCancelled ? 'text-stone-600' : ''}>
+                            <span className={isCancelled ? 'text-ink-muted' : ''}>
                               {order.id}
                             </span>
                           </button>
                         </td>
-                        <td className="py-2.5 px-2 whitespace-nowrap text-xs text-stone-700 tabular-nums">
+                        <td className="py-2.5 px-2 whitespace-nowrap text-xs text-ink-secondary tabular-nums">
                           {order.timestamp}
                         </td>
                         <td className="py-2.5 px-2">
                           <span
                             className={`font-medium line-clamp-2 leading-snug ${
-                              isCancelled ? 'text-stone-600' : 'text-stone-900'
+                              isCancelled ? 'text-ink-muted' : 'text-ink'
                             }`}
                           >
                             {order.items
@@ -890,15 +890,15 @@ function RecentTransactionsTable({
                         <td className="py-2.5 px-2 text-right tabular-nums whitespace-nowrap">
                           {isCancelled ? (
                             <div className="inline-flex flex-col items-end leading-tight">
-                              <span className="text-xs font-medium text-stone-600 line-through">
+                              <span className="text-xs font-medium text-ink-muted line-through">
                                 {formatRupiah(order.totalAmount)}
                               </span>
-                              <span className="text-xs font-semibold text-stone-600">
+                              <span className="text-xs font-semibold text-ink-muted">
                                 Rp 0
                               </span>
                             </div>
                           ) : (
-                            <span className="font-bold text-stone-900">
+                            <span className="font-bold text-ink">
                               {formatRupiah(order.totalAmount)}
                             </span>
                           )}
@@ -907,23 +907,23 @@ function RecentTransactionsTable({
                           <>
                             <td className="py-2.5 px-2 text-right tabular-nums whitespace-nowrap">
                               {isCancelled ? (
-                                <span className="text-xs font-semibold text-stone-600">
+                                <span className="text-xs font-semibold text-ink-muted">
                                   Rp 0
                                 </span>
                               ) : !isCompleted ? (
-                                <span className="text-xs font-semibold text-stone-600">
+                                <span className="text-xs font-semibold text-ink-muted">
                                   -
                                 </span>
                               ) : (
                                 <div className="inline-flex items-center gap-2">
-                                  <div className="w-14 h-2 rounded-full bg-stone-200 overflow-hidden hidden 2xl:block">
+                                  <div className="w-14 h-2 rounded-full bg-surface-hover overflow-hidden hidden 2xl:block">
                                     <div
                                       className={`h-full rounded-full ${
                                         orderMarginPct < 0
-                                          ? 'bg-rose-700'
+                                          ? 'bg-status-danger-text'
                                           : isTight
-                                            ? 'bg-amber-700'
-                                            : 'bg-emerald-700'
+                                            ? 'bg-coffee'
+                                            : 'bg-brand'
                                       }`}
                                       style={{
                                         width: `${Math.min(100, Math.max(0, orderMarginPct))}%`,
@@ -933,10 +933,10 @@ function RecentTransactionsTable({
                                   <span
                                     className={`font-bold ${
                                       orderMarginPct < 0
-                                        ? 'text-rose-700'
+                                        ? 'text-status-danger-text'
                                         : isTight
-                                          ? 'text-amber-800'
-                                          : 'text-emerald-700'
+                                          ? 'text-coffee'
+                                          : 'text-accent'
                                     }`}
                                   >
                                     {formatPercent(orderMarginPct)}
@@ -946,19 +946,19 @@ function RecentTransactionsTable({
                             </td>
                             <td className="py-2.5 pl-2 pr-0 text-center whitespace-nowrap">
                               {isCancelled ? (
-                                <span className="inline-flex rounded-lg bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-700 border border-stone-200">
+                                <span className="inline-flex rounded-lg bg-surface-muted px-2 py-1 text-xs font-semibold text-ink-secondary border border-line">
                                   Dikembalikan
                                 </span>
                               ) : !isCompleted ? (
-                                <span className="inline-flex rounded-lg bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-700 border border-stone-200">
+                                <span className="inline-flex rounded-lg bg-surface-muted px-2 py-1 text-xs font-semibold text-ink-secondary border border-line">
                                   Proses
                                 </span>
                               ) : order.totalHPP > 0 ? (
-                                <span className="inline-flex rounded-lg bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-700 border border-stone-200">
+                                <span className="inline-flex rounded-lg bg-surface-muted px-2 py-1 text-xs font-semibold text-ink-secondary border border-line">
                                   Tercatat
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 rounded-lg bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800 border border-amber-200">
+                                <span className="inline-flex items-center gap-1 rounded-lg bg-status-warning-bg px-2 py-1 text-xs font-semibold text-coffee border border-status-warning-border">
                                   <AlertCircle className="h-3.5 w-3.5" aria-hidden="true" />
                                   Rp 0
                                 </span>
@@ -969,14 +969,14 @@ function RecentTransactionsTable({
                       </tr>
 
                       {isExpanded && (
-                        <tr className="bg-stone-50">
+                        <tr className="bg-canvas">
                           <td colSpan={showFinancialDetails ? 8 : 6} className="px-5 py-4">
-                            <div className="rounded-xl border border-stone-200 bg-white p-4 space-y-3">
-                              <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-stone-700 pb-2.5 border-b border-stone-200 tabular-nums">
+                            <div className="rounded-xl border border-line bg-white p-4 space-y-3">
+                              <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-secondary pb-2.5 border-b border-line tabular-nums">
                                 <div className="flex flex-wrap items-center gap-2">
                                   <span>
                                     Kasir:{' '}
-                                    <strong className="text-stone-900">
+                                    <strong className="text-ink">
                                       {order.cashierName}
                                     </strong>
                                   </span>
@@ -990,13 +990,13 @@ function RecentTransactionsTable({
                                   {showFinancialDetails && isCompleted && (
                                     <span className="mr-1">
                                       Modal bahan{' '}
-                                      <strong className="text-amber-800">
+                                      <strong className="text-coffee">
                                         {formatRupiah(order.totalHPP)}
                                       </strong>{' '}
                                       &middot; Untung kotor{' '}
                                       <strong
                                         className={
-                                          orderMargin < 0 ? 'text-rose-700' : 'text-emerald-700'
+                                          orderMargin < 0 ? 'text-status-danger-text' : 'text-accent'
                                         }
                                       >
                                         {formatRupiah(orderMargin)} ({formatPercent(orderMarginPct)})
@@ -1006,7 +1006,7 @@ function RecentTransactionsTable({
                                   <button
                                     type="button"
                                     onClick={() => handleReprintOrder(order)}
-                                    className="min-h-[36px] cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-stone-800 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+                                    className="min-h-[36px] cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-white px-2.5 py-1.5 text-xs font-semibold text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
                                   >
                                     <Printer className="h-3.5 w-3.5" aria-hidden="true" />
                                     <span>Cetak Ulang</span>
@@ -1014,12 +1014,12 @@ function RecentTransactionsTable({
                                   <button
                                     type="button"
                                     onClick={() => void handleCopyOrderReceipt(order)}
-                                    className="min-h-[36px] cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-stone-300 bg-white px-2.5 py-1.5 text-xs font-semibold text-stone-800 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+                                    className="min-h-[36px] cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-white px-2.5 py-1.5 text-xs font-semibold text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
                                   >
                                     {copiedOrderId === order.id ? (
                                       <>
-                                        <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
-                                        <span className="text-emerald-700">Tersalin!</span>
+                                        <Check className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                                        <span className="text-accent">Tersalin!</span>
                                       </>
                                     ) : (
                                       <>
@@ -1032,7 +1032,7 @@ function RecentTransactionsTable({
                                     <button
                                       type="button"
                                       onClick={() => openCancelModal(order)}
-                                      className="min-h-[36px] cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-status-danger-border bg-status-danger-bg px-2.5 py-1.5 text-xs font-semibold text-status-danger-text hover:bg-rose-100 active:bg-rose-200/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+                                      className="min-h-[36px] cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-status-danger-border bg-status-danger-bg px-2.5 py-1.5 text-xs font-semibold text-status-danger-text hover:bg-status-danger-bg active:bg-status-danger-border/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
                                     >
                                       <Ban className="h-3.5 w-3.5" aria-hidden="true" />
                                       <span>Batalkan Transaksi</span>
@@ -1063,13 +1063,13 @@ function RecentTransactionsTable({
                                   return (
                                     <div
                                       key={`${order.id}-${item.menuItemId}-${idx}`}
-                                      className="flex items-start justify-between gap-3 rounded-lg bg-stone-50 px-3.5 py-2.5 text-sm border border-stone-200/70 tabular-nums"
+                                      className="flex items-start justify-between gap-3 rounded-lg bg-canvas px-3.5 py-2.5 text-sm border border-line/70 tabular-nums"
                                     >
                                       <div className="space-y-0.5 min-w-0">
-                                        <p className="font-semibold text-stone-900 break-words">
+                                        <p className="font-semibold text-ink break-words">
                                           {item.quantity}x {item.menuItemName}
                                         </p>
-                                        <p className="text-xs text-stone-600">
+                                        <p className="text-xs text-ink-muted">
                                           Harga {formatRupiah(item.unitPrice)}
                                           {showFinancialDetails && isCompleted && (
                                             <>
@@ -1078,8 +1078,8 @@ function RecentTransactionsTable({
                                               <strong
                                                 className={
                                                   itemGrossProfit < 0
-                                                    ? 'text-rose-700'
-                                                    : 'text-emerald-700'
+                                                    ? 'text-status-danger-text'
+                                                    : 'text-accent'
                                                 }
                                               >
                                                 {formatRupiah(itemGrossProfit)}
@@ -1091,8 +1091,8 @@ function RecentTransactionsTable({
                                       <span
                                         className={`font-bold shrink-0 ${
                                           isCancelled
-                                            ? 'text-stone-600 line-through'
-                                            : 'text-stone-900'
+                                            ? 'text-ink-muted line-through'
+                                            : 'text-ink'
                                         }`}
                                       >
                                         {formatRupiah(item.subtotal)}
@@ -1136,26 +1136,26 @@ function RecentTransactionsTable({
               return (
                 <div
                   key={order.id}
-                  className={`rounded-xl border border-stone-200 p-4 space-y-2.5 ${
-                    isCancelled ? 'bg-stone-50/70' : 'bg-stone-50'
+                  className={`rounded-xl border border-line p-4 space-y-2.5 ${
+                    isCancelled ? 'bg-canvas/70' : 'bg-canvas'
                   }`}
                 >
                   <button
                     type="button"
                     onClick={() => toggleExpand(order.id)}
                     aria-expanded={isExpanded}
-                    className="min-h-[44px] w-full cursor-pointer text-left space-y-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 rounded-lg"
+                    className="min-h-[44px] w-full cursor-pointer text-left space-y-2 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent rounded-lg"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <span
                         className={`font-mono text-sm font-bold inline-flex items-center gap-1.5 ${
-                          isCancelled ? 'text-stone-600' : 'text-stone-900'
+                          isCancelled ? 'text-ink-muted' : 'text-ink'
                         }`}
                       >
                         {isExpanded ? (
-                          <ChevronUp className="h-4 w-4 text-stone-600" aria-hidden="true" />
+                          <ChevronUp className="h-4 w-4 text-ink-muted" aria-hidden="true" />
                         ) : (
-                          <ChevronDown className="h-4 w-4 text-stone-600" aria-hidden="true" />
+                          <ChevronDown className="h-4 w-4 text-ink-muted" aria-hidden="true" />
                         )}
                         {order.id}
                       </span>
@@ -1172,39 +1172,39 @@ function RecentTransactionsTable({
                         </span>
                       </div>
                     </div>
-                    <p className="text-xs text-stone-600 tabular-nums">
+                    <p className="text-xs text-ink-muted tabular-nums">
                       {order.timestamp} WIB &middot; Kasir {order.cashierName}
                     </p>
                     <p
                       className={`text-sm font-medium break-words ${
-                        isCancelled ? 'text-stone-600' : 'text-stone-900'
+                        isCancelled ? 'text-ink-muted' : 'text-ink'
                       }`}
                     >
                       {order.items
                         .map((i) => `${i.quantity}x ${i.menuItemName}`)
                         .join(', ')}
                     </p>
-                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-stone-200 text-sm tabular-nums">
+                    <div className="flex flex-wrap items-center justify-between gap-2 pt-2 border-t border-line text-sm tabular-nums">
                       {isCancelled ? (
                         <div className="inline-flex items-center gap-2">
-                          <span className="text-xs font-medium text-stone-600 line-through">
+                          <span className="text-xs font-medium text-ink-muted line-through">
                             {formatRupiah(order.totalAmount)}
                           </span>
-                          <strong className="text-stone-600">Rp 0</strong>
+                          <strong className="text-ink-muted">Rp 0</strong>
                         </div>
                       ) : (
-                        <strong className="text-stone-900">
+                        <strong className="text-ink">
                           {formatRupiah(order.totalAmount)}
                         </strong>
                       )}
                       {showFinancialDetails && (
                         <div className="flex items-center gap-2">
                           {isCancelled ? (
-                            <span className="rounded-md bg-stone-200/80 px-2 py-0.5 text-xs font-semibold text-stone-700">
+                            <span className="rounded-md bg-surface-hover/80 px-2 py-0.5 text-xs font-semibold text-ink-secondary">
                               Stok Dikembalikan
                             </span>
                           ) : !isCompleted ? (
-                            <span className="rounded-md bg-stone-200/80 px-2 py-0.5 text-xs font-semibold text-stone-700">
+                            <span className="rounded-md bg-surface-hover/80 px-2 py-0.5 text-xs font-semibold text-ink-secondary">
                               Menunggu selesai
                             </span>
                           ) : (
@@ -1212,20 +1212,20 @@ function RecentTransactionsTable({
                               <span
                                 className={`font-bold ${
                                   orderMarginPct < 0
-                                    ? 'text-rose-700'
+                                    ? 'text-status-danger-text'
                                     : isTight
-                                      ? 'text-amber-800'
-                                      : 'text-emerald-700'
+                                      ? 'text-coffee'
+                                      : 'text-accent'
                                 }`}
                               >
                                 Untung kotor {formatPercent(orderMarginPct)}
                               </span>
                               {order.totalHPP > 0 ? (
-                                <span className="rounded-md bg-stone-200/80 px-2 py-0.5 text-xs font-semibold text-stone-700">
+                                <span className="rounded-md bg-surface-hover/80 px-2 py-0.5 text-xs font-semibold text-ink-secondary">
                                   Tercatat
                                 </span>
                               ) : (
-                                <span className="inline-flex items-center gap-1 rounded-md bg-amber-50 border border-amber-200 px-2 py-0.5 text-xs font-semibold text-amber-800">
+                                <span className="inline-flex items-center gap-1 rounded-md bg-status-warning-bg border border-status-warning-border px-2 py-0.5 text-xs font-semibold text-coffee">
                                   <AlertCircle className="h-3 w-3" aria-hidden="true" />
                                   Rp 0
                                 </span>
@@ -1238,12 +1238,12 @@ function RecentTransactionsTable({
                   </button>
 
                   {isExpanded && (
-                    <div className="pt-2.5 border-t border-stone-200 space-y-2.5">
+                    <div className="pt-2.5 border-t border-line space-y-2.5">
                       <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
                           onClick={() => handleReprintOrder(order)}
-                          className="min-h-[44px] flex-1 cursor-pointer inline-flex items-center justify-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-semibold text-stone-800 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+                          className="min-h-[44px] flex-1 cursor-pointer inline-flex items-center justify-center gap-1.5 rounded-lg border border-line-strong bg-white px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
                         >
                           <Printer className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Cetak Ulang Struk</span>
@@ -1251,12 +1251,12 @@ function RecentTransactionsTable({
                         <button
                           type="button"
                           onClick={() => void handleCopyOrderReceipt(order)}
-                          className="min-h-[44px] flex-1 cursor-pointer inline-flex items-center justify-center gap-1.5 rounded-lg border border-stone-300 bg-white px-3 py-2 text-xs font-semibold text-stone-800 hover:bg-stone-100 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+                          className="min-h-[44px] flex-1 cursor-pointer inline-flex items-center justify-center gap-1.5 rounded-lg border border-line-strong bg-white px-3 py-2 text-xs font-semibold text-ink hover:bg-surface-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
                         >
                           {copiedOrderId === order.id ? (
                             <>
-                              <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
-                              <span className="text-emerald-700">Tersalin!</span>
+                              <Check className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
+                              <span className="text-accent">Tersalin!</span>
                             </>
                           ) : (
                             <>
@@ -1271,7 +1271,7 @@ function RecentTransactionsTable({
                         <button
                           type="button"
                           onClick={() => openCancelModal(order)}
-                          className="min-h-[44px] w-full cursor-pointer inline-flex items-center justify-center gap-1.5 rounded-lg border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs font-semibold text-status-danger-text hover:bg-rose-100 active:bg-rose-200/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+                          className="min-h-[44px] w-full cursor-pointer inline-flex items-center justify-center gap-1.5 rounded-lg border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs font-semibold text-status-danger-text hover:bg-status-danger-bg active:bg-status-danger-border/40 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
                         >
                           <Ban className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Batalkan Transaksi</span>
@@ -1292,12 +1292,12 @@ function RecentTransactionsTable({
                       ) : null}
 
                       {showFinancialDetails && isCompleted && (
-                        <p className="text-xs text-stone-700 tabular-nums">
+                        <p className="text-xs text-ink-secondary tabular-nums">
                           Modal bahan{' '}
-                          <strong className="text-amber-800">{formatRupiah(order.totalHPP)}</strong>{' '}
+                          <strong className="text-coffee">{formatRupiah(order.totalHPP)}</strong>{' '}
                           &middot; Untung kotor{' '}
                           <strong
-                            className={orderMargin < 0 ? 'text-rose-700' : 'text-emerald-700'}
+                            className={orderMargin < 0 ? 'text-status-danger-text' : 'text-accent'}
                           >
                             {formatRupiah(orderMargin)}
                           </strong>
@@ -1309,23 +1309,23 @@ function RecentTransactionsTable({
                         return (
                           <div
                             key={`${order.id}-mob-${item.menuItemId}-${idx}`}
-                            className="rounded-lg bg-white px-3 py-2.5 text-xs border border-stone-200 tabular-nums space-y-1"
+                            className="rounded-lg bg-white px-3 py-2.5 text-xs border border-line tabular-nums space-y-1"
                           >
                             <div className="flex items-baseline justify-between gap-2">
-                              <p className="font-semibold text-stone-900 text-sm break-words">
+                              <p className="font-semibold text-ink text-sm break-words">
                                 {item.quantity}x {item.menuItemName}
                               </p>
                               <span
                                 className={`font-bold shrink-0 text-sm ${
                                   isCancelled
-                                    ? 'text-stone-600 line-through'
-                                    : 'text-stone-900'
+                                    ? 'text-ink-muted line-through'
+                                    : 'text-ink'
                                 }`}
                               >
                                 {formatRupiah(item.subtotal)}
                               </span>
                             </div>
-                            <p className="text-stone-600 leading-relaxed">
+                            <p className="text-ink-muted leading-relaxed">
                               Harga {formatRupiah(item.unitPrice)}
                               {showFinancialDetails && isCompleted && (
                                 <>
@@ -1334,8 +1334,8 @@ function RecentTransactionsTable({
                                   <strong
                                     className={
                                       itemGrossProfit < 0
-                                        ? 'text-rose-700'
-                                        : 'text-emerald-700'
+                                        ? 'text-status-danger-text'
+                                        : 'text-accent'
                                     }
                                   >
                                     {formatRupiah(itemGrossProfit)}
@@ -1618,7 +1618,7 @@ export default function DashboardView() {
       label: 'Laba Kotor',
       value: Math.max(0, financial.grossProfit),
       sharePct: financial.grossMarginPct,
-      color: '#047857',
+      color: '#347653',
       formattedValue: formatRupiah(financial.grossProfit),
     },
     {
@@ -1626,7 +1626,7 @@ export default function DashboardView() {
       label: 'Modal Bahan (HPP Resep)',
       value: Math.max(0, financial.totalHPP),
       sharePct: financial.hppRatioPct,
-      color: '#b45309',
+      color: '#8D5B42',
       formattedValue: formatRupiah(financial.totalHPP),
     },
   ];
@@ -1672,13 +1672,13 @@ export default function DashboardView() {
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-1">
         <div className="flex items-center gap-3.5 min-w-0">
           <div className="min-w-0">
-            <p className="font-mono text-[11px] uppercase tracking-widest text-accent font-semibold">
+            <p className="text-xs font-semibold text-accent">
               Outlet UPN Jakarta
               {currentUser
                 ? ` · ${currentUser.fullName} (${ROLE_LABELS[currentUser.role]})`
                 : ''}
             </p>
-            <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-ink mt-0.5">
+            <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-coffee mt-0.5">
               {isFullOwnerView
                 ? 'Ringkasan Outlet BeskaBean'
                 : 'Dashboard Operasional Kasir'}
@@ -1693,7 +1693,7 @@ export default function DashboardView() {
             disabled={isRefreshing}
             aria-label="Muat ulang data terbaru"
             title="Muat ulang data terbaru"
-            className="inline-flex min-h-[44px] min-w-[44px] h-11 w-11 cursor-pointer items-center justify-center rounded-md border border-line-strong bg-surface text-ink-secondary hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50 transition motion-reduce:transition-none"
+            className="inline-flex min-h-[44px] min-w-[44px] h-11 w-11 cursor-pointer items-center justify-center rounded-xl border border-line bg-surface text-ink-secondary hover:bg-canvas hover:text-coffee disabled:cursor-not-allowed disabled:opacity-50 transition motion-reduce:transition-none"
           >
             <RefreshCw
               className={`h-4 w-4 ${isRefreshing ? 'animate-spin motion-reduce:animate-none' : ''}`}
@@ -1705,10 +1705,10 @@ export default function DashboardView() {
             <button
               type="button"
               onClick={() => setActiveTab('inventory')}
-              className="min-h-[44px] cursor-pointer inline-flex items-center gap-2 rounded-md border border-line-strong bg-surface px-4 py-2 text-sm font-semibold text-ink hover:bg-surface-hover transition motion-reduce:transition-none"
+              className="min-h-[44px] cursor-pointer inline-flex items-center gap-2 rounded-xl border border-line bg-surface px-4 py-2 text-sm font-semibold text-coffee hover:bg-canvas transition motion-reduce:transition-none"
             >
-              <ClipboardCheck className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
-              <span>Cek Stok Fisik</span>
+              <ClipboardCheck className="h-4 w-4 text-accent" aria-hidden="true" />
+              <span>Cek Stok</span>
             </button>
           )}
 
@@ -1716,10 +1716,10 @@ export default function DashboardView() {
             <button
               type="button"
               onClick={() => setActiveTab('pos')}
-              className="min-h-[44px] cursor-pointer inline-flex items-center gap-2 rounded-md bg-brand px-5 py-2 text-sm font-semibold text-brand-text hover:bg-brand-hover transition motion-reduce:transition-none"
+              className="min-h-[44px] cursor-pointer inline-flex items-center gap-2 rounded-xl bg-brand px-5 py-2 text-sm font-semibold text-brand-text hover:bg-brand-hover transition shadow-xs motion-reduce:transition-none"
             >
               <ShoppingCart className="h-4 w-4" aria-hidden="true" />
-              <span>Buka Kasir POS</span>
+              <span>Kasir POS</span>
             </button>
           )}
         </div>
@@ -1730,24 +1730,24 @@ export default function DashboardView() {
         <section
           role="alert"
           aria-label="Peringatan stok bahan menipis"
-          className="flex flex-col md:flex-row md:items-center justify-between gap-4 rounded-2xl border border-rose-200 bg-rose-50 px-5 py-4 text-rose-950"
+          className="flex flex-col md:flex-row md:items-center justify-between gap-4 rounded-2xl border border-status-danger-border bg-status-danger-bg px-5 py-4 text-status-danger-text"
         >
           <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-            <div className="rounded-xl bg-rose-100 p-2.5 text-rose-800 shrink-0">
+            <div className="rounded-xl bg-status-danger-bg p-2.5 text-status-danger-text shrink-0">
               <ShieldAlert className="h-5 w-5" aria-hidden="true" />
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2.5">
-                <h2 className="text-base font-bold text-rose-950 tabular-nums">
+                <h2 className="text-base font-bold text-status-danger-text tabular-nums">
                   {lowStockAlerts.length} dari {ingredients.length} Bahan di Bawah Batas Aman
                 </h2>
                 {stockSummary.emergencyCount > 0 && (
-                  <span className="rounded-lg bg-rose-700 px-2.5 py-0.5 text-xs font-bold text-white tabular-nums">
+                  <span className="rounded-lg bg-status-danger-text px-2.5 py-0.5 text-xs font-bold text-white tabular-nums">
                     {stockSummary.emergencyCount} Kritis (&le;65%)
                   </span>
                 )}
               </div>
-              <p className="text-sm text-rose-800 mt-1">
+              <p className="text-sm text-status-danger-text mt-1">
                 Perlu segera dicek: <strong>{alertPreview.join(', ')}</strong>
                 {remainingLowCount > 0 ? ` dan ${remainingLowCount} bahan lainnya.` : '.'}
               </p>
@@ -1758,7 +1758,7 @@ export default function DashboardView() {
             <button
               type="button"
               onClick={() => setActiveTab('inventory')}
-              className="min-h-[44px] shrink-0 cursor-pointer inline-flex items-center justify-center rounded-xl bg-rose-700 px-5 py-2 text-sm font-semibold text-white hover:bg-rose-800 active:bg-rose-900 focus-visible:outline-2 focus-visible:outline-rose-900 transition motion-reduce:transition-none self-start md:self-auto"
+              className="min-h-[44px] shrink-0 cursor-pointer inline-flex items-center justify-center rounded-xl bg-status-danger-text px-5 py-2 text-sm font-semibold text-white hover:bg-status-danger-text active:bg-coffee-hover focus-visible:outline-2 focus-visible:outline-coffee transition motion-reduce:transition-none self-start md:self-auto"
             >
               Cek Stok Sekarang
             </button>
@@ -1771,39 +1771,39 @@ export default function DashboardView() {
           aria-label="Ringkasan Operasional Shift Kasir"
           className="grid grid-cols-1 sm:grid-cols-3 gap-4"
         >
-          <article className="rounded-2xl border border-stone-200 bg-white p-5 space-y-1">
-            <p className="text-xs font-semibold uppercase tracking-wider text-stone-600">
+          <article className="rounded-2xl border border-line bg-white p-5 space-y-1">
+            <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
               Pesanan Selesai
             </p>
-            <p className="text-3xl font-bold text-stone-900 tabular-nums">
+            <p className="text-3xl font-bold text-ink tabular-nums">
               {financial.completedOrdersCount.toLocaleString('id-ID')}
             </p>
-            <p className="text-xs text-stone-600">
+            <p className="text-xs text-ink-muted">
               Tingkat selesai {formatPercent(financial.completionRatePct)} dari{' '}
               {financial.totalOrdersCount.toLocaleString('id-ID')} pesanan
             </p>
           </article>
 
-          <article className="rounded-2xl border border-stone-200 bg-white p-5 space-y-1">
-            <p className="text-xs font-semibold uppercase tracking-wider text-stone-600">
+          <article className="rounded-2xl border border-line bg-white p-5 space-y-1">
+            <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
               Menu Aktif Siap Jual
             </p>
-            <p className="text-3xl font-bold text-stone-900 tabular-nums">
+            <p className="text-3xl font-bold text-ink tabular-nums">
               {menuItems.filter((m) => m.available).length} / {menuItems.length}
             </p>
-            <p className="text-xs text-stone-600">
+            <p className="text-xs text-ink-muted">
               Tersedia untuk transaksi di layar Kasir POS
             </p>
           </article>
 
-          <article className="rounded-2xl border border-stone-200 bg-white p-5 space-y-1">
-            <p className="text-xs font-semibold uppercase tracking-wider text-stone-600">
+          <article className="rounded-2xl border border-line bg-white p-5 space-y-1">
+            <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
               Transaksi Aktif Terbaru
             </p>
-            <p className="text-3xl font-bold text-stone-900 tabular-nums">
+            <p className="text-3xl font-bold text-ink tabular-nums">
               {activeRecentOrders.length}
             </p>
-            <p className="text-xs text-stone-600 tabular-nums">
+            <p className="text-xs text-ink-muted tabular-nums">
               Rata-rata struk aktif{' '}
               {activeRecentOrders.length > 0
                 ? formatRupiah(
@@ -1828,14 +1828,14 @@ export default function DashboardView() {
       {isFullOwnerView && (
       <section
         aria-label="Ringkasan Total Penjualan, Laba Kotor, dan Modal Bahan"
-        className="rounded-2xl border border-stone-200 bg-white p-6 sm:p-8"
+        className="rounded-2xl border border-line bg-white p-6 sm:p-8"
       >
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.5fr)_minmax(310px,1fr)] gap-7 xl:gap-8 items-center">
           {/* Left: Primary Readable Figures */}
           <div className="min-w-0 space-y-6">
             <div>
               <div className="flex items-center gap-1">
-                <h2 className="text-base font-semibold text-stone-700">
+                <h2 className="text-base font-semibold text-ink-secondary">
                   Total Penjualan
                 </h2>
                 <InfoTooltip
@@ -1844,10 +1844,10 @@ export default function DashboardView() {
                   content="Total Penjualan adalah seluruh uang masuk dari pesanan selesai setelah dipotong diskon. Laba Kotor adalah sisa penjualan setelah dikurangi Modal Bahan (HPP Resep), yaitu biaya bahan sesuai takaran resep di sistem. Angka Laba Kotor ini belum memotong komisi Online Delivery 20%, biaya kemasan tambahan, dan selisih susut bahan (waste atau opname)."
                 />
               </div>
-              <p className="mt-1 text-3xl sm:text-4xl lg:text-[2.75rem] font-bold tracking-tight text-stone-900 tabular-nums leading-tight">
+              <p className="mt-1 text-3xl sm:text-4xl lg:text-[2.75rem] font-bold tracking-tight text-ink tabular-nums leading-tight">
                 {formatRupiah(financial.totalRevenue)}
               </p>
-              <p className="mt-1.5 text-sm sm:text-base text-stone-600 tabular-nums">
+              <p className="mt-1.5 text-sm sm:text-base text-ink-muted tabular-nums">
                 {!hasFinancialData
                   ? 'Belum ada pesanan selesai yang tercatat.'
                   : financial.isUsingFallbackOrders
@@ -1857,59 +1857,59 @@ export default function DashboardView() {
             </div>
 
             {/* 3 Key Figures separated by hairlines */}
-            <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.25fr)_minmax(0,1.1fr)] sm:grid-rows-[auto_auto_auto_auto] gap-y-5 sm:gap-y-0 sm:gap-x-4 pt-5 border-t border-stone-200">
+            <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.25fr)_minmax(0,1.1fr)] sm:grid-rows-[auto_auto_auto_auto] gap-y-5 sm:gap-y-0 sm:gap-x-4 pt-5 border-t border-line">
               <div className="sm:row-span-4 sm:grid sm:grid-rows-subgrid">
-                <p className="text-sm font-semibold text-stone-700 self-end leading-snug">
+                <p className="text-sm font-semibold text-ink-secondary self-end leading-snug">
                   Laba Kotor
                 </p>
                 <p
                   className={`mt-1 text-xl xl:text-2xl font-bold tabular-nums leading-tight whitespace-nowrap ${
-                    financial.grossProfit < 0 ? 'text-rose-700' : 'text-emerald-700'
+                    financial.grossProfit < 0 ? 'text-status-danger-text' : 'text-accent'
                   }`}
                 >
                   {formatCompactRupiah(financial.grossProfit)}
                 </p>
                 <p
                   className={`text-sm font-semibold tabular-nums mt-1 whitespace-nowrap ${
-                    financial.grossMarginPct < 0 ? 'text-rose-700' : 'text-emerald-800'
+                    financial.grossMarginPct < 0 ? 'text-status-danger-text' : 'text-status-success-text'
                   }`}
                 >
                   Porsi {formatPercent(financial.grossMarginPct)}
                 </p>
-                <p className="text-xs text-stone-600 leading-snug mt-1">
+                <p className="text-xs text-ink-muted leading-snug mt-1">
                   Sisa penjualan setelah biaya bahan resep
                 </p>
               </div>
 
-              <div className="sm:row-span-4 sm:grid sm:grid-rows-subgrid sm:border-l sm:border-stone-200 sm:pl-4">
-                <p className="text-sm font-semibold text-stone-700 self-end leading-snug">
+              <div className="sm:row-span-4 sm:grid sm:grid-rows-subgrid sm:border-l sm:border-line sm:pl-4">
+                <p className="text-sm font-semibold text-ink-secondary self-end leading-snug">
                   Modal Bahan (HPP Resep)
                 </p>
-                <p className="mt-1 text-xl xl:text-2xl font-bold text-amber-700 tabular-nums leading-tight whitespace-nowrap">
+                <p className="mt-1 text-xl xl:text-2xl font-bold text-coffee tabular-nums leading-tight whitespace-nowrap">
                   {formatCompactRupiah(financial.totalHPP)}
                 </p>
-                <p className="text-sm font-semibold text-amber-800 tabular-nums mt-1 whitespace-nowrap">
+                <p className="text-sm font-semibold text-coffee tabular-nums mt-1 whitespace-nowrap">
                   Porsi {formatPercent(financial.hppRatioPct)}
                 </p>
-                <p className="text-xs text-stone-600 leading-snug mt-1">
+                <p className="text-xs text-ink-muted leading-snug mt-1">
                   Biaya bahan sesuai takaran resep
                 </p>
               </div>
 
-              <div className="sm:row-span-4 sm:grid sm:grid-rows-subgrid sm:border-l sm:border-stone-200 sm:pl-4">
-                <p className="text-sm font-semibold text-stone-700 self-end leading-snug">
+              <div className="sm:row-span-4 sm:grid sm:grid-rows-subgrid sm:border-l sm:border-line sm:pl-4">
+                <p className="text-sm font-semibold text-ink-secondary self-end leading-snug">
                   Pesanan Selesai
                 </p>
-                <p className="mt-1 text-xl xl:text-2xl font-bold text-stone-900 tabular-nums leading-tight whitespace-nowrap">
+                <p className="mt-1 text-xl xl:text-2xl font-bold text-ink tabular-nums leading-tight whitespace-nowrap">
                   {financial.completedOrdersCount.toLocaleString('id-ID')}
                 </p>
-                <p className="text-sm font-semibold text-stone-700 tabular-nums mt-1">
+                <p className="text-sm font-semibold text-ink-secondary tabular-nums mt-1">
                   Rata-rata{' '}
                   <span className="whitespace-nowrap">
                     {formatRupiah(financial.averageOrderValue)}
                   </span>
                 </p>
-                <p className="text-xs text-stone-600 leading-snug mt-1">
+                <p className="text-xs text-ink-muted leading-snug mt-1">
                   Rata-rata belanja per transaksi
                 </p>
               </div>
@@ -1917,10 +1917,10 @@ export default function DashboardView() {
 
             <div className="space-y-2 pt-2">
               <div className="flex flex-wrap items-center justify-between gap-2 text-sm tabular-nums">
-                <span className="font-semibold text-stone-700">Pesanan Berhasil Diselesaikan</span>
-                <span className="font-bold text-stone-900">
+                <span className="font-semibold text-ink-secondary">Pesanan Berhasil Diselesaikan</span>
+                <span className="font-bold text-ink">
                   {formatPercent(financial.completionRatePct)}{' '}
-                  <span className="font-normal text-stone-600">
+                  <span className="font-normal text-ink-muted">
                     {financial.totalOrdersCount === 0
                       ? '(belum ada pesanan tercatat)'
                       : `(${financial.completedOrdersCount.toLocaleString('id-ID')} dari ${financial.totalOrdersCount.toLocaleString('id-ID')} pesanan${
@@ -1932,7 +1932,7 @@ export default function DashboardView() {
                 </span>
               </div>
               <div
-                className="h-3.5 w-full rounded-full bg-stone-100 overflow-hidden flex border border-stone-200"
+                className="h-3.5 w-full rounded-full bg-surface-muted overflow-hidden flex border border-line"
                 role="img"
                 aria-label={
                   financial.totalOrdersCount === 0
@@ -1942,25 +1942,25 @@ export default function DashboardView() {
               >
                 {financial.totalOrdersCount > 0 && financial.completedOrdersCount > 0 && (
                   <div
-                    className="h-full bg-stone-900"
+                    className="h-full bg-coffee"
                     style={{ width: `${Math.min(100, financial.completionRatePct)}%` }}
                   />
                 )}
                 {financial.totalOrdersCount > 0 && financial.nonCompletedOrdersCount > 0 && (
                   <div
-                    className="h-full bg-rose-600"
+                    className="h-full bg-status-danger-text"
                     style={{ width: `${Math.max(0, 100 - financial.completionRatePct)}%` }}
                   />
                 )}
               </div>
-              <p className="text-xs text-stone-600 leading-relaxed pt-1">
+              <p className="text-xs text-ink-muted leading-relaxed pt-1">
                 Catatan: Laba Kotor belum memotong komisi Online Delivery 20%, biaya kemasan tambahan, dan selisih susut bahan (waste atau opname).
               </p>
             </div>
           </div>
 
           {/* Right: Large Interactive Margin Donut */}
-          <div className="flex flex-col items-center gap-5 lg:border-l lg:border-stone-200 lg:pl-7">
+          <div className="flex flex-col items-center gap-5 lg:border-l lg:border-line lg:pl-7">
             <DonutChart
               slices={finSlices}
               size={220}
@@ -1991,13 +1991,13 @@ export default function DashboardView() {
                     onFocus={() => setHoveredFinSlice(slice.id)}
                     onBlur={() => setHoveredFinSlice(null)}
                     onClick={() => handleToggleFinSlice(slice.id)}
-                    className={`min-h-[48px] flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-left text-sm transition motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-stone-900 ${
+                    className={`min-h-[48px] flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-left text-sm transition motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-accent ${
                       isActive
-                        ? 'border-stone-500 bg-stone-100'
-                        : 'border-stone-200 bg-stone-50 hover:bg-stone-100'
+                        ? 'border-ink-muted bg-surface-muted'
+                        : 'border-line bg-canvas hover:bg-surface-muted'
                     }`}
                   >
-                    <span className="inline-flex items-center gap-2.5 font-semibold text-stone-900 leading-snug">
+                    <span className="inline-flex items-center gap-2.5 font-semibold text-ink leading-snug">
                       <span
                         className="h-3 w-3 rounded-full shrink-0"
                         style={{ backgroundColor: slice.color }}
@@ -2006,8 +2006,8 @@ export default function DashboardView() {
                       <span>{slice.label}</span>
                     </span>
                     <span className="tabular-nums text-right shrink-0 leading-tight">
-                      <strong className="block text-stone-900">{slice.formattedValue}</strong>
-                      <span className="block text-xs font-semibold text-stone-600 mt-0.5">
+                      <strong className="block text-ink">{slice.formattedValue}</strong>
+                      <span className="block text-xs font-semibold text-ink-muted mt-0.5">
                         {formatPercent(slice.sharePct)} dari penjualan
                       </span>
                     </span>
@@ -2026,11 +2026,11 @@ export default function DashboardView() {
         className={`grid grid-cols-1 ${isFullOwnerView ? 'md:grid-cols-2' : ''} gap-6`}
       >
         {/* Pulse A: Stock Health */}
-        <article className="rounded-2xl border border-stone-200 bg-white p-6 space-y-4">
+        <article className="rounded-2xl border border-line bg-white p-6 space-y-4">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h2 className="text-base font-bold text-stone-900">Kondisi Stok Bahan</h2>
-              <p className="text-sm text-stone-600 mt-0.5">
+              <h2 className="text-base font-bold text-ink">Kondisi Stok Bahan</h2>
+              <p className="text-sm text-ink-muted mt-0.5">
                 Perbandingan stok gudang dengan Batas Aman Stok
               </p>
             </div>
@@ -2041,17 +2041,17 @@ export default function DashboardView() {
           </div>
 
           <div className="flex flex-wrap items-baseline justify-between gap-3 tabular-nums">
-            <p className="text-3xl font-bold text-stone-900">
+            <p className="text-3xl font-bold text-ink">
               {stockSummary.safeCount} / {stockSummary.totalCount}{' '}
-              <span className="text-base font-semibold text-stone-600">Bahan Aman</span>
+              <span className="text-base font-semibold text-ink-muted">Bahan Aman</span>
             </p>
             <span
               className={`text-sm font-bold ${
                 stockSummary.totalCount === 0
-                  ? 'text-stone-600'
+                  ? 'text-ink-muted'
                   : stockSummary.lowCount > 0
-                    ? 'text-rose-700'
-                    : 'text-emerald-700'
+                    ? 'text-status-danger-text'
+                    : 'text-accent'
               }`}
             >
               {stockSummary.totalCount === 0
@@ -2063,29 +2063,29 @@ export default function DashboardView() {
           </div>
 
           <div
-            className="h-3.5 w-full rounded-full bg-stone-100 overflow-hidden flex gap-0.5"
+            className="h-3.5 w-full rounded-full bg-surface-muted overflow-hidden flex gap-0.5"
             role="img"
             aria-label={`${stockSummary.emergencyCount} bahan kritis, ${stockSummary.warningOnlyLowCount} bahan menipis, ${stockSummary.safeCount} bahan aman`}
           >
             {emergencyPct > 0 && (
-              <div className="h-full bg-rose-700 rounded-l-full" style={{ width: `${emergencyPct}%` }} />
+              <div className="h-full bg-status-danger-text rounded-l-full" style={{ width: `${emergencyPct}%` }} />
             )}
             {warningLowPct > 0 && (
-              <div className="h-full bg-amber-700" style={{ width: `${warningLowPct}%` }} />
+              <div className="h-full bg-coffee" style={{ width: `${warningLowPct}%` }} />
             )}
             {safePct > 0 && (
-              <div className="h-full bg-emerald-700 rounded-r-full" style={{ width: `${safePct}%` }} />
+              <div className="h-full bg-brand rounded-r-full" style={{ width: `${safePct}%` }} />
             )}
           </div>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-sm text-stone-700 tabular-nums">
+          <div className="flex flex-wrap items-center justify-between gap-2 pt-1 text-sm text-ink-secondary tabular-nums">
             <span>
-              <strong className="text-rose-700">{stockSummary.emergencyCount}</strong> kritis &middot;{' '}
-              <strong className="text-amber-700">{stockSummary.warningOnlyLowCount}</strong> menipis &middot;{' '}
-              <strong className="text-emerald-700">{stockSummary.safeCount}</strong> aman
+              <strong className="text-status-danger-text">{stockSummary.emergencyCount}</strong> kritis &middot;{' '}
+              <strong className="text-coffee">{stockSummary.warningOnlyLowCount}</strong> menipis &middot;{' '}
+              <strong className="text-accent">{stockSummary.safeCount}</strong> aman
             </span>
             {isFullOwnerView && (
-              <span className="font-bold text-stone-900">
+              <span className="font-bold text-ink">
                 Nilai stok: {formatRupiah(stockSummary.totalInventoryValue)}
               </span>
             )}
@@ -2094,11 +2094,11 @@ export default function DashboardView() {
 
         {/* Pulse B: Automatic Restock Estimate (Owner & Developer only) */}
         {isFullOwnerView && (
-        <article className="rounded-2xl border border-stone-200 bg-white p-6 space-y-4">
+        <article className="rounded-2xl border border-line bg-white p-6 space-y-4">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h2 className="text-base font-bold text-stone-900">Perkiraan Otomatis Belanja Stok</h2>
-              <p className="text-sm text-stone-600 mt-0.5">
+              <h2 className="text-base font-bold text-ink">Perkiraan Otomatis Belanja Stok</h2>
+              <p className="text-sm text-ink-muted mt-0.5">
                 Dihitung dari rata-rata pemakaian bahan harian
               </p>
             </div>
@@ -2109,15 +2109,15 @@ export default function DashboardView() {
           </div>
 
           <div className="flex flex-wrap items-baseline justify-between gap-3 tabular-nums">
-            <p className="text-3xl font-bold text-stone-900">
+            <p className="text-3xl font-bold text-ink">
               {forecastSummary.criticalCount}{' '}
               <span
                 className={`text-base font-semibold ${
                   forecastSummary.rows.length === 0
-                    ? 'text-stone-600'
+                    ? 'text-ink-muted'
                     : forecastSummary.criticalCount > 0
-                      ? 'text-rose-700'
-                      : 'text-emerald-700'
+                      ? 'text-status-danger-text'
+                      : 'text-accent'
                 }`}
               >
                 Bahan Kritis
@@ -2127,8 +2127,8 @@ export default function DashboardView() {
               className={`text-sm font-bold ${
                 forecastSummary.actionableCount > 0 &&
                 forecastSummary.totalEstimatedRestockCost <= 0
-                  ? 'text-amber-800'
-                  : 'text-stone-800'
+                  ? 'text-coffee'
+                  : 'text-ink'
               }`}
             >
               {forecastSummary.rows.length === 0
@@ -2141,30 +2141,30 @@ export default function DashboardView() {
           </div>
 
           <div
-            className="h-3.5 w-full rounded-full bg-stone-100 overflow-hidden flex gap-0.5"
+            className="h-3.5 w-full rounded-full bg-surface-muted overflow-hidden flex gap-0.5"
             role="img"
             aria-label={`${forecastSummary.criticalCount} bahan kritis, ${forecastSummary.warningCount} bahan waspada, ${forecastSummary.safeCount} bahan aman`}
           >
             {critUrgPct > 0 && (
-              <div className="h-full bg-rose-700 rounded-l-full" style={{ width: `${critUrgPct}%` }} />
+              <div className="h-full bg-status-danger-text rounded-l-full" style={{ width: `${critUrgPct}%` }} />
             )}
             {warnUrgPct > 0 && (
-              <div className="h-full bg-amber-700" style={{ width: `${warnUrgPct}%` }} />
+              <div className="h-full bg-coffee" style={{ width: `${warnUrgPct}%` }} />
             )}
             {safeUrgPct > 0 && (
-              <div className="h-full bg-emerald-700 rounded-r-full" style={{ width: `${safeUrgPct}%` }} />
+              <div className="h-full bg-brand rounded-r-full" style={{ width: `${safeUrgPct}%` }} />
             )}
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm tabular-nums">
-            <span className="text-stone-700">
-              <strong className="text-amber-800">{forecastSummary.warningCount}</strong> waspada &middot;{' '}
-              <strong className="text-emerald-700">{forecastSummary.safeCount}</strong> aman
+            <span className="text-ink-secondary">
+              <strong className="text-coffee">{forecastSummary.warningCount}</strong> waspada &middot;{' '}
+              <strong className="text-accent">{forecastSummary.safeCount}</strong> aman
             </span>
             <button
               type="button"
               onClick={() => setActiveTab('forecast')}
-              className="min-h-[44px] inline-flex items-center px-2 -mr-2 cursor-pointer font-bold text-stone-900 underline underline-offset-4 hover:text-amber-700 focus-visible:outline-2 focus-visible:outline-stone-900 rounded-lg transition motion-reduce:transition-none"
+              className="min-h-[44px] inline-flex items-center px-2 -mr-2 cursor-pointer font-bold text-ink underline underline-offset-4 hover:text-coffee focus-visible:outline-2 focus-visible:outline-accent rounded-lg transition motion-reduce:transition-none"
             >
               Lihat Rencana Belanja
             </button>
@@ -2177,42 +2177,42 @@ export default function DashboardView() {
       {isFullOwnerView && (
       <section
         aria-label="Analitik Lengkap dan Ringkasan Operasional"
-        className="rounded-2xl border border-stone-200 bg-white"
+        className="rounded-2xl border border-line bg-white"
       >
         <button
           type="button"
           onClick={handleToggleDetailedAnalytics}
           aria-expanded={showDetailedAnalytics}
           aria-controls="dashboard-detailed-analytics-panel"
-          className={`min-h-[56px] w-full cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 sm:px-6 py-4 text-left hover:bg-stone-50 active:bg-stone-100/80 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-stone-900 transition motion-reduce:transition-none ${
+          className={`min-h-[56px] w-full cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 sm:px-6 py-4 text-left hover:bg-canvas active:bg-surface-muted/80 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent transition motion-reduce:transition-none ${
             showDetailedAnalytics ? 'rounded-t-2xl' : 'rounded-2xl'
           }`}
         >
           <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-stone-100 text-stone-800 border border-stone-200">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface-muted text-ink border border-line">
               <BarChart3 className="h-5 w-5" aria-hidden="true" />
             </div>
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="text-base sm:text-lg font-bold text-stone-900 tracking-tight">
+                <h2 className="text-base sm:text-lg font-bold text-ink tracking-tight">
                   Analitik Lengkap &amp; Ringkasan Operasional
                 </h2>
-                <span className="rounded-lg border border-stone-200 bg-stone-100 px-2.5 py-0.5 text-xs font-semibold text-stone-700">
+                <span className="rounded-lg border border-line bg-surface-muted px-2.5 py-0.5 text-xs font-semibold text-ink-secondary">
                   {activePeriodLabel}
                 </span>
               </div>
-              <p className="text-sm text-stone-600 mt-0.5 leading-snug">
+              <p className="text-sm text-ink-muted mt-0.5 leading-snug">
                 Tren keuangan, jam ramai, cara pesan, menu terlaris, kebocoran bahan, stok, margin menu, belanja stok, dan cara bayar.
               </p>
             </div>
           </div>
 
-          <span className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-800 self-start sm:self-center">
+          <span className="inline-flex min-h-[44px] shrink-0 items-center justify-center gap-2 rounded-xl border border-line-strong bg-white px-4 py-2 text-sm font-semibold text-ink self-start sm:self-center">
             <span>{showDetailedAnalytics ? 'Sembunyikan' : 'Tampilkan Semua'}</span>
             {showDetailedAnalytics ? (
-              <ChevronUp className="h-4 w-4 text-stone-700" aria-hidden="true" />
+              <ChevronUp className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
             ) : (
-              <ChevronDown className="h-4 w-4 text-stone-700" aria-hidden="true" />
+              <ChevronDown className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
             )}
           </span>
         </button>
@@ -2220,7 +2220,7 @@ export default function DashboardView() {
         {showDetailedAnalytics && (
           <div
             id="dashboard-detailed-analytics-panel"
-            className="border-t border-stone-200 bg-stone-50/70 p-3 sm:p-5 rounded-b-2xl"
+            className="border-t border-line bg-canvas/70 p-3 sm:p-5 rounded-b-2xl"
           >
             <DashboardDetailsPanel
               analytics={analytics}
@@ -2265,33 +2265,33 @@ export default function DashboardView() {
           type="button"
           onClick={() => setShowAuditNotes((prev) => !prev)}
           aria-expanded={showAuditNotes}
-          className="min-h-[44px] cursor-pointer inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-700 hover:bg-stone-50 active:bg-stone-100 focus-visible:outline-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+          className="min-h-[44px] cursor-pointer inline-flex items-center gap-2 rounded-xl border border-line-strong bg-white px-4 py-2 text-sm font-semibold text-ink-secondary hover:bg-canvas active:bg-surface-muted focus-visible:outline-2 focus-visible:outline-accent transition motion-reduce:transition-none"
         >
-          <Info className="h-4 w-4 text-stone-600" aria-hidden="true" />
+          <Info className="h-4 w-4 text-ink-muted" aria-hidden="true" />
           <span>Cara Hitung &amp; Catatan Data</span>
           {showAuditNotes ? (
-            <ChevronUp className="h-4 w-4 text-stone-600" aria-hidden="true" />
+            <ChevronUp className="h-4 w-4 text-ink-muted" aria-hidden="true" />
           ) : (
-            <ChevronDown className="h-4 w-4 text-stone-600" aria-hidden="true" />
+            <ChevronDown className="h-4 w-4 text-ink-muted" aria-hidden="true" />
           )}
         </button>
 
         {showAuditNotes && (
-          <div className="mt-3 w-full rounded-2xl border border-stone-200 bg-white p-6 grid grid-cols-1 md:grid-cols-3 gap-6 text-sm leading-relaxed text-stone-700">
+          <div className="mt-3 w-full rounded-2xl border border-line bg-white p-6 grid grid-cols-1 md:grid-cols-3 gap-6 text-sm leading-relaxed text-ink-secondary">
             <div>
-              <p className="font-bold text-stone-900 mb-1.5">1. Penjualan, Modal Bahan, dan Laba</p>
+              <p className="font-bold text-ink mb-1.5">1. Penjualan, Modal Bahan, dan Laba</p>
               <p>
                 Total Penjualan di bagian atas menjumlahkan seluruh pesanan berstatus selesai setelah potongan diskon. Modal Bahan (HPP Resep) dihitung dari takaran resep di sistem, sehingga belum mencakup bahan terbuang (waste) atau selisih cek stok (opname). Laba Kotor pada ringkasan utama belum memotong komisi Online Delivery 20% dan biaya kemasan tambahan, sedangkan Untung Bersih pada Analisis Pemilik sudah memperhitungkan kedua potongan tersebut.
               </p>
             </div>
             <div>
-              <p className="font-bold text-stone-900 mb-1.5">2. Kondisi Stok &amp; Perkiraan Belanja</p>
+              <p className="font-bold text-ink mb-1.5">2. Kondisi Stok &amp; Perkiraan Belanja</p>
               <p>
                 Status stok membandingkan stok siap pakai (stok fisik dikurangi stok cadangan/terpesan dari server) terhadap Batas Aman Stok (ROP). Perkiraan belanja dihitung oleh layanan prediksi permintaan (ML) dengan fallback rumus safety-stock berbasis rata-rata pemakaian harian, lead time supplier, dan Batas Aman Stok (ROP) saat layanan ML tidak tersedia.
               </p>
             </div>
             <div>
-              <p className="font-bold text-stone-900 mb-1.5">3. Sumber Data Analitik &amp; Transaksi Terbaru</p>
+              <p className="font-bold text-ink mb-1.5">3. Sumber Data Analitik &amp; Transaksi Terbaru</p>
               <p>
                 Tren Keuangan, Jam Ramai, Pola Hari, Cara Pesan, Menu Terlaris, dan Kebocoran Bahan dibaca langsung dari server (/api/analytics/dashboard) berdasarkan pesanan selesai. Khusus analisis kebocoran bahan,{' '}
                 {analytics?.shrinkage.logCoverageEnd

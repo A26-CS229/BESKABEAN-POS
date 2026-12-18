@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { Outfit, Inter, JetBrains_Mono } from "next/font/google";
+import { Outfit, Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 
-const inter = Inter({
+const plusJakarta = Plus_Jakarta_Sans({
   subsets: ["latin"],
   weight: ["400", "500", "600", "700"],
   variable: "--font-sans",
@@ -36,7 +36,7 @@ export default function RootLayout({
   return (
     <html
       lang="id"
-      className={`h-full antialiased ${inter.variable} ${outfit.variable} ${jetbrainsMono.variable}`}
+      className={`h-full antialiased ${plusJakarta.variable} ${outfit.variable} ${jetbrainsMono.variable}`}
     >
       <body
         suppressHydrationWarning
