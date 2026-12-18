@@ -234,8 +234,12 @@ def compute_production_capacity(
                 if pd.notna(max_dt):
                     cutoff = max_dt - pd.Timedelta(days=180)
                     recent_ord = valid_ord[valid_ord["created_at"] >= cutoff]
-                    if len(recent_ord) > 0:
+                    # Only restrict to last 180d when sample size is statistically meaningful
+                    # (prevents a few live/test orders after a long calendar gap from distorting sales_mix)
+                    if len(recent_ord) >= 100:
                         oi = oi[oi["order_id"].isin(recent_ord["order_id"])]
+                    else:
+                        oi = oi[oi["order_id"].isin(valid_ord["order_id"])]
 
         for mid, grp in oi.groupby("menu_id"):
             m_str = str(mid)

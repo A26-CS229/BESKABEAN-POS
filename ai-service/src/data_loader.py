@@ -6,6 +6,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import pandas as pd
 from dotenv import load_dotenv
@@ -25,6 +26,33 @@ class OperationalDataset:
     source_detail: str
 
 
+_PRISMA_ONLY_QUERY_PARAMS = frozenset({"pgbouncer", "connection_limit", "pool_timeout", "schema"})
+_LOCAL_DB_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+
+
+def _normalize_postgres_url(raw_url: str) -> str:
+    """
+    Normalize a Supabase/Prisma PostgreSQL URL for SQLAlchemy + psycopg/psycopg2:
+    - Converts legacy `postgres://` scheme to `postgresql://`
+    - Strips Prisma/PgBouncer-only query params (`pgbouncer`, `connection_limit`, etc.)
+      while preserving valid libpq params such as `sslmode`
+    - Enforces `sslmode=require` by default for non-local hosts (Supabase cloud)
+    """
+    parsed = urlsplit(raw_url.strip())
+    scheme = "postgresql" if parsed.scheme == "postgres" else parsed.scheme
+    filtered_params = [
+        (k, v)
+        for k, v in parse_qsl(parsed.query, keep_blank_values=True)
+        if k.lower() not in _PRISMA_ONLY_QUERY_PARAMS
+    ]
+    host = (parsed.hostname or "").lower()
+    has_sslmode = any(k.lower() == "sslmode" for k, _ in filtered_params)
+    if host and host not in _LOCAL_DB_HOSTS and not has_sslmode:
+        filtered_params.append(("sslmode", "require"))
+
+    return urlunsplit((scheme, parsed.netloc, parsed.path, urlencode(filtered_params), parsed.fragment))
+
+
 def _try_build_sqlalchemy_engine() -> tuple[Any | None, str]:
     load_dotenv(REPO_ROOT / ".env.local", override=False)
     load_dotenv(REPO_ROOT / ".env", override=False)
@@ -33,32 +61,44 @@ def _try_build_sqlalchemy_engine() -> tuple[Any | None, str]:
     if not db_url:
         return None, "Env DATABASE_URL tidak tersedia"
 
-    # Strip PgBouncer query param if present for SQLAlchemy direct driver compatibility
-    clean_url = db_url.split("?")[0]
+    clean_url = _normalize_postgres_url(db_url)
     try:
         from sqlalchemy import create_engine, text
     except ImportError:
         return None, "SQLAlchemy tidak terpasang"
 
-    drivers_to_try = []
+    drivers_to_try: list[tuple[str, dict[str, Any]]] = []
     if clean_url.startswith("postgresql://"):
-        drivers_to_try.append(clean_url.replace("postgresql://", "postgresql+psycopg://", 1))
-        drivers_to_try.append(clean_url.replace("postgresql://", "postgresql+psycopg2://", 1))
+        drivers_to_try.append(
+            (
+                clean_url.replace("postgresql://", "postgresql+psycopg://", 1),
+                {"connect_timeout": 4, "prepare_threshold": None},
+            )
+        )
+        drivers_to_try.append(
+            (
+                clean_url.replace("postgresql://", "postgresql+psycopg2://", 1),
+                {"connect_timeout": 4},
+            )
+        )
     else:
-        drivers_to_try.append(clean_url)
+        drivers_to_try.append((clean_url, {"connect_timeout": 4}))
 
     last_err = "Driver PostgreSQL (psycopg / psycopg2) belum terpasang"
-    for candidate_url in drivers_to_try:
+    for candidate_url, connect_args in drivers_to_try:
+        engine = None
         try:
             engine = create_engine(
                 candidate_url,
                 pool_pre_ping=True,
-                connect_args={"connect_timeout": 4},
+                connect_args=connect_args,
             )
             with engine.connect() as conn:
                 conn.execute(text("SELECT 1"))
             return engine, "Supabase PostgreSQL (Read-Only Query)"
         except Exception as exc:  # pragma: no cover - depends on local network/driver
+            if engine is not None:
+                engine.dispose()
             last_err = str(exc).splitlines()[0]
     return None, last_err
 

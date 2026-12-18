@@ -14,5 +14,5 @@ SQLAlchemy>=2.0.30
 python-dotenv>=1.0.1
 pytest>=8.3.0
 httpx>=0.27.0
-# Opsional untuk koneksi langsung ke Supabase PostgreSQL (jika belum terpasang, service otomatis fallback ke data/processed CSV):
-# psycopg[binary]>=3.2.0
+# Driver PostgreSQL untuk koneksi langsung ke Supabase (otomatis fallback ke CSV jika DB tidak terjangkau):
+psycopg[binary]>=3.2.0
