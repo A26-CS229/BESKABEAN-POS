@@ -17,6 +17,7 @@ import {
   AIForecastItem,
   ForecastMeta,
   RecipeItem,
+  ToastNotification,
 } from '@/types';
 import { BASELINE_DAILY_USAGE_BY_INGREDIENT } from '@/lib/pos-baseline';
 import {
@@ -72,6 +73,12 @@ interface AppContextType {
   forecasts: AIForecastItem[];
   forecastMeta: ForecastMeta | null;
   isForecastLoading: boolean;
+  toasts: ToastNotification[];
+  isMobileMenuOpen: boolean;
+  setIsMobileMenuOpen: (open: boolean) => void;
+  pushToast: (toast: Omit<ToastNotification, 'id'>, durationMs?: number) => string;
+  updateToast: (id: string, data: Partial<Omit<ToastNotification, 'id'>>, durationMs?: number) => void;
+  dismissToast: (id: string) => void;
   setActiveTab: (tab: string) => void;
   refreshPosData: () => Promise<void>;
   refreshForecasts: (forceRefresh?: boolean) => Promise<void>;
@@ -94,6 +101,7 @@ interface AppContextType {
   ) => Promise<void>;
   addIngredient: (data: Omit<Ingredient, 'id'>) => Promise<void>;
   updateIngredient: (id: string, data: Partial<Ingredient>) => Promise<void>;
+  deleteIngredient: (id: string) => Promise<void>;
   restockIngredient: (id: string, additionalQty: number) => Promise<void>;
   addMenuItem: (data: Omit<MenuItem, 'id'>) => Promise<void>;
   updateMenuItem: (id: string, data: Partial<MenuItem>) => Promise<void>;
@@ -128,8 +136,36 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const [isForecastLoading, setIsForecastLoading] = useState<boolean>(false);
   const [cart, setCart] = useState<CartItem[]>([]);
   const [activeTab, setActiveTabState] = useState<AppTab>('dashboard');
+  const [toasts, setToasts] = useState<ToastNotification[]>([]);
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [dbError, setDbError] = useState<string | null>(null);
+
+  const dismissToast = useCallback((id: string) => {
+    setToasts((prev) => prev.filter((t) => t.id !== id));
+  }, []);
+
+  const pushToast = useCallback(
+    (toast: Omit<ToastNotification, 'id'>, durationMs: number = 4000) => {
+      const id = `toast-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`;
+      setToasts((prev) => [...prev.slice(-3), { ...toast, id }]);
+      if (toast.status !== 'processing' && durationMs > 0) {
+        setTimeout(() => dismissToast(id), durationMs);
+      }
+      return id;
+    },
+    [dismissToast]
+  );
+
+  const updateToast = useCallback(
+    (id: string, data: Partial<Omit<ToastNotification, 'id'>>, durationMs: number = 4000) => {
+      setToasts((prev) => prev.map((t) => (t.id === id ? { ...t, ...data } : t)));
+      if (data.status && data.status !== 'processing' && durationMs > 0) {
+        setTimeout(() => dismissToast(id), durationMs);
+      }
+    },
+    [dismissToast]
+  );
 
   const allowedTabs: readonly AppTab[] = currentUser
     ? ROLE_ALLOWED_TABS[currentUser.role]
@@ -516,6 +552,16 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void refreshForecasts(false);
   };
 
+  const deleteIngredient = async (id: string) => {
+    const res = await fetch(`/api/ingredients/${id}`, { method: 'DELETE' });
+    const body = await res.json();
+    if (!res.ok) {
+      throw new Error(extractApiError(body, 'Gagal menghapus bahan baku.'));
+    }
+    setIngredients((prev) => prev.filter((i) => i.id !== id));
+    void refreshForecasts(false);
+  };
+
   const restockIngredient = async (id: string, additionalQty: number) => {
     const res = await fetch(`/api/ingredients/${id}/restock`, {
       method: 'POST',
@@ -651,6 +697,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         forecasts,
         forecastMeta,
         isForecastLoading,
+        toasts,
+        isMobileMenuOpen,
+        setIsMobileMenuOpen,
+        pushToast,
+        updateToast,
+        dismissToast,
         setActiveTab,
         refreshPosData,
         refreshForecasts,
@@ -663,6 +715,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
         performStockOpname,
         addIngredient,
         updateIngredient,
+        deleteIngredient,
         restockIngredient,
         addMenuItem,
         updateMenuItem,

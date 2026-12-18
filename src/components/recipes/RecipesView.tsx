@@ -1,15 +1,56 @@
 'use client';
 
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useApp } from '@/context/AppContext';
+import { resolveMenuImage } from '@/lib/menuImage';
 import type { MenuItem, RecipeItem } from '@/types';
+import ConfirmModal from '@/components/ui/ConfirmModal';
 import {
   Plus,
   Trash2,
   Edit3,
   Layers,
   Info,
+  AlertCircle,
+  Image as ImageIcon,
+  Loader2,
 } from 'lucide-react';
+
+function RecipeThumb({
+  name,
+  src,
+  size = 'sm',
+}: {
+  name: string;
+  src?: string;
+  size?: 'sm' | 'lg';
+}) {
+  const [hasError, setHasError] = useState(false);
+  const dims = size === 'sm' ? 'h-10 w-10 rounded-lg' : 'h-14 w-14 rounded-xl';
+
+  if (!src || hasError) {
+    return (
+      <div
+        className={`${dims} bg-surface-muted border border-line flex flex-col items-center justify-center text-ink-muted shrink-0`}
+      >
+        <ImageIcon className={size === 'sm' ? 'h-4 w-4' : 'h-5 w-5'} />
+        {size === 'lg' && <span className="text-[8px] mt-0.5">No Image</span>}
+      </div>
+    );
+  }
+
+  return (
+    <div className={`${dims} relative overflow-hidden shrink-0 border border-line bg-surface-muted`}>
+      {/* eslint-disable-next-line @next/next/no-img-element */}
+      <img
+        src={src}
+        alt={name}
+        onError={() => setHasError(true)}
+        className="w-full h-full object-cover"
+      />
+    </div>
+  );
+}
 
 export default function RecipesView() {
   const {
@@ -18,6 +59,9 @@ export default function RecipesView() {
     calculateMenuHPP,
     addMenuItem,
     updateMenuItem,
+    deleteMenuItem,
+    pushToast,
+    updateToast,
   } = useApp();
 
   const [selectedMenu, setSelectedMenu] = useState<MenuItem | null>(null);
@@ -25,45 +69,36 @@ export default function RecipesView() {
     (selectedMenu ? menuItems.find((m) => m.id === selectedMenu.id) : null) ??
     menuItems[0] ??
     null;
-  const [isEditModalOpen, setIsEditModalOpen] = useState(false);
-  const [isAddMenuModalOpen, setIsAddMenuModalOpen] = useState(false);
-  const [isSavingMenu, setIsSavingMenu] = useState(false);
+  const [isModalOpen, setIsModalOpen] = useState(false);
   const [modalError, setModalError] = useState<string | null>(null);
+  const [isSaving, setIsSaving] = useState(false);
+  const [deleteTarget, setDeleteTarget] = useState<MenuItem | null>(null);
 
-  const closeModal = useCallback(() => {
-    if (isSavingMenu) return;
-    setIsEditModalOpen(false);
-    setIsAddMenuModalOpen(false);
-    setModalError(null);
-  }, [isSavingMenu]);
-
-  const isModalOpen = isEditModalOpen || isAddMenuModalOpen;
-  useEffect(() => {
-    if (!isModalOpen) return;
-    const handleKeyDown = (e: KeyboardEvent) => {
-      if (e.key === 'Escape' && !isSavingMenu) {
-        closeModal();
-      }
-    };
-    window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isModalOpen, isSavingMenu, closeModal]);
-
-  // Form state for creating / editing menu
   const [editingRecipe, setEditingRecipe] = useState<{
     id?: string;
     name: string;
     category: 'Signature Coffee' | 'Classic Coffee' | 'Non-Coffee' | 'Snack';
-    price: number;
+    price: string;
     description: string;
+    imageUrl: string;
     recipe: RecipeItem[];
   }>({
     name: '',
     category: 'Signature Coffee',
-    price: 20000,
+    price: '20000',
     description: '',
+    imageUrl: '',
     recipe: [],
   });
+
+  useEffect(() => {
+    if (!isModalOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape' && !isSaving) setIsModalOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isModalOpen, isSaving]);
 
   const handleOpenEdit = (menu: MenuItem) => {
     setModalError(null);
@@ -71,52 +106,48 @@ export default function RecipesView() {
       id: menu.id,
       name: menu.name,
       category: menu.category,
-      price: menu.price,
+      price: menu.price.toString(),
       description: menu.description || '',
-      recipe: [...menu.recipe],
+      imageUrl: menu.imageUrl || '',
+      recipe: menu.recipe.map((r) => ({ ...r })),
     });
-    setIsEditModalOpen(true);
+    setIsModalOpen(true);
   };
 
   const handleOpenAdd = () => {
     setModalError(null);
-    const defaultBeanId = ingredients[0]?.id ?? '';
-    const defaultCupId =
-      ingredients.find((i) => i.category === 'packaging')?.id ??
-      ingredients[0]?.id ??
-      '';
+    const defaultRecipe: RecipeItem[] = [];
+    if (ingredients[0]) {
+      defaultRecipe.push({ ingredientId: ingredients[0].id, amount: 18 });
+    }
+    if (ingredients[6] && ingredients[6].id !== ingredients[0]?.id) {
+      defaultRecipe.push({ ingredientId: ingredients[6].id, amount: 1 });
+    } else if (ingredients[1] && ingredients[1].id !== ingredients[0]?.id) {
+      defaultRecipe.push({ ingredientId: ingredients[1].id, amount: 1 });
+    }
     setEditingRecipe({
       name: '',
       category: 'Signature Coffee',
-      price: 20000,
+      price: '20000',
       description: '',
-      recipe: defaultBeanId
-        ? [
-            { ingredientId: defaultBeanId, amount: 18 },
-            ...(defaultCupId && defaultCupId !== defaultBeanId
-              ? [{ ingredientId: defaultCupId, amount: 1 }]
-              : []),
-          ]
-        : [],
+      imageUrl: '',
+      recipe: defaultRecipe,
     });
-    setIsAddMenuModalOpen(true);
+    setIsModalOpen(true);
   };
 
   const handleAddRecipeIngredient = () => {
-    const usedIds = new Set(editingRecipe.recipe.map((r) => r.ingredientId));
-    const nextAvailable = ingredients.find((i) => !usedIds.has(i.id));
-    if (!nextAvailable) {
-      setModalError('Semua bahan baku sudah ditambahkan ke resep ini.');
-      return;
-    }
-    setModalError(null);
-    setEditingRecipe((prev) => ({
-      ...prev,
-      recipe: [
-        ...prev.recipe,
-        { ingredientId: nextAvailable.id, amount: 10 },
-      ],
-    }));
+    setEditingRecipe((prev) => {
+      const usedIds = new Set(prev.recipe.map((r) => r.ingredientId));
+      const nextAvailable = ingredients.find((ing) => !usedIds.has(ing.id));
+      if (!nextAvailable) {
+        return prev;
+      }
+      return {
+        ...prev,
+        recipe: [...prev.recipe, { ingredientId: nextAvailable.id, amount: 10 }],
+      };
+    });
   };
 
   const handleRemoveRecipeIngredient = (index: number) => {
@@ -142,39 +173,115 @@ export default function RecipesView() {
 
   const handleSaveMenu = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!editingRecipe.name.trim() || isSavingMenu) return;
-
+    if (isSaving) return;
     setModalError(null);
-    setIsSavingMenu(true);
+
+    if (!editingRecipe.name.trim()) {
+      const msg = 'Nama menu tidak boleh kosong.';
+      setModalError(msg);
+      pushToast({ status: 'error', title: 'Validasi Resep Gagal', message: msg });
+      return;
+    }
+
+    const priceNum = Number(editingRecipe.price);
+    if (isNaN(priceNum) || priceNum <= 0) {
+      const msg = 'Harga jual harus berupa angka lebih dari 0.';
+      setModalError(msg);
+      pushToast({ status: 'error', title: 'Validasi Resep Gagal', message: msg });
+      return;
+    }
+
+    if (editingRecipe.recipe.length === 0) {
+      const msg = 'Resep wajib memiliki minimal 1 komponen bahan baku.';
+      setModalError(msg);
+      pushToast({ status: 'error', title: 'Validasi Resep Gagal', message: msg });
+      return;
+    }
+
+    if (editingRecipe.recipe.some((r) => isNaN(r.amount) || r.amount <= 0)) {
+      const msg = 'Takaran tiap bahan baku dalam resep harus lebih dari 0.';
+      setModalError(msg);
+      pushToast({ status: 'error', title: 'Validasi Resep Gagal', message: msg });
+      return;
+    }
+
+    const recipeIds = editingRecipe.recipe.map((r) => r.ingredientId);
+    if (new Set(recipeIds).size !== recipeIds.length) {
+      const msg = 'Bahan baku yang sama tidak boleh dipilih lebih dari sekali dalam satu resep.';
+      setModalError(msg);
+      pushToast({ status: 'error', title: 'Validasi Resep Gagal', message: msg });
+      return;
+    }
+
+    setIsSaving(true);
+    const toastId = pushToast({
+      status: 'processing',
+      title: editingRecipe.id ? 'Menyimpan Perubahan Resep...' : 'Menambahkan Menu Baru...',
+    });
+
     try {
+      const payload = {
+        name: editingRecipe.name.trim(),
+        category: editingRecipe.category,
+        price: priceNum,
+        description: editingRecipe.description.trim(),
+        imageUrl: editingRecipe.imageUrl.trim() || undefined,
+        recipe: editingRecipe.recipe,
+      };
+
       if (editingRecipe.id) {
-        await updateMenuItem(editingRecipe.id, {
-          name: editingRecipe.name,
-          category: editingRecipe.category,
-          price: editingRecipe.price,
-          description: editingRecipe.description,
-          recipe: editingRecipe.recipe,
+        await updateMenuItem(editingRecipe.id, payload);
+        updateToast(toastId, {
+          status: 'success',
+          title: 'Resep Diperbarui',
+          message: `Menu "${payload.name}" dan komposisi BOM berhasil disimpan.`,
         });
-        const updated = menuItems.find((m) => m.id === editingRecipe.id);
-        if (updated) setSelectedMenu({ ...updated, ...editingRecipe });
-        setIsEditModalOpen(false);
-        setModalError(null);
       } else {
-        await addMenuItem({
-          name: editingRecipe.name,
-          category: editingRecipe.category,
-          price: editingRecipe.price,
-          description: editingRecipe.description,
-          recipe: editingRecipe.recipe,
-          available: true,
+        await addMenuItem({ ...payload, available: true });
+        updateToast(toastId, {
+          status: 'success',
+          title: 'Menu Baru Ditambahkan',
+          message: `"${payload.name}" kini tersedia di Kasir POS.`,
         });
-        setIsAddMenuModalOpen(false);
-        setModalError(null);
       }
+      setIsModalOpen(false);
     } catch (err) {
-      setModalError(err instanceof Error ? err.message : 'Gagal menyimpan menu.');
+      const msg = err instanceof Error ? err.message : 'Gagal menyimpan menu & resep.';
+      setModalError(msg);
+      updateToast(toastId, {
+        status: 'error',
+        title: 'Gagal Menyimpan Resep',
+        message: msg,
+      });
     } finally {
-      setIsSavingMenu(false);
+      setIsSaving(false);
+    }
+  };
+
+  const handleConfirmDeleteMenu = async () => {
+    if (!deleteTarget) return;
+    const target = deleteTarget;
+    setDeleteTarget(null);
+    const toastId = pushToast({
+      status: 'processing',
+      title: 'Menghapus Menu...',
+    });
+    try {
+      await deleteMenuItem(target.id);
+      if (selectedMenu?.id === target.id) {
+        setSelectedMenu(null);
+      }
+      updateToast(toastId, {
+        status: 'success',
+        title: 'Menu Dihapus',
+        message: `"${target.name}" dihapus dari daftar resep & POS.`,
+      });
+    } catch (err) {
+      updateToast(toastId, {
+        status: 'error',
+        title: 'Gagal Menghapus Menu',
+        message: err instanceof Error ? err.message : 'Terjadi kesalahan saat menghapus menu.',
+      });
     }
   };
 
@@ -188,70 +295,75 @@ export default function RecipesView() {
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 border-b border-line pb-4">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
-            Resep Menu & HPP
-          </h2>
-          <p className="text-sm text-slate-600 mt-0.5">
-            Atur takaran bahan tiap menu untuk perhitungan modal dan pemotongan stok otomatis.
+          <p className="font-mono text-[11px] uppercase tracking-widest text-accent font-semibold">
+            Bill of Materials
           </p>
+          <h2 className="font-display text-2xl sm:text-3xl font-semibold text-ink tracking-tight mt-0.5">
+            Resep Menu &amp; Analisis HPP
+          </h2>
         </div>
         <button
           type="button"
           onClick={handleOpenAdd}
-          className="min-h-[44px] flex items-center gap-2 rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 transition shadow-2xs shrink-0"
+          className="flex items-center justify-center gap-1.5 rounded-md bg-brand px-4 min-h-[42px] text-xs font-semibold text-brand-text hover:bg-brand-hover transition w-full sm:w-auto"
         >
-          <Plus className="h-4 w-4" aria-hidden="true" />
-          <span>Tambah Menu & Resep</span>
+          <Plus className="h-4 w-4 text-highlight" />
+          <span>Tambah Menu &amp; Resep</span>
         </button>
       </div>
 
-      {/* Main Grid: Menu list on the left, Detailed BOM Inspector on the right */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Left: Menu Cards */}
-        <div className="space-y-3">
-          <h3 className="font-bold text-xs uppercase tracking-wider text-slate-600">
+      {/* Main Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+        {/* Left: Compact Menu Index */}
+        <div className="lg:col-span-4 space-y-2">
+          <h3 className="font-semibold text-[11px] uppercase tracking-wider text-ink-muted">
             Daftar Menu ({menuItems.length})
           </h3>
-          <div className="space-y-2.5">
+          <div className="divide-y divide-line border border-line rounded-lg bg-surface overflow-hidden">
             {menuItems.map((menu) => {
               const isSelected = activeMenu?.id === menu.id;
               const hpp = calculateMenuHPP(menu.recipe);
               const margin = menu.price - hpp;
-              const marginPct =
-                menu.price > 0 ? ((margin / menu.price) * 100).toFixed(0) : '0';
+              const marginPct = menu.price > 0 ? ((margin / menu.price) * 100).toFixed(0) : '0';
+              const thumbSrc = resolveMenuImage(menu.name, menu.imageUrl) || undefined;
 
               return (
                 <button
                   key={menu.id}
                   type="button"
                   onClick={() => setSelectedMenu(menu)}
-                  className={`card-soft w-full text-left rounded-xl p-4 transition ${
-                    isSelected ? 'border-slate-900 ring-2 ring-slate-900/15' : ''
+                  className={`relative w-full text-left px-3.5 py-3 transition-colors flex items-center justify-between gap-2.5 ${
+                    isSelected ? 'bg-surface-muted/80' : 'hover:bg-surface-muted/40'
                   }`}
                 >
-                  <div className="flex items-start justify-between gap-2">
+                  {isSelected && (
+                    <span className="absolute left-0 top-1.5 bottom-1.5 w-[3px] bg-accent" aria-hidden="true" />
+                  )}
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <RecipeThumb
+                      key={thumbSrc || 'none'}
+                      name={menu.name}
+                      src={thumbSrc}
+                      size="sm"
+                    />
                     <div className="min-w-0">
-                      <span className="inline-block rounded-md bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-700">
-                        {menu.category}
-                      </span>
-                      <h4 className="font-bold text-slate-900 text-base mt-1.5 leading-snug">
+                      <h4 className="font-semibold text-ink text-sm truncate">
                         {menu.name}
                       </h4>
+                      <p className="text-[11px] text-ink-muted font-mono tabular-nums">
+                        HPP Rp {hpp.toLocaleString('id-ID')}
+                      </p>
                     </div>
-                    <span className="font-bold text-slate-900 text-sm shrink-0 tabular-nums">
-                      Rp {menu.price.toLocaleString('id-ID')}
-                    </span>
                   </div>
-
-                  <div className="mt-3 flex items-center justify-between text-sm border-t border-slate-100 pt-2.5 text-slate-600 tabular-nums">
-                    <span>
-                      HPP: <strong className="text-slate-900 font-semibold">Rp {hpp.toLocaleString('id-ID')}</strong>
-                    </span>
-                    <span className="font-bold text-emerald-700">
+                  <div className="text-right shrink-0">
+                    <p className="font-mono text-xs font-semibold text-ink tabular-nums">
+                      Rp {menu.price.toLocaleString('id-ID')}
+                    </p>
+                    <p className="font-mono text-[11px] font-semibold text-olive tabular-nums">
                       Margin {marginPct}%
-                    </span>
+                    </p>
                   </div>
                 </button>
               );
@@ -259,123 +371,154 @@ export default function RecipesView() {
           </div>
         </div>
 
-        {/* Right: Detailed BOM & HPP Calculation Inspector */}
-        {activeMenu && (
-          <div className="lg:col-span-2 rounded-2xl border border-slate-200 bg-white p-6 shadow-xs space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200 pb-4">
-              <div>
-                <span className="inline-block rounded-full bg-slate-100 px-3 py-0.5 text-xs font-semibold text-slate-700">
-                  {activeMenu.category}
-                </span>
-                <h3 className="text-2xl font-bold text-slate-900 mt-1.5">
-                  {activeMenu.name}
-                </h3>
-                {activeMenu.description && (
-                  <p className="text-sm text-slate-600 mt-1">{activeMenu.description}</p>
-                )}
+        {/* Right: Barista Spec & Cost Sheet */}
+        {activeMenu ? (
+          <div className="lg:col-span-8 rounded-lg border border-line bg-surface p-5 sm:p-6 space-y-6">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-line pb-4">
+              <div className="flex items-start gap-3.5">
+                <RecipeThumb
+                  key={resolveMenuImage(activeMenu.name, activeMenu.imageUrl) || 'none'}
+                  name={activeMenu.name}
+                  src={resolveMenuImage(activeMenu.name, activeMenu.imageUrl) || undefined}
+                  size="lg"
+                />
+                <div>
+                  <span className="rounded-sm bg-accent-soft border border-accent-border px-2 py-0.5 text-[10px] font-semibold text-accent uppercase tracking-wider">
+                    {activeMenu.category}
+                  </span>
+                  <h3 className="font-display text-2xl font-semibold text-ink mt-1">
+                    {activeMenu.name}
+                  </h3>
+                  <p className="text-xs text-ink-muted mt-0.5">
+                    {activeMenu.description || 'Belum ada deskripsi menu.'}
+                  </p>
+                </div>
               </div>
 
               <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => handleOpenEdit(activeMenu)}
-                  className="min-h-[44px] flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2 text-sm font-semibold text-slate-800 hover:bg-slate-50 transition"
+                  className="flex items-center gap-1.5 rounded-md border border-line-strong bg-surface px-3 min-h-[40px] text-xs font-semibold text-ink hover:bg-surface-hover transition"
                 >
-                  <Edit3 className="h-4 w-4 text-slate-600" aria-hidden="true" />
+                  <Edit3 className="h-3.5 w-3.5 text-accent" />
                   <span>Edit Resep</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setDeleteTarget(activeMenu)}
+                  aria-label={`Hapus menu ${activeMenu.name}`}
+                  className="flex items-center gap-1 rounded-md border border-status-danger-border bg-status-danger-bg px-3 min-h-[40px] text-xs font-semibold text-status-danger-text hover:opacity-90 transition"
+                >
+                  <Trash2 className="h-3.5 w-3.5" />
+                  <span className="hidden sm:inline">Hapus</span>
                 </button>
               </div>
             </div>
 
-            {/* Financial Summary Highlights */}
-            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-              <div className="rounded-xl bg-slate-50 p-4 border border-slate-200">
-                <span className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
-                  Harga Jual
-                </span>
-                <p className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
-                  Rp {activeMenu.price.toLocaleString('id-ID')}
-                </p>
-                <p className="text-xs text-slate-600 mt-0.5">Harga per porsi</p>
+            {/* Cost & Margin Split Strip */}
+            <div className="space-y-3">
+              <div className="grid grid-cols-3 divide-x divide-line border border-line rounded-md bg-surface-muted/40">
+                <div className="p-3.5">
+                  <span className="text-[10px] font-semibold text-ink-muted uppercase tracking-wider">
+                    Harga Jual
+                  </span>
+                  <p className="text-lg sm:text-xl font-bold text-ink font-mono tabular-nums mt-0.5">
+                    Rp {activeMenu.price.toLocaleString('id-ID')}
+                  </p>
+                </div>
+                <div className="p-3.5">
+                  <span className="text-[10px] font-semibold text-accent uppercase tracking-wider">
+                    HPP Bahan
+                  </span>
+                  <p className="text-lg sm:text-xl font-bold text-ink font-mono tabular-nums mt-0.5">
+                    Rp {activeHPP.toLocaleString('id-ID')}
+                  </p>
+                </div>
+                <div className="p-3.5">
+                  <span className="text-[10px] font-semibold text-olive uppercase tracking-wider">
+                    Margin Kotor
+                  </span>
+                  <p className="text-lg sm:text-xl font-bold text-olive font-mono tabular-nums mt-0.5">
+                    {activeMarginPct}%{' '}
+                    <span className="text-xs font-medium text-ink-muted hidden sm:inline">
+                      (Rp {activeMargin.toLocaleString('id-ID')})
+                    </span>
+                  </p>
+                </div>
               </div>
 
-              <div className="rounded-xl bg-slate-50 p-4 border border-slate-200">
-                <span className="text-xs font-semibold text-slate-600 uppercase tracking-wider">
-                  Modal Bahan (HPP)
-                </span>
-                <p className="text-2xl font-bold text-slate-900 mt-1 tabular-nums">
-                  Rp {activeHPP.toLocaleString('id-ID')}
-                </p>
-                <p className="text-xs text-slate-600 mt-0.5">Total biaya resep</p>
-              </div>
-
-              <div className="rounded-xl bg-emerald-50 p-4 border border-emerald-200">
-                <span className="text-xs font-semibold text-emerald-800 uppercase tracking-wider">
-                  Untung Kotor
-                </span>
-                <p className="text-2xl font-bold text-emerald-900 mt-1 tabular-nums">
-                  {activeMarginPct}%
-                </p>
-                <p className="text-sm font-semibold text-emerald-800 font-mono mt-0.5 tabular-nums">
-                  Rp {activeMargin.toLocaleString('id-ID')} / cup
-                </p>
+              <div className="space-y-1">
+                <div className="h-2 w-full rounded-full bg-olive-soft overflow-hidden flex border border-line">
+                  <div
+                    className="h-full bg-accent"
+                    style={{
+                      width: `${activeMenu.price > 0 ? Math.min(100, Math.round((activeHPP / activeMenu.price) * 100)) : 0}%`,
+                    }}
+                  />
+                  <div className="h-full bg-olive flex-1" />
+                </div>
+                <div className="flex justify-between text-[11px] font-mono text-ink-muted tabular-nums">
+                  <span>Beban HPP ({activeMenu.price > 0 ? Math.round((activeHPP / activeMenu.price) * 100) : 0}%)</span>
+                  <span className="text-olive font-semibold">Laba Kotor ({activeMarginPct}%)</span>
+                </div>
               </div>
             </div>
 
             {/* BOM Ingredient Breakdown Table */}
-            <div className="space-y-3">
+            <div className="space-y-2.5">
               <div className="flex items-center justify-between">
-                <h4 className="font-bold text-sm text-slate-800 flex items-center gap-2">
-                  <Layers className="h-4 w-4 text-slate-600" aria-hidden="true" />
-                  <span>Komposisi Bahan per Porsi</span>
+                <h4 className="font-semibold text-xs uppercase tracking-wider text-ink-secondary flex items-center gap-1.5">
+                  <Layers className="h-3.5 w-3.5 text-accent" />
+                  <span>Komposisi Bill of Materials (BOM) per Cup</span>
                 </h4>
-                <span className="text-sm font-medium text-slate-600">
-                  {activeMenu.recipe.length} Bahan
+                <span className="text-xs text-ink-muted">
+                  {activeMenu.recipe.length} Bahan Terhubung
                 </span>
               </div>
 
-              <div className="rounded-xl border border-slate-200 overflow-x-auto">
-                <table className="w-full text-left text-sm">
+              <div className="rounded-xl border border-line overflow-x-auto">
+                <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="bg-slate-50 border-b border-slate-200 text-slate-700 font-semibold text-xs uppercase">
-                      <th className="py-3 px-4">Bahan Baku</th>
-                      <th className="py-3 px-4">Takaran</th>
-                      <th className="py-3 px-4">Harga / Unit</th>
-                      <th className="py-3 px-4">Biaya (HPP)</th>
-                      <th className="py-3 px-4">Porsi HPP</th>
+                    <tr className="bg-surface-muted border-b border-line text-ink-muted font-semibold uppercase">
+                      <th className="py-2.5 px-3">Bahan Baku</th>
+                      <th className="py-2.5 px-3">Takaran / Cup</th>
+                      <th className="py-2.5 px-3 hidden sm:table-cell">Harga Dasar / Satuan</th>
+                      <th className="py-2.5 px-3">Beban Biaya (HPP)</th>
+                      <th className="py-2.5 px-3">Porsi</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-line">
                     {activeMenu.recipe.map((r) => {
                       const ing = ingredients.find((i) => i.id === r.ingredientId);
                       const cost = ing ? ing.costPerUnit * r.amount : 0;
-                      const rawSharePct = activeHPP > 0 ? (cost / activeHPP) * 100 : 0;
-                      const clampedSharePct = Math.min(100, Math.max(0, rawSharePct));
-                      const costSharePct = clampedSharePct.toFixed(0);
+                      const rawPct = activeHPP > 0 ? (cost / activeHPP) * 100 : 0;
+                      const clampedPct = Math.min(100, Math.max(0, rawPct));
+                      const costSharePct = clampedPct.toFixed(0);
 
                       return (
-                        <tr key={r.ingredientId} className="hover:bg-slate-50 transition">
-                          <td className="py-3.5 px-4 font-semibold text-slate-900">
+                        <tr key={r.ingredientId} className="hover:bg-surface-hover/50 transition">
+                          <td className="py-2.5 px-3 font-semibold text-ink">
                             {ing?.name || r.ingredientId}
                           </td>
-                          <td className="py-3.5 px-4 font-mono font-medium text-slate-800 tabular-nums">
+                          <td className="py-2.5 px-3 font-mono font-medium text-ink-secondary">
                             {r.amount} {ing?.unit}
                           </td>
-                          <td className="py-3.5 px-4 text-slate-700 font-mono tabular-nums">
+                          <td className="py-2.5 px-3 text-ink-muted font-mono hidden sm:table-cell">
                             Rp {ing?.costPerUnit.toLocaleString('id-ID')} /{ing?.unit}
                           </td>
-                          <td className="py-3.5 px-4 font-bold text-slate-900 font-mono tabular-nums">
+                          <td className="py-2.5 px-3 font-bold text-ink font-mono">
                             Rp {cost.toLocaleString('id-ID')}
                           </td>
-                          <td className="py-3.5 px-4">
+                          <td className="py-2.5 px-3">
                             <div className="flex items-center gap-2">
-                              <div className="h-2 w-16 bg-slate-200 rounded-full overflow-hidden">
+                              <div className="h-1.5 w-12 sm:w-16 bg-surface-muted rounded-full overflow-hidden">
                                 <div
-                                  className="h-full bg-slate-800 rounded-full"
-                                  style={{ width: `${clampedSharePct}%` }}
+                                  className="h-full bg-brand rounded-full"
+                                  style={{ width: `${costSharePct}%` }}
                                 />
                               </div>
-                              <span className="text-slate-700 text-xs font-semibold tabular-nums">{costSharePct}%</span>
+                              <span className="text-ink-muted text-[11px] font-mono">{costSharePct}%</span>
                             </div>
                           </td>
                         </tr>
@@ -386,63 +529,79 @@ export default function RecipesView() {
               </div>
             </div>
 
-            <div className="rounded-xl bg-slate-50 border border-slate-200 p-4 text-sm text-slate-700 flex items-start gap-2.5">
-              <Info className="h-5 w-5 text-slate-600 shrink-0 mt-0.5" aria-hidden="true" />
+            <div className="rounded-xl bg-surface-muted border border-line p-3.5 text-xs text-ink-secondary flex items-start gap-2">
+              <Info className="h-4 w-4 text-accent shrink-0 mt-0.5" />
               <p className="leading-relaxed">
-                Setiap penjualan <strong>{activeMenu.name}</strong> di Kasir POS otomatis mengurangi stok sesuai takaran di atas.
+                Ketika kasir menginput <strong>{activeMenu.name}</strong>, sistem otomatis memotong stok sesuai takaran di atas tanpa perlu hitungan manual di spreadsheet.
               </p>
             </div>
+          </div>
+        ) : (
+          <div className="lg:col-span-2 card-soft rounded-2xl p-10 text-center text-ink-muted text-xs">
+            Belum ada menu yang dipilih. Klik &ldquo;Tambah Menu &amp; Resep&rdquo; untuk memulai.
           </div>
         )}
       </div>
 
       {/* EDIT / CREATE MODAL */}
-      {(isEditModalOpen || isAddMenuModalOpen) && (
-        <div role="dialog" aria-modal="true" className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4">
-          <div className="w-full max-w-xl rounded-2xl bg-white p-6 shadow-xl space-y-5 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-slate-200 pb-3.5">
-              <h3 className="font-bold text-lg text-slate-900">
-                {isEditModalOpen ? 'Edit Menu & Resep' : 'Tambah Menu & Resep Baru'}
+      {isModalOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="recipe-modal-title"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+        >
+          <div className="w-full max-w-xl rounded-2xl bg-surface p-6 shadow-xl border border-line space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-line pb-3">
+              <h3 id="recipe-modal-title" className="font-bold text-base text-ink">
+                {editingRecipe.id ? 'Edit Menu & Komposisi Resep' : 'Tambah Menu Baru & Formula BOM'}
               </h3>
               <button
                 type="button"
-                aria-label="Tutup modal"
-                disabled={isSavingMenu}
-                onClick={closeModal}
-                className="h-9 w-9 flex items-center justify-center rounded-lg text-slate-600 hover:bg-slate-100 hover:text-slate-900 disabled:opacity-50 disabled:cursor-not-allowed text-xl font-bold"
+                disabled={isSaving}
+                onClick={() => setIsModalOpen(false)}
+                aria-label="Tutup dialog resep"
+                className="text-ink-muted hover:text-ink p-1.5 rounded-lg text-lg font-bold disabled:opacity-40"
               >
                 &times;
               </button>
             </div>
 
-            {modalError && (
-              <div
-                role="alert"
-                className="rounded-xl border border-rose-200 bg-rose-50 px-4 py-3 text-sm text-rose-800"
-              >
-                {modalError}
-              </div>
-            )}
+            <form onSubmit={(e) => void handleSaveMenu(e)} className="space-y-4 text-xs">
+              {modalError && (
+                <div
+                  role="alert"
+                  className="rounded-xl bg-status-danger-bg border border-status-danger-border p-2.5 text-xs text-status-danger-text flex items-start gap-2"
+                >
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <span>{modalError}</span>
+                </div>
+              )}
 
-            <form onSubmit={handleSaveMenu} className="space-y-4 text-sm">
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-800">Nama Menu</label>
+                  <label htmlFor="recipe-name" className="font-medium text-ink-secondary">
+                    Nama Menu:
+                  </label>
                   <input
+                    id="recipe-name"
                     type="text"
-                    required
                     value={editingRecipe.name}
-                    onChange={(e) =>
-                      setEditingRecipe({ ...editingRecipe, name: e.target.value })
-                    }
+                    onChange={(e) => {
+                      setEditingRecipe({ ...editingRecipe, name: e.target.value });
+                      setModalError(null);
+                    }}
                     placeholder="Contoh: Kopi Susu Aren Spesial"
-                    className="w-full min-h-[44px] mt-1.5 rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                    className="w-full mt-1 rounded-xl border border-line-strong bg-surface p-2.5 text-ink focus:border-accent focus:outline-none"
                   />
                 </div>
 
                 <div>
-                  <label className="block font-semibold text-slate-800">Kategori</label>
+                  <label htmlFor="recipe-category" className="font-medium text-ink-secondary">
+                    Kategori Menu:
+                  </label>
                   <select
+                    id="recipe-category"
                     value={editingRecipe.category}
                     onChange={(e) =>
                       setEditingRecipe({
@@ -450,7 +609,7 @@ export default function RecipesView() {
                         category: e.target.value as MenuItem['category'],
                       })
                     }
-                    className="w-full min-h-[44px] mt-1.5 rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                    className="w-full mt-1 rounded-xl border border-line-strong bg-surface p-2.5 text-ink focus:border-accent focus:outline-none"
                   >
                     <option value="Signature Coffee">Signature Coffee</option>
                     <option value="Classic Coffee">Classic Coffee</option>
@@ -460,113 +619,134 @@ export default function RecipesView() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-semibold text-slate-800">Harga Jual (Rp)</label>
+                  <label htmlFor="recipe-price" className="font-medium text-ink-secondary">
+                    Harga Jual (Rp):
+                  </label>
                   <input
-                    type="number"
-                    min="0"
-                    required
+                    id="recipe-price"
+                    type="text"
+                    inputMode="numeric"
                     value={editingRecipe.price}
-                    onChange={(e) =>
-                      setEditingRecipe({
-                        ...editingRecipe,
-                        price: parseFloat(e.target.value) || 0,
-                      })
-                    }
-                    className="w-full min-h-[44px] mt-1.5 rounded-xl border border-slate-300 px-3 py-2 text-sm font-mono text-slate-900 focus:border-slate-900 focus:outline-none"
+                    onChange={(e) => {
+                      setEditingRecipe({ ...editingRecipe, price: e.target.value });
+                      setModalError(null);
+                    }}
+                    className="w-full mt-1 rounded-xl border border-line-strong bg-surface p-2.5 font-mono text-ink focus:border-accent focus:outline-none"
                   />
                 </div>
                 <div>
-                  <label className="block font-semibold text-slate-800">Deskripsi Singkat</label>
+                  <label htmlFor="recipe-desc" className="font-medium text-ink-secondary">
+                    Deskripsi Singkat:
+                  </label>
                   <input
+                    id="recipe-desc"
                     type="text"
                     value={editingRecipe.description}
                     onChange={(e) =>
-                      setEditingRecipe({
-                        ...editingRecipe,
-                        description: e.target.value,
-                      })
+                      setEditingRecipe({ ...editingRecipe, description: e.target.value })
                     }
-                    placeholder="Deskripsi singkat menu..."
-                    className="w-full min-h-[44px] mt-1.5 rounded-xl border border-slate-300 px-3 py-2 text-sm text-slate-900 focus:border-slate-900 focus:outline-none"
+                    placeholder="Deskripsi cita rasa..."
+                    className="w-full mt-1 rounded-xl border border-line-strong bg-surface p-2.5 text-ink focus:border-accent focus:outline-none"
                   />
                 </div>
               </div>
 
-              {/* Recipe Ingredients Builder */}
-              <div className="space-y-2.5 pt-2 border-t border-slate-200">
+              <div>
                 <div className="flex items-center justify-between">
-                  <label className="font-bold text-slate-900">
-                    Komposisi Bahan
+                  <label htmlFor="recipe-image" className="font-medium text-ink-secondary">
+                    URL Foto Menu (Opsional, kosongkan untuk No Image):
                   </label>
+                  {editingRecipe.imageUrl && (
+                    <button
+                      type="button"
+                      onClick={() => setEditingRecipe({ ...editingRecipe, imageUrl: '' })}
+                      className="text-[11px] text-status-danger-text hover:underline font-medium"
+                    >
+                      Hapus Foto
+                    </button>
+                  )}
+                </div>
+                <input
+                  id="recipe-image"
+                  type="url"
+                  value={editingRecipe.imageUrl}
+                  onChange={(e) =>
+                    setEditingRecipe({ ...editingRecipe, imageUrl: e.target.value })
+                  }
+                  placeholder="https://... (kosongkan jika belum ada foto)"
+                  className="w-full mt-1 rounded-xl border border-line-strong bg-surface p-2.5 text-ink focus:border-accent focus:outline-none"
+                />
+              </div>
+
+              {/* Recipe Ingredients Builder */}
+              <div className="space-y-2 pt-2 border-t border-line">
+                <div className="flex items-center justify-between">
+                  <span className="font-semibold text-ink">
+                    Formula Komposisi Resep (BOM):
+                  </span>
                   <button
                     type="button"
+                    disabled={editingRecipe.recipe.length >= ingredients.length}
                     onClick={handleAddRecipeIngredient}
-                    className="min-h-[36px] text-slate-900 font-semibold hover:underline flex items-center gap-1 text-sm"
+                    className="text-accent font-semibold hover:underline flex items-center gap-1 disabled:opacity-40 disabled:no-underline"
                   >
-                    <Plus className="h-4 w-4" aria-hidden="true" />
-                    Tambah Bahan
+                    <Plus className="h-3.5 w-3.5" />
+                    Tambah Komponen
                   </button>
                 </div>
 
-                <div className="space-y-2 max-h-52 overflow-y-auto pr-1">
+                <div className="space-y-2 max-h-48 overflow-y-auto pr-1">
                   {editingRecipe.recipe.map((item, idx) => {
                     const ing = ingredients.find((i) => i.id === item.ingredientId);
-                    const selectedInOtherRows = new Set(
-                      editingRecipe.recipe
-                        .filter((_, otherIdx) => otherIdx !== idx)
-                        .map((r) => r.ingredientId)
-                    );
                     return (
                       <div
                         key={idx}
-                        className="flex items-center gap-2 rounded-xl bg-slate-50 p-2.5 border border-slate-200"
+                        className="flex items-center gap-2 rounded-xl bg-surface-muted p-2 border border-line"
                       >
                         <select
-                          aria-label="Pilih bahan baku"
+                          aria-label={`Bahan ke-${idx + 1}`}
                           value={item.ingredientId}
-                          onChange={(e) =>
-                            handleRecipeIngredientChange(idx, e.target.value)
-                          }
-                          className="flex-1 min-h-[40px] rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm text-slate-900 bg-white focus:border-slate-900 focus:outline-none"
+                          onChange={(e) => handleRecipeIngredientChange(idx, e.target.value)}
+                          className="flex-1 rounded-lg border border-line-strong p-1.5 text-xs bg-surface text-ink focus:outline-none min-w-0"
                         >
-                          {ingredients.map((ingItem) => (
-                            <option
-                              key={ingItem.id}
-                              value={ingItem.id}
-                              disabled={selectedInOtherRows.has(ingItem.id)}
-                            >
-                              {ingItem.name} ({ingItem.unit})
-                            </option>
-                          ))}
+                          {ingredients.map((ingItem) => {
+                            const usedElsewhere = editingRecipe.recipe.some(
+                              (other, otherIdx) => otherIdx !== idx && other.ingredientId === ingItem.id
+                            );
+                            return (
+                              <option key={ingItem.id} value={ingItem.id} disabled={usedElsewhere}>
+                                {ingItem.name} ({ingItem.unit})
+                              </option>
+                            );
+                          })}
                         </select>
 
-                        <div className="flex items-center gap-1.5 w-32">
+                        <div className="flex items-center gap-1 w-24 sm:w-28 shrink-0">
                           <input
                             type="number"
-                            aria-label="Takaran bahan"
+                            aria-label={`Takaran bahan ke-${idx + 1}`}
                             min="0.001"
                             step="any"
-                            required
                             value={item.amount}
                             onChange={(e) =>
                               handleRecipeAmountChange(idx, parseFloat(e.target.value) || 0)
                             }
-                            className="w-full min-h-[40px] rounded-lg border border-slate-300 px-2.5 py-1.5 text-sm font-mono text-slate-900 bg-white focus:border-slate-900 focus:outline-none"
+                            className="w-full rounded-lg border border-line-strong p-1.5 text-xs font-mono bg-surface text-ink focus:outline-none"
                           />
-                          <span className="text-slate-700 text-xs shrink-0 font-semibold">
+                          <span className="text-ink-muted text-[11px] shrink-0 font-medium">
                             {ing?.unit || ''}
                           </span>
                         </div>
 
                         <button
                           type="button"
-                          aria-label="Hapus bahan dari resep"
                           onClick={() => handleRemoveRecipeIngredient(idx)}
-                          className="h-9 w-9 flex items-center justify-center rounded-lg text-slate-600 hover:text-rose-700 hover:bg-rose-50"
+                          aria-label={`Hapus bahan ke-${idx + 1}`}
+                          className="text-ink-muted hover:text-status-danger-text p-1 shrink-0"
                         >
-                          <Trash2 className="h-4 w-4" aria-hidden="true" />
+                          <Trash2 className="h-3.5 w-3.5" />
                         </button>
                       </div>
                     );
@@ -574,37 +754,57 @@ export default function RecipesView() {
                 </div>
               </div>
 
-              {/* Real-time Calculated HPP inside Modal */}
-              <div className="rounded-xl bg-slate-50 p-3.5 border border-slate-200 flex justify-between items-center text-sm">
-                <span className="font-semibold text-slate-800">
-                  Estimasi Total HPP:
+              <div className="rounded-xl bg-accent-soft/60 p-3 border border-accent-border flex justify-between items-center text-xs">
+                <span className="font-medium text-ink">
+                  Estimasi Total HPP Hasil Formula Resep:
                 </span>
-                <span className="font-mono font-bold text-base text-slate-900 tabular-nums">
+                <span className="font-mono font-bold text-sm text-accent">
                   Rp {calculateMenuHPP(editingRecipe.recipe).toLocaleString('id-ID')}
                 </span>
               </div>
 
-              <div className="flex items-center gap-2.5 pt-2">
+              <div className="flex items-center gap-2 pt-2">
                 <button
                   type="button"
-                  disabled={isSavingMenu}
-                  onClick={closeModal}
-                  className="w-1/2 min-h-[46px] rounded-xl border border-slate-300 py-2.5 text-sm font-semibold text-slate-700 hover:bg-slate-50 disabled:opacity-50 disabled:cursor-not-allowed"
+                  onClick={() => setIsModalOpen(false)}
+                  className="w-1/2 min-h-[44px] rounded-xl border border-line py-2.5 text-xs font-medium text-ink-secondary hover:bg-surface-hover"
                 >
                   Batal
                 </button>
                 <button
                   type="submit"
-                  disabled={isSavingMenu}
-                  className="w-1/2 min-h-[46px] rounded-xl bg-slate-900 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60 shadow-2xs"
+                  disabled={isSaving}
+                  className="w-1/2 min-h-[44px] rounded-xl bg-brand py-2.5 text-xs font-semibold text-brand-text hover:bg-brand-hover shadow-2xs flex items-center justify-center gap-1.5 disabled:opacity-60"
                 >
-                  {isSavingMenu ? 'Menyimpan...' : 'Simpan Menu & Resep'}
+                  {isSaving ? (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                      <span>Menyimpan...</span>
+                    </>
+                  ) : (
+                    <span>Simpan Menu &amp; Resep</span>
+                  )}
                 </button>
               </div>
             </form>
           </div>
         </div>
       )}
+
+      {/* DELETE MENU CONFIRM MODAL */}
+      <ConfirmModal
+        isOpen={Boolean(deleteTarget)}
+        title="Hapus Menu Minuman?"
+        description={
+          deleteTarget
+            ? `Menu "${deleteTarget.name}" akan dihapus dari katalog Resep dan Kasir POS. Riwayat transaksi terdahulu tetap aman.`
+            : ''
+        }
+        confirmLabel="Ya, Hapus Menu"
+        variant="danger"
+        onConfirm={() => void handleConfirmDeleteMenu()}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </div>
   );
 }

@@ -5,18 +5,17 @@ import { useApp } from '@/context/AppContext';
 import {
   canManageInventory,
   canResetDemoData,
-  canUseChatbot,
+  ROLE_DEFAULT_TAB,
   ROLE_LABELS,
 } from '@/lib/auth/roles';
+import ConfirmModal from '@/components/ui/ConfirmModal';
 import {
-  Coffee,
-  AlertTriangle,
   RotateCcw,
-  Sparkles,
-  Clock,
   ChevronDown,
   LogOut,
-  UserCircle2,
+  Menu,
+  X,
+  Bell,
 } from 'lucide-react';
 
 export default function Navbar() {
@@ -26,25 +25,13 @@ export default function Navbar() {
     lowStockAlerts,
     resetToDefaultData,
     setActiveTab,
+    isMobileMenuOpen,
+    setIsMobileMenuOpen,
+    pushToast,
+    updateToast,
   } = useApp();
-  const [time, setTime] = useState<string>('');
   const [showAlertMenu, setShowAlertMenu] = useState(false);
-
-  useEffect(() => {
-    const updateTime = () => {
-      const now = new Date();
-      setTime(
-        now.toLocaleTimeString('id-ID', {
-          hour: '2-digit',
-          minute: '2-digit',
-          second: '2-digit',
-        }) + ' WIB'
-      );
-    };
-    updateTime();
-    const timer = setInterval(updateTime, 1000);
-    return () => clearInterval(timer);
-  }, []);
+  const [showResetConfirm, setShowResetConfirm] = useState(false);
 
   useEffect(() => {
     if (!showAlertMenu) return;
@@ -55,178 +42,190 @@ export default function Navbar() {
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [showAlertMenu]);
 
-  const canOpenInventory = currentUser
-    ? canManageInventory(currentUser.role)
-    : false;
-  const canOpenChat = currentUser ? canUseChatbot(currentUser.role) : false;
+  const canOpenInventory = currentUser ? canManageInventory(currentUser.role) : false;
   const canReset = currentUser ? canResetDemoData(currentUser.role) : false;
 
-  const roleBadgeClass =
-    currentUser?.role === 'developer'
-      ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
-      : currentUser?.role === 'owner'
-      ? 'bg-amber-50 text-amber-800 border-amber-200'
-      : 'bg-emerald-50 text-emerald-700 border-emerald-200';
+  const handleConfirmReset = async () => {
+    setShowResetConfirm(false);
+    const toastId = pushToast({
+      status: 'processing',
+      title: 'Mereset Data Simulasi...',
+      message: 'Mengembalikan data stok, menu, dan transaksi awal.',
+    });
+    try {
+      await resetToDefaultData();
+      updateToast(toastId, {
+        status: 'success',
+        title: 'Data Simulasi Direset',
+        message: 'Seluruh data kembali ke setelan awal BeskaBean.',
+      });
+    } catch (err) {
+      updateToast(toastId, {
+        status: 'error',
+        title: 'Gagal Reset Data',
+        message: err instanceof Error ? err.message : 'Gagal mereset data demo.',
+      });
+    }
+  };
 
   return (
-    <header className="sticky top-0 z-40 flex min-h-[68px] w-full items-center justify-between border-b border-slate-200 bg-white px-4 sm:px-6 py-2">
-      {/* Brand & Outlet Info */}
-      <div className="flex items-center gap-3 min-w-0">
-        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-slate-900 text-amber-400 shadow-xs">
-          <Coffee className="h-5 w-5" aria-hidden="true" />
-        </div>
-
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            <span className="font-bold text-slate-900 tracking-tight text-lg leading-tight">
-              BeskaBean
-            </span>
-          </div>
-          <p className="text-xs sm:text-sm text-slate-600 truncate">
-            Outlet UPN Veteran Jakarta
-          </p>
-        </div>
-      </div>
-
-      {/* Center: Readable Clock */}
-      <div className="hidden xl:flex items-center gap-2 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-1.5 text-sm text-slate-700 font-mono tabular-nums">
-        <Clock className="h-4 w-4 text-slate-500" aria-hidden="true" />
-        <span>{time || 'Memuat jam...'}</span>
-      </div>
-
-      {/* Right Actions, Alerts & User Account */}
-      <div className="flex items-center gap-2">
-        {/* Low Stock Alert Dropdown */}
-        {lowStockAlerts.length > 0 && (
-          <div className="relative">
-            <button
-              type="button"
-              aria-expanded={showAlertMenu}
-              aria-haspopup="true"
-              onClick={() => setShowAlertMenu(!showAlertMenu)}
-              className="flex min-h-[40px] items-center gap-2 rounded-xl bg-rose-50 border border-rose-200 px-3.5 py-2 text-sm font-semibold text-rose-800 hover:bg-rose-100 transition"
-            >
-              <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" aria-hidden="true" />
-              <span className="hidden sm:inline">
-                {lowStockAlerts.length} Bahan Menipis
-              </span>
-              <span className="sm:hidden">{lowStockAlerts.length}</span>
-              <ChevronDown className="h-4 w-4 opacity-70" aria-hidden="true" />
-            </button>
-
-            {showAlertMenu && (
-              <div className="absolute right-0 mt-2 w-80 rounded-2xl bg-white border border-slate-200 p-4 shadow-lg z-50">
-                <div className="flex items-center justify-between pb-2.5 border-b border-slate-100">
-                  <span className="text-sm font-bold text-slate-900">
-                    Bahan Perlu Diperhatikan
-                  </span>
-                  {canOpenInventory && (
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setShowAlertMenu(false);
-                        setActiveTab('inventory');
-                      }}
-                      className="text-xs text-slate-900 font-semibold hover:underline"
-                    >
-                      Buka Stok
-                    </button>
-                  )}
-                </div>
-                <div className="mt-2.5 space-y-2 max-h-60 overflow-y-auto">
-                  {lowStockAlerts.map((ing) => (
-                    <div
-                      key={ing.id}
-                      className="rounded-xl bg-slate-50 p-2.5 text-sm border border-slate-100 flex items-center justify-between gap-2"
-                    >
-                      <div className="min-w-0">
-                        <p className="font-semibold text-slate-900 truncate">
-                          {ing.name}
-                        </p>
-                        <p className="text-xs text-slate-600 tabular-nums">
-                          Sisa: {(ing.availableStock ?? ing.stock).toLocaleString('id-ID')} {ing.unit} (Min: {ing.minStock})
-                        </p>
-                      </div>
-                      <span className="shrink-0 rounded-md bg-rose-100 px-2 py-0.5 text-xs font-semibold text-rose-800">
-                        Menipis
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-
-        {/* AI Assistant Quick Pill (Owner & Developer only) */}
-        {canOpenChat && (
+    <>
+      <header className="sticky top-0 z-50 flex h-12 w-full items-center justify-between border-b border-line bg-surface px-3 sm:px-4">
+        <div className="flex items-center gap-2.5 min-w-0">
           <button
             type="button"
-            onClick={() => setActiveTab('chat')}
-            className="flex min-h-[40px] items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-sm font-medium text-white hover:bg-slate-800 transition shadow-2xs"
+            onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}
+            className="md:hidden flex h-9 w-9 items-center justify-center rounded-lg text-ink-secondary hover:bg-surface-muted transition-colors"
+            aria-label={isMobileMenuOpen ? 'Tutup menu navigasi' : 'Buka menu navigasi'}
+            aria-expanded={isMobileMenuOpen}
           >
-            <Sparkles className="h-4 w-4 text-amber-300" aria-hidden="true" />
-            <span className="hidden sm:inline">Tanya AI</span>
+            {isMobileMenuOpen ? <X className="h-4 w-4" /> : <Menu className="h-4 w-4" />}
           </button>
-        )}
 
-        {/* Reset Demo Data Button (Developer only) */}
-        {canReset && (
           <button
             type="button"
-            onClick={async () => {
-              if (
-                confirm(
-                  'Kembalikan seluruh data simulasi ke setelan awal default BeskaBean?'
-                )
-              ) {
-                try {
-                  await resetToDefaultData();
-                } catch (err) {
-                  alert(
-                    err instanceof Error
-                      ? err.message
-                      : 'Gagal mereset data demo.'
-                  );
-                }
-              }
+            onClick={() => {
+              if (currentUser) setActiveTab(ROLE_DEFAULT_TAB[currentUser.role]);
             }}
-            title="Reset Data Simulasi (Developer)"
-            className="flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-slate-50 transition"
+            className="flex items-center gap-2.5 text-left min-w-0"
           >
-            <RotateCcw className="h-4 w-4 text-slate-500" aria-hidden="true" />
-            <span className="hidden md:inline">Reset Demo</span>
-          </button>
-        )}
-
-        {/* Current User Pill + Logout */}
-        {currentUser && (
-          <div className="flex items-center gap-2 pl-2 border-l border-slate-200">
-            <div className="hidden md:flex items-center gap-2 rounded-xl bg-slate-50 border border-slate-200 px-3 py-1.5">
-              <UserCircle2 className="h-4 w-4 text-slate-600" aria-hidden="true" />
-              <span className="text-sm font-semibold text-slate-900 max-w-[120px] truncate">
-                {currentUser.username}
+            <span className="flex h-7 w-7 items-center justify-center rounded-md bg-brand font-display text-xs font-bold text-brand-text shrink-0">
+              B
+            </span>
+            <div className="flex items-baseline gap-2 min-w-0">
+              <span className="font-display text-[15px] font-semibold tracking-tight text-ink">
+                BeskaBean
               </span>
-              <span
-                className={`rounded-md border px-2 py-0.5 text-xs font-semibold ${roleBadgeClass}`}
-              >
-                {ROLE_LABELS[currentUser.role]}
+              <span className="hidden sm:inline text-xs text-ink-muted truncate">
+                UPN Veteran Jakarta
               </span>
             </div>
+          </button>
+        </div>
 
+        <div className="flex items-center gap-2">
+          {/* Refined low-stock notification control */}
+          {lowStockAlerts.length > 0 && (
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowAlertMenu(!showAlertMenu)}
+                aria-expanded={showAlertMenu}
+                aria-label={`${lowStockAlerts.length} bahan baku menipis`}
+                className="flex items-center gap-2 rounded-lg border border-status-warning-border bg-status-warning-bg px-2.5 h-8 text-xs font-medium text-status-warning-text hover:brightness-95 transition"
+              >
+                <Bell className="h-3.5 w-3.5 shrink-0" strokeWidth={2.1} />
+                <span className="hidden sm:inline font-semibold">Stok Menipis</span>
+                <span className="inline-flex h-5 min-w-5 items-center justify-center rounded-md bg-status-warning-text px-1.5 font-mono text-[11px] font-bold text-white tabular-nums">
+                  {lowStockAlerts.length}
+                </span>
+                <ChevronDown
+                  className={`h-3.5 w-3.5 opacity-75 hidden sm:inline transition-transform duration-150 ${
+                    showAlertMenu ? 'rotate-180' : ''
+                  }`}
+                />
+              </button>
+
+              {showAlertMenu && (
+                <>
+                  <div
+                    className="fixed inset-0 z-40"
+                    onClick={() => setShowAlertMenu(false)}
+                    aria-hidden="true"
+                  />
+                  <div className="absolute right-0 mt-2 w-80 max-w-[calc(100vw-2rem)] rounded-xl bg-surface border border-line p-3.5 shadow-xl z-50">
+                    <div className="flex items-center justify-between pb-2 border-b border-line">
+                      <span className="text-xs font-semibold text-ink">
+                        Bahan di Bawah Batas Aman
+                      </span>
+                      {canOpenInventory && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setShowAlertMenu(false);
+                            setActiveTab('inventory');
+                          }}
+                          className="text-xs text-accent font-semibold hover:underline"
+                        >
+                          Kelola Stok
+                        </button>
+                      )}
+                    </div>
+                    <ul className="mt-1.5 divide-y divide-line max-h-60 overflow-y-auto">
+                      {lowStockAlerts.map((ing) => (
+                        <li
+                          key={ing.id}
+                          className="py-2 text-xs flex items-center justify-between gap-3"
+                        >
+                          <div className="min-w-0">
+                            <p className="font-medium text-ink truncate">{ing.name}</p>
+                            <p className="text-[11px] text-ink-muted font-mono tabular-nums">
+                              Sisa {ing.stock.toLocaleString('id-ID')} {ing.unit} / min {ing.minStock}
+                            </p>
+                          </div>
+                          <span className="rounded bg-status-warning-bg px-1.5 py-0.5 text-[10px] font-semibold text-status-warning-text shrink-0">
+                            Menipis
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </>
+              )}
+            </div>
+          )}
+
+          {canReset && (
             <button
               type="button"
-              onClick={() => void logout()}
-              aria-label="Keluar dari akun"
-              title="Keluar dari akun"
-              className="flex min-h-[40px] items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-medium text-slate-700 hover:bg-rose-50 hover:text-rose-800 hover:border-rose-200 transition"
+              onClick={() => setShowResetConfirm(true)}
+              title="Reset Data Simulasi"
+              aria-label="Reset Data Simulasi"
+              className="flex items-center gap-1.5 rounded-lg px-2.5 h-8 text-xs font-medium text-ink-secondary hover:bg-surface-muted hover:text-ink transition-colors"
             >
-              <LogOut className="h-4 w-4" aria-hidden="true" />
-              <span className="hidden sm:inline">Keluar</span>
+              <RotateCcw className="h-3.5 w-3.5" />
+              <span className="hidden lg:inline">Reset</span>
             </button>
-          </div>
-        )}
-      </div>
-    </header>
+          )}
+
+          {currentUser && (
+            <div className="flex items-center gap-2 pl-2.5 border-l border-line">
+              <div className="hidden md:flex items-center gap-2 rounded-lg bg-surface-muted/70 pl-1.5 pr-2.5 h-8">
+                <span className="flex h-5 w-5 items-center justify-center rounded-md bg-brand text-[10px] font-bold uppercase text-brand-text shrink-0">
+                  {currentUser.username.charAt(0)}
+                </span>
+                <span className="text-xs font-semibold text-ink max-w-[96px] truncate">
+                  {currentUser.username}
+                </span>
+                <span className="rounded bg-surface border border-line px-1.5 py-0.5 text-[10px] font-semibold text-ink-secondary leading-none">
+                  {ROLE_LABELS[currentUser.role]}
+                </span>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => void logout()}
+                title="Keluar dari akun"
+                aria-label="Keluar dari akun"
+                className="flex items-center gap-1.5 rounded-lg border border-line bg-surface px-2.5 h-8 text-xs font-medium text-ink-secondary hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger-text transition-colors"
+              >
+                <LogOut className="h-3.5 w-3.5" />
+                <span className="hidden sm:inline">Keluar</span>
+              </button>
+            </div>
+          )}
+        </div>
+      </header>
+
+      <ConfirmModal
+        isOpen={showResetConfirm}
+        title="Reset Data Simulasi?"
+        description="Kembalikan seluruh data stok, menu, dan riwayat transaksi di PostgreSQL Supabase ke data awal default BeskaBean?"
+        confirmLabel="Ya, Reset Data"
+        variant="primary"
+        onConfirm={() => void handleConfirmReset()}
+        onCancel={() => setShowResetConfirm(false)}
+      />
+    </>
   );
 }

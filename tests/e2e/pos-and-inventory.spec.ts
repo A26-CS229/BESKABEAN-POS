@@ -4,7 +4,7 @@ async function loginAs(page: Page, username: string, password: string) {
   await page.goto("/login", { waitUntil: "networkidle" });
   await page.getByLabel("Username", { exact: true }).fill(username);
   await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Masuk", exact: true }).click();
+  await page.getByRole("button", { name: /Masuk( ke Sistem)?/i }).click();
   await expect(page).toHaveURL(/\/$/);
 }
 
@@ -14,12 +14,13 @@ test.describe("POS Checkout, Idempotency & Core Operational Flows", () => {
   }) => {
     await loginAs(page, "kasir", process.env.SEED_KASIR_PASSWORD ?? "kasir123");
 
-    await expect(page.getByPlaceholder("Cari menu kopi atau makanan...")).toBeVisible({
+    await expect(page.getByPlaceholder(/Cari menu/i)).toBeVisible({
       timeout: 15_000,
     });
 
     // Click the first enabled menu card in POS grid
     const firstMenuButton = page
+      .getByRole("region", { name: "Katalog menu" })
       .locator("button:not([disabled])")
       .filter({ hasText: /Rp\s/ })
       .first();
@@ -27,14 +28,16 @@ test.describe("POS Checkout, Idempotency & Core Operational Flows", () => {
     await firstMenuButton.click();
 
     // Charge order
-    const chargeButton = page.getByRole("button", { name: /Charge Rp/i });
+    const chargeButton = page.getByRole("button", { name: /Bayar (QRIS|Tunai|Transfer)/i });
     await expect(chargeButton).toBeVisible();
     await chargeButton.click();
 
     await expect(
-      page.getByRole("heading", { name: /Transaksi Sukses & Stok Terpotong/i })
+      page.getByRole("heading", { name: /Pembayaran diterima/i })
     ).toBeVisible({ timeout: 15_000 });
-    await page.getByRole("button", { name: /Tutup & Lanjut Pesanan Baru/i }).click();
+    await expect(page.getByRole("button", { name: /Cetak Struk/i })).toBeVisible();
+    await expect(page.getByRole("button", { name: /Salin WA/i })).toBeVisible();
+    await page.getByRole("button", { name: /Pesanan Baru/i }).click();
   });
 
   test("POST /api/orders enforces Idempotency-Key replay and rejects excessive stock demand", async ({

@@ -116,4 +116,12 @@ export interface ChatMessage {
   sender: 'user' | 'assistant';
   text: string;
   timestamp: string;
+  status?: 'sent' | 'error';
+}
+
+export interface ToastNotification {
+  id: string;
+  status: 'processing' | 'success' | 'error' | 'info';
+  title: string;
+  message?: string;
 }

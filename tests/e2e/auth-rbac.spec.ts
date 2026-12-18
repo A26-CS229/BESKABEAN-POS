@@ -4,14 +4,14 @@ async function loginAs(page: Page, username: string, password: string) {
   await page.goto("/login", { waitUntil: "networkidle" });
   await page.getByLabel("Username", { exact: true }).fill(username);
   await page.getByLabel("Password", { exact: true }).fill(password);
-  await page.getByRole("button", { name: "Masuk", exact: true }).click();
+  await page.getByRole("button", { name: /Masuk( ke Sistem)?/i }).click();
 }
 
 test.describe("Auth & RBAC Smoke Suite (Single Coffee Shop)", () => {
   test("redirects unauthenticated visitors from / to /login", async ({ page }) => {
     await page.goto("/");
     await expect(page).toHaveURL(/\/login/);
-    await expect(page.getByRole("heading", { name: "Masuk ke Akun Anda" })).toBeVisible();
+    await expect(page.getByRole("heading", { name: /Selamat Datang|Masuk ke Akun Anda/i })).toBeVisible();
   });
 
   test("rejects invalid credentials with visible error alert", async ({ page }) => {
@@ -25,14 +25,14 @@ test.describe("Auth & RBAC Smoke Suite (Single Coffee Shop)", () => {
     await expect(page).toHaveURL(/\/$/);
 
     // Kasir sees POS view & search input
-    await expect(page.getByPlaceholder("Cari menu kopi atau makanan...")).toBeVisible({
+    await expect(page.getByPlaceholder(/Cari menu/i)).toBeVisible({
       timeout: 15_000,
     });
 
     // Owner-only tabs must not be visible in sidebar
-    await expect(page.getByRole("button", { name: /Stok Bahan|Inventori/i })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Stok|Inventori/i })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /Prediksi|Forecast/i })).toHaveCount(0);
-    await expect(page.getByRole("button", { name: /Chatbot|Asisten AI/i })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /Chatbot|Asisten/i })).toHaveCount(0);
   });
 
   test("Owner accesses Dashboard, Inventory, Forecast, and Chat without POS tab", async ({
@@ -42,7 +42,7 @@ test.describe("Auth & RBAC Smoke Suite (Single Coffee Shop)", () => {
     await expect(page).toHaveURL(/\/$/);
 
     // Owner must not have POS cashier tab
-    await expect(page.getByRole("button", { name: /^Kasir POS$/i })).toHaveCount(0);
+    await expect(page.getByRole("button", { name: /^Kasir( POS)?$/i })).toHaveCount(0);
 
     // API guard check: Owner calling POST /api/orders must be rejected with 403
     const orderRes = await page.request.post("/api/orders", {

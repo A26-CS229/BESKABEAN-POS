@@ -18,6 +18,7 @@ import {
 import ProductionCapacityTab from '@/components/forecast/ProductionCapacityTab';
 import {
   TrendingUp,
+  Sparkles,
   AlertTriangle,
   CheckCircle2,
   Copy,
@@ -101,7 +102,7 @@ function buildSupplierGroups(items: HybridForecastItem[]): SupplierOrderGroup[] 
       const supplierName = sorted[0]?.supplierName ?? supplierId;
       const deliverySchedule = sorted[0]?.deliverySchedule ?? 'Senin & Kamis 07:15 WIB';
       const lines = [
-        `*PURCHASE ORDER - ${supplierName.toUpperCase()}*`,
+        `*PURCHASE ORDER — ${supplierName.toUpperCase()}*`,
         'Outlet: BeskaBean Coffee Roastery Cabang UPN Veteran Jakarta',
         `Jadwal Kirim: ${deliverySchedule}`,
         '',
@@ -134,7 +135,7 @@ function buildSupplierGroups(items: HybridForecastItem[]): SupplierOrderGroup[] 
 type ForecastMainTab = 'stock' | 'production' | 'po';
 
 export default function ForecastView() {
-  const { ingredients, getAIForecasts, setActiveTab } = useApp();
+  const { ingredients, getAIForecasts, setActiveTab, pushToast } = useApp();
 
   const [hybridForecast, setHybridForecast] = useState<HybridForecastResponse | null>(null);
   const [isForecastLoading, setIsForecastLoading] = useState<boolean>(true);
@@ -221,13 +222,13 @@ export default function ForecastView() {
   useEffect(() => {
     if (!isSupplierModalOpen) return;
     const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') {
+      if (event.key === 'Escape' && !isSavingSupplier) {
         setIsSupplierModalOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, [isSupplierModalOpen]);
+  }, [isSupplierModalOpen, isSavingSupplier]);
 
   const [supplierForm, setSupplierForm] = useState<{
     supplier_id: string;
@@ -452,7 +453,11 @@ export default function ForecastView() {
       setCopiedKey(key);
       setTimeout(() => setCopiedKey(null), 2500);
     } catch {
-      alert('Gagal menyalin teks ke clipboard. Silakan salin secara manual.');
+      pushToast({
+        status: 'error',
+        title: 'Gagal Menyalin',
+        message: 'Gagal menyalin teks ke clipboard. Silakan salin secara manual.',
+      });
     }
   };
 
@@ -462,8 +467,8 @@ export default function ForecastView() {
       .map((s) => s.whatsappDraft)
       .join('\n\n────────────────────────\n\n');
 
-    const header = `*REKAP RENCANA BELANJA BAHAN - BESKABEAN UPN JAKARTA*\nTanggal: ${new Date().toLocaleDateString('id-ID')}\nTotal Estimasi PO: ${formatRp(totalPoRp)}\n\n`;
-    handleCopyText(header + (sections || 'Seluruh stok bahan baku aman.'), 'all');
+    const header = `*REKAP RENCANA BELANJA BAHAN — BESKABEAN UPN JAKARTA*\nTanggal: ${new Date().toLocaleDateString('id-ID')}\nTotal Estimasi PO: ${formatRp(totalPoRp)}\n\n`;
+    void handleCopyText(header + (sections || 'Seluruh stok bahan baku aman.'), 'all');
   };
 
   const handleOpenSupplierModal = () => {
@@ -507,6 +512,7 @@ export default function ForecastView() {
 
   const handleSaveSupplier = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSavingSupplier) return;
     setSupplierError(null);
     setSupplierFeedback(null);
     setIsSavingSupplier(true);
@@ -602,30 +608,30 @@ export default function ForecastView() {
   const renderUrgencyBadge = (urgency: HybridForecastItem['urgency']) => {
     if (urgency === 'emergency') {
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2.5 py-0.5 text-xs font-bold text-rose-800 border border-rose-300">
-          <AlertTriangle className="h-3.5 w-3.5" />
+        <span className="inline-flex items-center gap-1 rounded-full bg-rose-100 px-2 py-0.5 text-[10px] font-bold text-rose-800 border border-rose-300">
+          <AlertTriangle className="h-3 w-3" />
           Darurat
         </span>
       );
     }
     if (urgency === 'critical') {
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2.5 py-0.5 text-xs font-semibold text-orange-800 border border-orange-200">
-          <AlertTriangle className="h-3.5 w-3.5" />
+        <span className="inline-flex items-center gap-1 rounded-full bg-orange-50 px-2 py-0.5 text-[10px] font-semibold text-orange-700 border border-orange-200">
+          <AlertTriangle className="h-3 w-3" />
           Segera Pesan
         </span>
       );
     }
     if (urgency === 'warning') {
       return (
-        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-800 border border-amber-200">
+        <span className="inline-flex items-center gap-1 rounded-full bg-amber-50 px-2 py-0.5 text-[10px] font-medium text-amber-700 border border-amber-200">
           Jadwal Rutin
         </span>
       );
     }
     return (
-      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-0.5 text-xs font-semibold text-emerald-700 border border-emerald-200">
-        <CheckCircle2 className="h-3.5 w-3.5" />
+      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 border border-emerald-200">
+        <CheckCircle2 className="h-3 w-3" />
         Aman
       </span>
     );
@@ -636,36 +642,39 @@ export default function ForecastView() {
       {/* 1. HEADER GLOBAL RINGKAS */}
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-slate-900 tracking-tight">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="rounded-md bg-brand px-2 py-0.5 text-[10px] font-semibold text-amber-300 uppercase flex items-center gap-1">
+              <Sparkles className="h-3 w-3" />
+              Prediksi Pasokan &amp; Produksi
+            </span>
+            {accuracyDisplayPct != null && (
+              <span className="rounded-md bg-emerald-50 border border-emerald-200 px-2 py-0.5 text-[10px] font-semibold text-emerald-700 flex items-center gap-1">
+                <ShieldCheck className="h-3 w-3" />
+                Akurasi Prediksi ~{accuracyDisplayPct}%
+              </span>
+            )}
+            {hybridForecast?.forecastReferenceDate && (
+              <span className="text-[11px] text-ink-muted">
+                Basis data: {hybridForecast.forecastReferenceDate}
+              </span>
+            )}
+          </div>
+          <h2 className="text-xl font-bold text-ink tracking-tight mt-1.5">
             Rencana Restock, Kapasitas Produksi &amp; Draft PO
           </h2>
-          <p className="text-sm text-slate-600 mt-0.5">
-            Pantau ketahanan bahan, cek kapasitas porsi menu, dan salin draft PO per pemasok.
+          <p className="text-xs text-ink-muted">
+            Pantau ketahanan bahan, cek kapasitas porsi menu dari stok saat ini, dan salin draft PO
+            per pemasok.
           </p>
-          {(accuracyDisplayPct != null || hybridForecast?.forecastReferenceDate) && (
-            <div className="flex flex-wrap items-center gap-2.5 mt-2">
-              {accuracyDisplayPct != null && (
-                <span className="rounded-md bg-emerald-50 border border-emerald-200 px-2.5 py-0.5 text-xs font-semibold text-emerald-800 inline-flex items-center gap-1">
-                  <ShieldCheck className="h-3.5 w-3.5" />
-                  Akurasi Prediksi ~{accuracyDisplayPct}%
-                </span>
-              )}
-              {hybridForecast?.forecastReferenceDate && (
-                <span className="text-xs text-slate-600">
-                  Basis data: {hybridForecast.forecastReferenceDate}
-                </span>
-              )}
-            </div>
-          )}
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={handleOpenSupplierModal}
-            className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 min-h-[42px] text-sm font-semibold text-slate-700 hover:bg-slate-50 transition"
+            className="flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-2 text-xs font-semibold text-ink-secondary hover:bg-surface-muted/60 transition"
           >
-            <Settings2 className="h-4 w-4 text-slate-600" />
+            <Settings2 className="h-3.5 w-3.5 text-ink-muted" />
             <span>Pemasok &amp; MOQ ({suppliers.length})</span>
           </button>
 
@@ -673,25 +682,25 @@ export default function ForecastView() {
             type="button"
             onClick={() => void refreshForecast()}
             disabled={isForecastLoading}
-            className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3.5 py-2.5 min-h-[42px] text-sm font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60 transition"
+            className="flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-2 text-xs font-medium text-ink-secondary hover:bg-surface-muted/60 disabled:opacity-60 transition"
           >
-            <RefreshCw className={`h-4 w-4 ${isForecastLoading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-3.5 w-3.5 ${isForecastLoading ? 'animate-spin' : ''}`} />
             <span>Perbarui</span>
           </button>
 
           <button
             type="button"
             onClick={handleCopyAllOrders}
-            className="flex items-center gap-1.5 rounded-xl bg-slate-900 px-4 py-2.5 min-h-[42px] text-sm font-semibold text-white hover:bg-slate-800 transition shadow-2xs"
+            className="flex items-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover transition "
           >
             {copiedKey === 'all' ? (
               <>
-                <Check className="h-4 w-4 text-emerald-400" />
+                <Check className="h-3.5 w-3.5 text-emerald-400" />
                 <span>Rekap PO Tersalin!</span>
               </>
             ) : (
               <>
-                <Copy className="h-4 w-4" />
+                <Copy className="h-3.5 w-3.5" />
                 <span>Salin Rekap PO</span>
               </>
             )}
@@ -703,38 +712,38 @@ export default function ForecastView() {
       {forecastError && (
         <div
           role="alert"
-          className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-900 flex items-center justify-between gap-3"
+          className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800 flex items-center justify-between gap-2"
         >
-          <span>{forecastError}. Menampilkan estimasi cadangan sementara.</span>
+          <span>{forecastError} — menampilkan estimasi cadangan sementara.</span>
           <button
             type="button"
             onClick={() => void refreshForecast()}
-            className="shrink-0 rounded-lg bg-amber-700 px-3 py-1.5 min-h-[36px] text-xs font-semibold text-white hover:bg-amber-800"
+            className="shrink-0 rounded-lg bg-amber-700 px-2.5 py-1 text-[11px] font-semibold text-white hover:bg-amber-800"
           >
             Coba Lagi
           </button>
         </div>
       )}
 
-      {/* 2. 3 TAB UTAMA SEJAJAR (TANPA SUB-TAB - 1 TAB = 1 KONTEKS) */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xs">
+      {/* 2. 3 TAB UTAMA SEJAJAR (TANPA SUB-TAB — 1 TAB = 1 KONTEKS) */}
+      <div className="rounded-lg border border-line bg-white p-1.5 ">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
           <button
             type="button"
             onClick={() => setMainTab('stock')}
-            className={`flex items-center justify-between gap-2 rounded-xl px-4 py-3 text-left transition ${
+            className={`flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-left transition ${
               mainTab === 'stock'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900'
+                ? 'bg-brand text-white '
+                : 'text-ink-secondary hover:bg-surface-muted/60 hover:text-ink'
             }`}
           >
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
               <Boxes className="h-4 w-4 shrink-0" />
               <div className="min-w-0">
-                <p className="text-sm font-bold truncate">Stok &amp; Restock</p>
+                <p className="text-xs font-bold truncate">Stok &amp; Restock</p>
                 <p
-                  className={`text-xs truncate ${
-                    mainTab === 'stock' ? 'text-slate-200' : 'text-slate-600'
+                  className={`text-[10px] truncate ${
+                    mainTab === 'stock' ? 'text-brand-text/75' : 'text-ink-muted'
                   }`}
                 >
                   Ketahanan bahan &amp; saran order
@@ -743,7 +752,7 @@ export default function ForecastView() {
             </div>
             {emergencyCount + criticalCount > 0 && (
               <span
-                className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
                   mainTab === 'stock'
                     ? 'bg-rose-500 text-white'
                     : 'bg-rose-50 text-rose-700 border border-rose-200'
@@ -757,19 +766,19 @@ export default function ForecastView() {
           <button
             type="button"
             onClick={() => setMainTab('production')}
-            className={`flex items-center justify-between gap-2 rounded-xl px-4 py-3 text-left transition ${
+            className={`flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-left transition ${
               mainTab === 'production'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900'
+                ? 'bg-brand text-white '
+                : 'text-ink-secondary hover:bg-surface-muted/60 hover:text-ink'
             }`}
           >
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
               <Coffee className="h-4 w-4 shrink-0" />
               <div className="min-w-0">
-                <p className="text-sm font-bold truncate">Kapasitas Produksi</p>
+                <p className="text-xs font-bold truncate">Kapasitas Produksi</p>
                 <p
-                  className={`text-xs truncate ${
-                    mainTab === 'production' ? 'text-slate-200' : 'text-slate-600'
+                  className={`text-[10px] truncate ${
+                    mainTab === 'production' ? 'text-brand-text/75' : 'text-ink-muted'
                   }`}
                 >
                   Porsi produk &amp; bahan pembatas
@@ -778,10 +787,10 @@ export default function ForecastView() {
             </div>
             {productionCapacity && (
               <span
-                className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold font-mono ${
+                className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold font-mono ${
                   mainTab === 'production'
                     ? 'bg-amber-400 text-slate-950'
-                    : 'bg-slate-100 text-slate-700'
+                    : 'bg-surface-muted text-ink-secondary'
                 }`}
               >
                 {productionCapacity.summary.totalRealisticPortionsCurrent} porsi
@@ -792,19 +801,19 @@ export default function ForecastView() {
           <button
             type="button"
             onClick={() => setMainTab('po')}
-            className={`flex items-center justify-between gap-2 rounded-xl px-4 py-3 text-left transition ${
+            className={`flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-left transition ${
               mainTab === 'po'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'text-slate-700 hover:bg-slate-50 hover:text-slate-900'
+                ? 'bg-brand text-white '
+                : 'text-ink-secondary hover:bg-surface-muted/60 hover:text-ink'
             }`}
           >
-            <div className="flex items-center gap-2.5 min-w-0">
+            <div className="flex items-center gap-2 min-w-0">
               <Truck className="h-4 w-4 shrink-0" />
               <div className="min-w-0">
-                <p className="text-sm font-bold truncate">Draft PO Pemasok</p>
+                <p className="text-xs font-bold truncate">Draft PO Pemasok</p>
                 <p
-                  className={`text-xs truncate ${
-                    mainTab === 'po' ? 'text-slate-200' : 'text-slate-600'
+                  className={`text-[10px] truncate ${
+                    mainTab === 'po' ? 'text-brand-text/75' : 'text-ink-muted'
                   }`}
                 >
                   Alokasi belanja &amp; kirim WA PO
@@ -812,10 +821,10 @@ export default function ForecastView() {
               </div>
             </div>
             <span
-              className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${
+              className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
                 mainTab === 'po'
                   ? 'bg-white/20 text-white'
-                  : 'bg-slate-100 text-slate-700'
+                  : 'bg-surface-muted text-ink-secondary'
               }`}
             >
               {suppliersNeedingOrderCount} pemasok
@@ -828,65 +837,65 @@ export default function ForecastView() {
       {/* TAB 1: STOK & RESTOCK (4 KPI + GRAFIK RUNWAY + 1 TABEL DATAR RINGKAS) */}
       {/* =================================================================== */}
       {mainTab === 'stock' && (
-        <div className="space-y-5">
+        <div className="space-y-4">
           {/* 4 KPI Ringkas Stok */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-            <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-4 text-rose-950 shadow-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wide text-rose-800">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className="rounded-lg border border-rose-200 bg-rose-50/70 p-4 text-rose-950 ">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-rose-700">
                   Pesan Darurat
                 </span>
-                <AlertTriangle className="h-4 w-4 text-rose-600 shrink-0" />
+                <AlertTriangle className="h-4 w-4 text-rose-600" />
               </div>
-              <h3 className="text-2xl font-bold text-rose-900 mt-2">{emergencyCount} Bahan</h3>
-              <p className="text-xs text-rose-800 mt-1 truncate">
+              <h3 className="text-2xl font-bold text-rose-900 mt-1.5">{emergencyCount} Bahan</h3>
+              <p className="text-[11px] text-rose-700 mt-0.5 truncate">
                 Di bawah batas darurat; pesan segera.
               </p>
             </div>
 
-            <div className="rounded-2xl border border-orange-200 bg-orange-50/70 p-4 text-orange-950 shadow-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wide text-orange-900">
+            <div className="rounded-lg border border-orange-200 bg-orange-50/70 p-4 text-orange-950 ">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-orange-800">
                   Segera Masuk PO
                 </span>
-                <TrendingUp className="h-4 w-4 text-orange-600 shrink-0" />
+                <TrendingUp className="h-4 w-4 text-orange-600" />
               </div>
-              <h3 className="text-2xl font-bold text-orange-900 mt-2">{criticalCount} Bahan</h3>
-              <p className="text-xs text-orange-900 mt-1 truncate">
+              <h3 className="text-2xl font-bold text-orange-900 mt-1.5">{criticalCount} Bahan</h3>
+              <p className="text-[11px] text-orange-800 mt-0.5 truncate">
                 Wajib masuk jadwal Senin / Kamis 07:15.
               </p>
             </div>
 
-            <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-amber-950 shadow-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wide text-amber-900">
+            <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-4 text-amber-950 ">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-800">
                   Rutin / Aman
                 </span>
-                <CheckCircle2 className="h-4 w-4 text-amber-600 shrink-0" />
+                <CheckCircle2 className="h-4 w-4 text-amber-600" />
               </div>
-              <h3 className="text-2xl font-bold text-amber-900 mt-2">
+              <h3 className="text-2xl font-bold text-amber-900 mt-1.5">
                 {warningCount} Rutin &bull; {safeCount} Aman
               </h3>
-              <p className="text-xs text-amber-900 mt-1 truncate">
+              <p className="text-[11px] text-amber-800 mt-0.5 truncate">
                 Terkendali &amp; aman dari kedaluwarsa.
               </p>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-slate-900 p-4 text-white shadow-xs">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wide text-slate-200">
+            <div className="rounded-lg border border-line bg-brand p-4 text-white ">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-brand-text/75">
                   Estimasi Belanja PO
                 </span>
-                <Truck className="h-4 w-4 text-amber-300 shrink-0" />
+                <Truck className="h-4 w-4 text-amber-300" />
               </div>
-              <h3 className="text-2xl font-bold text-white mt-2">{formatRp(totalPoRp)}</h3>
-              <p className="text-xs text-emerald-300 mt-1 truncate">
+              <h3 className="text-2xl font-bold text-white mt-1.5">{formatRp(totalPoRp)}</h3>
+              <p className="text-[11px] text-emerald-300 mt-0.5 truncate">
                 Hemat kelebihan stok ~{formatRp(overstockSavingsRp)}
               </p>
             </div>
           </div>
 
-          {/* Grid Visualisasi Utama 7:5 - Hero Predictive Time-Series (Kiri) + Compact Triage (Kanan) */}
+          {/* Grid Visualisasi Utama 7:5 — Hero Predictive Time-Series (Kiri) + Compact Triage (Kanan) */}
           <div className="grid grid-cols-1 xl:grid-cols-12 gap-4">
             <div className="xl:col-span-7">
               <PredictiveTimeSeriesChart
@@ -906,31 +915,31 @@ export default function ForecastView() {
           </div>
 
           {/* 1 Tabel Datar 10 Bahan (Diurutkan Criticality + Badge Kategori + Filter Pill) */}
-          <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-            <div className="p-4 border-b border-slate-100 bg-slate-50/80 flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+          <div className="rounded-lg border border-line bg-white  overflow-hidden">
+            <div className="p-3.5 border-b border-slate-100 bg-surface-muted/70 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-sm font-bold text-slate-900">
+                <h3 className="text-xs font-bold text-ink">
                   Daftar Bahan Baku ({sortedFilteredForecasts.length})
                 </h3>
                 <button
                   type="button"
                   onClick={() => setOnlyNeedsOrder((v) => !v)}
-                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1.5 min-h-[36px] text-xs font-semibold transition ${
+                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
                     onlyNeedsOrder
-                      ? 'border-slate-900 bg-slate-900 text-white'
-                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                      ? 'border-slate-900 bg-brand text-white'
+                      : 'border-line bg-white text-ink-secondary hover:bg-surface-muted'
                   }`}
                 >
-                  <Filter className="h-3.5 w-3.5" />
+                  <Filter className="h-3 w-3" />
                   <span>Hanya perlu dipesan</span>
                 </button>
                 {expandedIds.size > 0 && (
                   <button
                     type="button"
                     onClick={() => setExpandedIds(new Set())}
-                    className="inline-flex items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 min-h-[36px] text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                    className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-2.5 py-1 text-[11px] font-medium text-ink-muted hover:bg-surface-muted hover:text-slate-800"
                   >
-                    <ChevronUp className="h-3.5 w-3.5" />
+                    <ChevronUp className="h-3 w-3" />
                     <span>Tutup Detail ({expandedIds.size})</span>
                   </button>
                 )}
@@ -940,10 +949,10 @@ export default function ForecastView() {
                 <button
                   type="button"
                   onClick={() => setSelectedCategory('all')}
-                  className={`shrink-0 rounded-lg px-3 py-1.5 min-h-[36px] text-xs font-semibold transition ${
+                  className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
                     selectedCategory === 'all'
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                      ? 'bg-brand text-white'
+                      : 'bg-white border border-line text-ink-secondary hover:bg-surface-muted'
                   }`}
                 >
                   Semua ({forecasts.length})
@@ -954,10 +963,10 @@ export default function ForecastView() {
                       key={cat}
                       type="button"
                       onClick={() => setSelectedCategory(cat)}
-                      className={`shrink-0 rounded-lg px-3 py-1.5 min-h-[36px] text-xs font-semibold transition ${
+                      className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
                         selectedCategory === cat
-                          ? 'bg-slate-900 text-white'
-                          : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-100'
+                          ? 'bg-brand text-white'
+                          : 'bg-white border border-line text-ink-secondary hover:bg-surface-muted'
                       }`}
                     >
                       {CATEGORY_SHORT_LABELS[cat] ?? cat}
@@ -968,19 +977,19 @@ export default function ForecastView() {
             </div>
 
             {sortedFilteredForecasts.length === 0 ? (
-              <div className="p-8 text-center text-sm text-slate-600">
+              <div className="p-8 text-center text-xs text-ink-muted">
                 Tidak ada bahan baku yang sesuai dengan filter saat ini.
               </div>
             ) : (
               <div className="overflow-x-auto">
-                <table className="w-full text-left text-sm">
+                <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="bg-white border-b border-slate-100 text-slate-600 font-semibold uppercase tracking-wide text-xs">
-                      <th className="py-3 px-4">Bahan Baku &amp; Kategori</th>
-                      <th className="py-3 px-3">Stok Siap</th>
-                      <th className="py-3 px-3">Estimasi Habis</th>
-                      <th className="py-3 px-3">Saran Order &amp; Biaya</th>
-                      <th className="py-3 px-4 text-right">Status &amp; Detail</th>
+                    <tr className="bg-white border-b border-slate-100 text-ink-muted font-semibold uppercase tracking-wider text-[10px]">
+                      <th className="py-2.5 px-4">Bahan Baku &amp; Kategori</th>
+                      <th className="py-2.5 px-3">Stok Siap</th>
+                      <th className="py-2.5 px-3">Estimasi Habis</th>
+                      <th className="py-2.5 px-3">Saran Order &amp; Biaya</th>
+                      <th className="py-2.5 px-4 text-right">Status &amp; Detail</th>
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
@@ -993,7 +1002,7 @@ export default function ForecastView() {
                         Math.max(4, (f.availableStock / ropTarget) * 100)
                       );
                       const willRunOutBeforeDelivery =
-                        f.daysUntilDepleted <= f.supplierLeadTimeDays;
+                        f.avgDailyUsage > 0 && f.daysUntilDepleted <= f.supplierLeadTimeDays;
 
                       return (
                         <React.Fragment key={f.ingredientId}>
@@ -1004,21 +1013,21 @@ export default function ForecastView() {
                               isHighlighted
                                 ? 'bg-amber-50/90'
                                 : isExpanded
-                                ? 'bg-slate-50/90'
-                                : 'hover:bg-slate-50/70'
+                                ? 'bg-surface-muted/80'
+                                : 'hover:bg-surface-muted/60'
                             }`}
                           >
-                            <td className="py-3.5 px-4">
-                              <div className="flex flex-wrap items-center gap-2">
-                                <span className="font-semibold text-slate-900">
+                            <td className="py-3 px-4">
+                              <div className="flex flex-wrap items-center gap-1.5">
+                                <span className="font-semibold text-ink">
                                   {f.ingredientName}
                                 </span>
-                                <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+                                <span className="rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-ink-secondary">
                                   {CATEGORY_SHORT_LABELS[f.category] ?? f.category}
                                 </span>
                                 {(f.shelfLifeCapped || f.overstockRiskNote) && (
                                   <span
-                                    className="rounded bg-amber-100 px-2 py-0.5 text-xs font-semibold text-amber-900"
+                                    className="rounded bg-amber-100 px-1.5 py-0.5 text-[9px] font-semibold text-amber-800"
                                     title={f.overstockRiskNote ?? 'Dibatasi umur simpan'}
                                   >
                                     Anti-Basi
@@ -1027,12 +1036,12 @@ export default function ForecastView() {
                               </div>
                             </td>
 
-                            <td className="py-3.5 px-3">
-                              <div className="min-w-[115px] max-w-[165px]">
-                                <span className="font-mono font-bold text-slate-900">
+                            <td className="py-3 px-3">
+                              <div className="min-w-[110px] max-w-[160px]">
+                                <span className="font-mono font-bold text-slate-800">
                                   {f.availableStock.toLocaleString('id-ID')} {f.unit}
                                 </span>
-                                <div className="mt-1.5 h-2 w-full rounded-full bg-slate-100 overflow-hidden">
+                                <div className="mt-1 h-1.5 w-full rounded-full bg-surface-muted overflow-hidden">
                                   <div
                                     className={`h-full rounded-full ${
                                       f.urgency === 'emergency'
@@ -1049,12 +1058,12 @@ export default function ForecastView() {
                               </div>
                             </td>
 
-                            <td className="py-3.5 px-3">
-                              <div className="flex flex-wrap items-center gap-1.5">
+                            <td className="py-3 px-3">
+                              <div className="flex items-center gap-1.5">
                                 <span
                                   className={`font-mono font-bold ${
                                     f.urgency === 'emergency'
-                                      ? 'text-rose-700'
+                                      ? 'text-rose-600'
                                       : f.urgency === 'critical'
                                       ? 'text-orange-700'
                                       : f.urgency === 'warning'
@@ -1069,29 +1078,29 @@ export default function ForecastView() {
                                       : `~${f.daysUntilDepleted} Hari`}
                                 </span>
                                 {willRunOutBeforeDelivery && (
-                                  <span className="rounded bg-rose-50 border border-rose-200 px-2 py-0.5 text-xs font-semibold text-rose-700">
+                                  <span className="rounded bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-[9px] font-semibold text-rose-700">
                                     &le; kirim
                                   </span>
                                 )}
                               </div>
                             </td>
 
-                            <td className="py-3.5 px-3 font-mono">
+                            <td className="py-3 px-3 font-mono">
                               {f.recommendedRestockQty > 0 ? (
                                 <div className="flex flex-wrap items-baseline gap-x-2">
-                                  <span className="font-bold text-slate-900">
+                                  <span className="font-bold text-ink">
                                     +{f.recommendedRestockQty.toLocaleString('id-ID')} {f.unit}
                                   </span>
-                                  <span className="text-xs text-slate-600">
+                                  <span className="text-[11px] text-ink-muted">
                                     {formatRp(f.estimatedPoCostRp)}
                                   </span>
                                 </div>
                               ) : (
-                                <span className="text-slate-500 font-normal">Cukup</span>
+                                <span className="text-ink-muted font-normal">Cukup</span>
                               )}
                             </td>
 
-                            <td className="py-3.5 px-4">
+                            <td className="py-3 px-4">
                               <div className="flex items-center justify-end gap-2">
                                 {renderUrgencyBadge(f.urgency)}
                                 <button
@@ -1101,86 +1110,86 @@ export default function ForecastView() {
                                     toggleExpandRow(f.ingredientId);
                                   }}
                                   aria-expanded={isExpanded}
-                                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 min-h-[34px] text-xs font-semibold transition ${
+                                  className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-semibold transition ${
                                     isExpanded
-                                      ? 'border-slate-900 bg-slate-900 text-white'
-                                      : 'border-slate-200 bg-white text-slate-700 hover:bg-slate-100'
+                                      ? 'border-slate-900 bg-brand text-white'
+                                      : 'border-line bg-white text-ink-secondary hover:bg-surface-muted'
                                   }`}
                                 >
                                   <span>{isExpanded ? 'Tutup' : 'Detail'}</span>
                                   {isExpanded ? (
-                                    <ChevronUp className="h-3.5 w-3.5" />
+                                    <ChevronUp className="h-3 w-3" />
                                   ) : (
-                                    <ChevronDown className="h-3.5 w-3.5" />
+                                    <ChevronDown className="h-3 w-3" />
                                   )}
                                 </button>
                               </div>
                             </td>
                           </tr>
 
-                          {/* PANEL DETAIL (1 KLIK EXPAND - ALASAN ORDER & SINYAL KALENDER, BEBAS DUPLIKASI PEMASOK) */}
+                          {/* PANEL DETAIL (1 KLIK EXPAND — ALASAN ORDER & SINYAL KALENDER, BEBAS DUPLIKASI PEMASOK) */}
                           {isExpanded && (
-                            <tr className="bg-slate-50/90">
+                            <tr className="bg-surface-muted/80">
                               <td colSpan={5} className="p-4 border-t border-slate-100 space-y-3">
-                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                                <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
                                   {/* KARTU 1: DEKOMPOSISI ALASAN JUMLAH ORDER */}
-                                  <div className="rounded-xl border border-slate-200 bg-white p-4 space-y-2.5">
+                                  <div className="rounded-xl border border-line bg-white p-3.5 space-y-2">
                                     <div className="flex items-center justify-between gap-2">
-                                      <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 uppercase tracking-wide">
-                                        <Calculator className="h-4 w-4 text-slate-600" />
+                                      <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-800 uppercase tracking-wide">
+                                        <Calculator className="h-3.5 w-3.5 text-ink-muted" />
                                         <span>Alasan Jumlah Order</span>
                                       </div>
-                                      <span className="text-xs font-mono text-slate-600">
+                                      <span className="text-[10px] font-mono text-ink-muted">
                                         Satuan: {f.unit}
                                       </span>
                                     </div>
-                                    <div className="space-y-2 text-xs">
-                                      <div className="flex justify-between gap-2">
-                                        <span className="text-slate-600">
+                                    <div className="space-y-1.5 text-[11px]">
+                                      <div className="flex justify-between">
+                                        <span className="text-ink-muted">
                                           Kebutuhan {f.supplierLeadTimeDays}h kirim (P50)
                                         </span>
-                                        <span className="font-mono text-slate-900 font-medium">
+                                        <span className="font-mono text-slate-800">
                                           +{Math.round(f.predLeadTimeP50).toLocaleString('id-ID')}{' '}
                                           {f.unit}
                                         </span>
                                       </div>
-                                      <div className="flex justify-between gap-2">
-                                        <span className="text-slate-600">
+                                      <div className="flex justify-between">
+                                        <span className="text-ink-muted">
                                           Kebutuhan siklus review ({f.reviewPeriodDays}h)
                                         </span>
-                                        <span className="font-mono text-slate-900 font-medium">
+                                        <span className="font-mono text-slate-800">
                                           +{Math.round(f.reviewPeriodDemand).toLocaleString('id-ID')}{' '}
                                           {f.unit}
                                         </span>
                                       </div>
-                                      <div className="flex justify-between gap-2">
-                                        <span className="text-slate-600">
+                                      <div className="flex justify-between">
+                                        <span className="text-ink-muted">
                                           Cadangan lonjakan ramai (P90)
                                         </span>
-                                        <span className="font-mono text-amber-800 font-medium">
+                                        <span className="font-mono text-amber-700">
                                           +{Math.round(f.dynamicSafetyStock).toLocaleString('id-ID')}{' '}
                                           {f.unit}
                                         </span>
                                       </div>
-                                      <div className="flex justify-between gap-2">
-                                        <span className="text-slate-600">
+                                      <div className="flex justify-between">
+                                        <span className="text-ink-muted">
                                           Dikurangi Stok Siap (Fisik{' '}
                                           {f.currentStock.toLocaleString('id-ID')} &minus; Terkunci{' '}
                                           {f.reservedStock.toLocaleString('id-ID')})
                                         </span>
-                                        <span className="font-mono text-emerald-700 font-medium">
+                                        <span className="font-mono text-emerald-700">
                                           &minus;
                                           {Math.round(f.availableStock).toLocaleString('id-ID')}{' '}
                                           {f.unit}
                                         </span>
                                       </div>
-                                      <div className="flex justify-between gap-2 pt-2 border-t border-slate-100">
-                                        <span className="text-slate-700 font-medium">
+                                      <div className="flex justify-between pt-1.5 border-t border-slate-100">
+                                        <span className="text-ink-muted">
                                           Kebutuhan bersih &rarr; Pembulatan MOQ (
                                           {f.moq.toLocaleString('id-ID')})
                                           {f.shelfLifeCapped ? ' & Cap Anti-Basi' : ''}
                                         </span>
-                                        <span className="font-mono font-bold text-slate-900">
+                                        <span className="font-mono font-bold text-ink">
                                           {f.recommendedRestockQty > 0
                                             ? `+${f.recommendedRestockQty.toLocaleString('id-ID')} ${f.unit}`
                                             : '0 (Cukup)'}
@@ -1190,36 +1199,36 @@ export default function ForecastView() {
                                   </div>
 
                                   {/* KARTU 2: SINYAL KALENDER & RISIKO PERIODE KIRIM */}
-                                  <div className="rounded-xl border border-slate-200 bg-white p-4 flex flex-col justify-between space-y-3">
-                                    <div className="space-y-2.5">
+                                  <div className="rounded-xl border border-line bg-white p-3.5 flex flex-col justify-between space-y-2.5">
+                                    <div className="space-y-2">
                                       <div className="flex items-center justify-between gap-2">
-                                        <div className="flex items-center gap-1.5 text-xs font-bold text-slate-900 uppercase tracking-wide">
-                                          <CalendarClock className="h-4 w-4 text-slate-600" />
+                                        <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-800 uppercase tracking-wide">
+                                          <CalendarClock className="h-3.5 w-3.5 text-ink-muted" />
                                           <span>Sinyal Kalender &amp; Risiko</span>
                                         </div>
                                         <button
                                           type="button"
                                           onClick={() => handleShowInHeroChart(f.ingredientId)}
-                                          className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2.5 py-1 text-xs font-semibold text-slate-800 hover:bg-slate-200 transition"
+                                          className="inline-flex items-center gap-1 rounded-md bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-ink-secondary hover:bg-slate-200 transition"
                                         >
-                                          <Activity className="h-3.5 w-3.5 text-amber-600" />
+                                          <Activity className="h-3 w-3 text-amber-600" />
                                           <span>Lihat di Grafik</span>
                                         </button>
                                       </div>
 
-                                      <div className="grid grid-cols-2 gap-2.5 text-xs">
-                                        <div className="rounded-lg bg-slate-50 border border-slate-200/80 px-3 py-2.5">
-                                          <p className="text-xs text-slate-600">
+                                      <div className="grid grid-cols-2 gap-2 text-[11px]">
+                                        <div className="rounded-lg bg-surface-muted/60 border border-line/70 px-2.5 py-2">
+                                          <p className="text-[10px] text-ink-muted">
                                             Periode Kirim ({f.supplierLeadTimeDays}h)
                                           </p>
-                                          <p className="font-semibold text-slate-900 mt-0.5">
+                                          <p className="font-semibold text-slate-800 mt-0.5">
                                             {f.leadTimeWeekendDays > 0 || f.leadTimePaydayDays > 0
                                               ? `${f.leadTimeWeekendDays} akhir pekan • ${f.leadTimePaydayDays} gajian`
                                               : 'Hari biasa normal'}
                                           </p>
                                         </div>
-                                        <div className="rounded-lg bg-slate-50 border border-slate-200/80 px-3 py-2.5">
-                                          <p className="text-xs text-slate-600">
+                                        <div className="rounded-lg bg-surface-muted/60 border border-line/70 px-2.5 py-2">
+                                          <p className="text-[10px] text-ink-muted">
                                             Prediksi Habis (Tanpa PO)
                                           </p>
                                           <p
@@ -1234,17 +1243,17 @@ export default function ForecastView() {
                                         </div>
                                       </div>
 
-                                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-700">
+                                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-secondary">
                                         <span>
                                           Batas Pesan Ulang:{' '}
-                                          <strong className="font-mono text-amber-800">
+                                          <strong className="font-mono text-amber-700">
                                             {Math.round(f.dynamicRop).toLocaleString('id-ID')}{' '}
                                             {f.unit}
                                           </strong>
                                         </span>
                                         <span>
                                           Susut 7h:{' '}
-                                          <strong className="font-mono text-slate-900">
+                                          <strong className="font-mono text-slate-800">
                                             {f.rolling7dShrinkageRatePct.toFixed(1)}%
                                           </strong>
                                           {' • '}Umur {f.shelfLifeDays}h
@@ -1252,14 +1261,13 @@ export default function ForecastView() {
                                       </div>
                                     </div>
 
-                                    <div className="space-y-2">
-                                      <div className="rounded-lg bg-slate-100 px-3 py-2 text-xs font-medium text-slate-900">
+                                    <div className="space-y-1.5">
+                                      <div className="rounded-lg bg-surface-muted px-2.5 py-1.5 text-[11px] font-medium text-slate-800">
                                         Tindakan: {f.poScheduleAction}
                                       </div>
                                       {f.overstockRiskNote && (
-                                        <div className="rounded-lg bg-amber-50 border border-amber-200 px-3 py-2 text-xs text-amber-900 flex items-start gap-2">
-                                          <AlertTriangle className="h-4 w-4 shrink-0 text-amber-700 mt-0.5" />
-                                          <span>{f.overstockRiskNote}</span>
+                                        <div className="rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-1.5 text-[11px] text-amber-800">
+                                          ⚠️ {f.overstockRiskNote}
                                         </div>
                                       )}
                                     </div>
@@ -1267,10 +1275,10 @@ export default function ForecastView() {
                                 </div>
 
                                 {/* Footer 1 baris tipis pengganti kartu Pemasok duplikatif */}
-                                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white border border-slate-200/80 px-3.5 py-2 text-xs text-slate-600">
+                                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white border border-line/80 px-3 py-1.5 text-[11px] text-ink-muted">
                                   <span>
                                     Pemasok:{' '}
-                                    <strong className="text-slate-900">{f.supplierName}</strong>{' '}
+                                    <strong className="text-slate-800">{f.supplierName}</strong>{' '}
                                     &bull; Kirim {f.supplierLeadTimeDays} hari ({f.deliverySchedule}
                                     ) &bull; Kelipatan {f.orderStep.toLocaleString('id-ID')}{' '}
                                     {f.unit}
@@ -1278,10 +1286,10 @@ export default function ForecastView() {
                                   <button
                                     type="button"
                                     onClick={() => setMainTab('po')}
-                                    className="inline-flex items-center gap-1 font-semibold text-slate-900 hover:underline underline-offset-2"
+                                    className="inline-flex items-center gap-1 font-semibold text-slate-800 hover:text-slate-950"
                                   >
                                     <span>Buka Draft PO</span>
-                                    <ArrowUpRight className="h-3.5 w-3.5" />
+                                    <ArrowUpRight className="h-3 w-3" />
                                   </button>
                                 </div>
                               </td>
@@ -1297,26 +1305,26 @@ export default function ForecastView() {
           </div>
 
           {/* Panduan Pengadaan Stok (Collapsible, tertutup default) */}
-          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 overflow-hidden text-sm text-slate-700">
+          <div className="rounded-lg border border-line bg-surface-muted/60 overflow-hidden text-xs text-ink-secondary">
             <button
               type="button"
               onClick={() => setIsGuideOpen((v) => !v)}
               aria-expanded={isGuideOpen}
-              className="w-full px-4 py-3.5 flex items-center justify-between gap-2 text-left hover:bg-slate-100/60 transition"
+              className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-surface-muted/60 transition"
             >
-              <div className="flex items-center gap-2 font-semibold text-slate-900">
-                <Info className="h-4 w-4 text-slate-600" />
+              <div className="flex items-center gap-2 font-semibold text-slate-800">
+                <Info className="h-4 w-4 text-ink-muted" />
                 <span>Panduan Pengadaan Stok Outlet</span>
               </div>
               {isGuideOpen ? (
-                <ChevronUp className="h-4 w-4 text-slate-600" />
+                <ChevronUp className="h-4 w-4 text-ink-muted" />
               ) : (
-                <ChevronDown className="h-4 w-4 text-slate-600" />
+                <ChevronDown className="h-4 w-4 text-ink-muted" />
               )}
             </button>
 
             {isGuideOpen && (
-              <div className="px-4 pb-4 pt-2 border-t border-slate-200/70 leading-relaxed space-y-1.5 text-xs sm:text-sm">
+              <div className="px-4 pb-4 pt-1 border-t border-line/70 leading-relaxed space-y-1">
                 <p>
                   &bull; <strong>Stok Siap Pakai</strong> otomatis mengurangi stok yang sedang
                   terkunci untuk antrean pesanan kasir.
@@ -1340,7 +1348,7 @@ export default function ForecastView() {
       )}
 
       {/* =================================================================== */}
-      {/* TAB 2: KAPASITAS PRODUKSI (KOMPONEN MANDIRI - BEBAS DUPLIKASI HPP)  */}
+      {/* TAB 2: KAPASITAS PRODUKSI (KOMPONEN MANDIRI — BEBAS DUPLIKASI HPP)  */}
       {/* =================================================================== */}
       {mainTab === 'production' && (
         <ProductionCapacityTab
@@ -1355,49 +1363,49 @@ export default function ForecastView() {
       {/* TAB 3: DRAFT PO PEMASOK (ALOKASI BELANJA + KARTU WA PO 5 PEMASOK)   */}
       {/* =================================================================== */}
       {mainTab === 'po' && (
-        <div className="space-y-5">
+        <div className="space-y-4">
           {/* 3 KPI Belanja Ringkas */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <div className="rounded-2xl border border-slate-200 bg-slate-900 p-4 text-white shadow-xs">
-              <span className="text-xs font-semibold uppercase tracking-wide text-slate-200">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
+            <div className="rounded-lg border border-line bg-brand p-4 text-white ">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-brand-text/75">
                 Total Estimasi Belanja PO
               </span>
-              <h3 className="text-2xl font-bold text-white mt-2">{formatRp(totalPoRp)}</h3>
-              <p className="text-xs text-emerald-300 mt-1">
+              <h3 className="text-2xl font-bold text-white mt-1.5">{formatRp(totalPoRp)}</h3>
+              <p className="text-[11px] text-emerald-300 mt-0.5">
                 Hemat kelebihan stok ~{formatRp(overstockSavingsRp)}
               </p>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-              <span className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <div className="rounded-lg border border-line bg-white p-4 ">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                 Pemasok Perlu Dikirimi PO
               </span>
-              <h3 className="text-2xl font-bold text-slate-900 mt-2">
+              <h3 className="text-2xl font-bold text-ink mt-1.5">
                 {suppliersNeedingOrderCount} dari {allSupplierGroups.length} Pemasok
               </h3>
-              <p className="text-xs text-slate-600 mt-1">
+              <p className="text-[11px] text-ink-muted mt-0.5">
                 Diurutkan dari pemasok dengan item kritis terbanyak.
               </p>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs flex flex-col justify-between gap-2.5">
-              <span className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+            <div className="rounded-lg border border-line bg-white p-4  flex flex-col justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                 Aksi Cepat Pengadaan
               </span>
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={handleCopyAllOrders}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2.5 min-h-[42px] text-sm font-semibold text-white hover:bg-slate-800 transition"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand px-3 py-2 text-xs font-semibold text-white hover:bg-brand-hover transition"
                 >
                   {copiedKey === 'all' ? (
                     <>
-                      <Check className="h-4 w-4 text-emerald-400" />
+                      <Check className="h-3.5 w-3.5 text-emerald-400" />
                       <span>Tersalin!</span>
                     </>
                   ) : (
                     <>
-                      <Copy className="h-4 w-4" />
+                      <Copy className="h-3.5 w-3.5" />
                       <span>Salin Semua PO</span>
                     </>
                   )}
@@ -1405,9 +1413,9 @@ export default function ForecastView() {
                 <button
                   type="button"
                   onClick={handleOpenSupplierModal}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2.5 min-h-[42px] text-sm font-semibold text-slate-700 hover:bg-slate-100 transition"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-muted/60 px-3 py-2 text-xs font-semibold text-ink-secondary hover:bg-surface-muted transition"
                 >
-                  <Settings2 className="h-4 w-4" />
+                  <Settings2 className="h-3.5 w-3.5" />
                   <span>Atur MOQ</span>
                 </button>
               </div>
@@ -1424,27 +1432,27 @@ export default function ForecastView() {
               />
             </div>
 
-            <div className="xl:col-span-7 space-y-4">
+            <div className="xl:col-span-7 space-y-3.5">
               {allSupplierGroups.map((sup) => (
                 <div
                   key={sup.supplierId}
-                  className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden"
+                  className="rounded-lg border border-line bg-white  overflow-hidden"
                 >
-                  <div className="p-4 border-b border-slate-200 bg-slate-50 flex items-start justify-between gap-3">
+                  <div className="p-4 border-b border-line bg-surface-muted/60 flex items-start justify-between gap-3">
                     <div>
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className="rounded bg-slate-900 px-2 py-0.5 text-xs font-mono font-bold text-amber-300">
+                      <div className="flex items-center gap-2">
+                        <span className="rounded bg-brand px-1.5 py-0.5 text-[10px] font-mono font-bold text-amber-300">
                           {sup.supplierId}
                         </span>
-                        <h3 className="font-bold text-base text-slate-900">{sup.supplierName}</h3>
+                        <h3 className="font-bold text-sm text-ink">{sup.supplierName}</h3>
                       </div>
-                      <p className="text-xs text-slate-600 mt-1">{sup.deliverySchedule}</p>
+                      <p className="text-[11px] text-ink-muted mt-1">{sup.deliverySchedule}</p>
                     </div>
                     <div className="text-right shrink-0">
-                      <p className="text-xs uppercase text-slate-600 font-semibold">
+                      <p className="text-[10px] uppercase text-ink-muted font-semibold">
                         Estimasi PO
                       </p>
-                      <p className="text-base font-mono font-bold text-slate-900">
+                      <p className="text-sm font-mono font-bold text-ink">
                         {formatRp(sup.totalEstimatedPoCostRp)}
                       </p>
                     </div>
@@ -1454,18 +1462,18 @@ export default function ForecastView() {
                     {sup.items.map((item) => (
                       <div
                         key={item.ingredientId}
-                        className="px-4 py-3.5 flex items-center justify-between gap-3 text-sm"
+                        className="px-4 py-3 flex items-center justify-between gap-2 text-xs"
                       >
                         <div className="min-w-0">
-                          <div className="flex flex-wrap items-center gap-2">
-                            <span className="font-semibold text-slate-900 truncate">
+                          <div className="flex items-center gap-1.5">
+                            <span className="font-semibold text-ink truncate">
                               {item.ingredientName}
                             </span>
-                            <span className="rounded bg-slate-100 px-2 py-0.5 text-xs font-medium text-slate-700">
+                            <span className="rounded bg-surface-muted px-1.5 py-0.5 text-[9px] font-medium text-ink-secondary">
                               {CATEGORY_SHORT_LABELS[item.category] ?? item.category}
                             </span>
                           </div>
-                          <p className="text-xs text-slate-600 mt-1">
+                          <p className="text-[11px] text-ink-muted mt-0.5">
                             Stok siap: {item.availableStock.toLocaleString('id-ID')} {item.unit}{' '}
                             &bull;{' '}
                             {item.avgDailyUsage <= 0
@@ -1476,9 +1484,9 @@ export default function ForecastView() {
                             &bull; MOQ: {item.moq.toLocaleString('id-ID')}
                           </p>
                         </div>
-                        <div className="text-right shrink-0 space-y-1.5">
+                        <div className="text-right shrink-0 space-y-1">
                           <div>{renderUrgencyBadge(item.urgency)}</div>
-                          <p className="font-mono font-bold text-slate-900 text-sm">
+                          <p className="font-mono font-bold text-ink text-xs">
                             {item.recommendedRestockQty > 0
                               ? `+${item.recommendedRestockQty.toLocaleString('id-ID')} ${item.unit}`
                               : 'Cukup'}
@@ -1488,23 +1496,23 @@ export default function ForecastView() {
                     ))}
                   </div>
 
-                  <div className="px-4 py-3 border-t border-slate-100 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
-                    <span className="text-xs text-slate-600">
+                  <div className="px-4 py-3 border-t border-slate-100 bg-surface-muted/60 flex items-center justify-between">
+                    <span className="text-[11px] text-ink-muted">
                       {sup.orderItemCount} dari {sup.ingredientCount} bahan perlu dipesan
                     </span>
                     <button
                       type="button"
-                      onClick={() => handleCopyText(sup.whatsappDraft, sup.supplierId)}
-                      className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-3.5 py-2 min-h-[38px] text-xs font-semibold text-white hover:bg-slate-800 transition"
+                      onClick={() => void handleCopyText(sup.whatsappDraft, sup.supplierId)}
+                      className="flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-brand-hover transition"
                     >
                       {copiedKey === sup.supplierId ? (
                         <>
-                          <Check className="h-3.5 w-3.5 text-emerald-400" />
+                          <Check className="h-3 w-3 text-emerald-400" />
                           <span>Draft WA Tersalin!</span>
                         </>
                       ) : (
                         <>
-                          <Copy className="h-3.5 w-3.5" />
+                          <Copy className="h-3 w-3" />
                           <span>Salin PO {sup.supplierId}</span>
                         </>
                       )}
@@ -1520,61 +1528,62 @@ export default function ForecastView() {
       {/* MODAL: KELOLA PEMASOK & MOQ */}
       {isSupplierModalOpen && (
         <div
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4 backdrop-blur-2xs"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-2xs"
           role="dialog"
           aria-modal="true"
           aria-labelledby="supplier-modal-title"
         >
-          <div className="w-full max-w-3xl rounded-2xl bg-white p-6 shadow-xl space-y-5 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-start justify-between gap-3 border-b border-slate-100 pb-3.5">
+          <div className="w-full max-w-3xl rounded-lg bg-white p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
-                <h3 id="supplier-modal-title" className="font-bold text-lg text-slate-900">
+                <h3 id="supplier-modal-title" className="font-bold text-base text-ink">
                   Kelola Pemasok &amp; Minimum Order (MOQ)
                 </h3>
-                <p className="text-sm text-slate-600 mt-0.5">
+                <p className="text-xs text-ink-muted">
                   Atur daftar pemasok, jadwal pengiriman, dan batas minimal order tiap bahan baku.
                 </p>
               </div>
               <button
                 type="button"
+                disabled={isSavingSupplier}
                 onClick={() => setIsSupplierModalOpen(false)}
                 aria-label="Tutup modal pemasok"
-                className="rounded-lg p-2 min-h-[38px] min-w-[38px] flex items-center justify-center text-slate-600 hover:bg-slate-100 hover:text-slate-900"
+                className="rounded-lg p-1 text-ink-muted hover:bg-surface-muted hover:text-ink-secondary disabled:opacity-50"
               >
-                <X className="h-5 w-5" />
+                <X className="h-4 w-4" />
               </button>
             </div>
 
             {supplierFeedback && (
-              <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-4 py-2.5 text-sm text-emerald-800">
+              <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2 text-xs text-emerald-800">
                 {supplierFeedback}
               </div>
             )}
             {supplierError && (
               <div
                 role="alert"
-                className="rounded-xl bg-rose-50 border border-rose-200 px-4 py-2.5 text-sm text-rose-800"
+                className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-800"
               >
                 {supplierError}
               </div>
             )}
 
             <div className="space-y-2">
-              <h4 className="text-xs font-semibold uppercase tracking-wide text-slate-600">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
                 Daftar Pemasok Aktif ({suppliers.length})
               </h4>
-              <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 max-h-52 overflow-y-auto">
+              <div className="rounded-xl border border-line divide-y divide-slate-100 max-h-48 overflow-y-auto">
                 {suppliers.map((sup) => (
                   <div
                     key={sup.supplier_id}
-                    className="p-3 flex items-center justify-between gap-2 text-sm"
+                    className="p-2.5 flex items-center justify-between gap-2 text-xs"
                   >
                     <div className="min-w-0">
-                      <span className="font-mono font-bold text-slate-900 mr-2">
+                      <span className="font-mono font-bold text-ink mr-2">
                         {sup.supplier_id}
                       </span>
-                      <span className="font-semibold text-slate-900">{sup.supplier_name}</span>
-                      <p className="text-xs text-slate-600 truncate mt-0.5">
+                      <span className="font-semibold text-slate-800">{sup.supplier_name}</span>
+                      <p className="text-[11px] text-ink-muted truncate">
                         Waktu kirim: {sup.lead_time_days} hari &bull; {sup.delivery_schedule}
                       </p>
                     </div>
@@ -1583,23 +1592,23 @@ export default function ForecastView() {
                       disabled={isSavingSupplier}
                       onClick={() => void handleDeleteSupplier(sup.supplier_id)}
                       aria-label={`Hapus pemasok ${sup.supplier_name}`}
-                      className="rounded-lg p-2 min-h-[36px] min-w-[36px] flex items-center justify-center text-slate-600 hover:bg-rose-50 hover:text-rose-700 disabled:opacity-50 disabled:cursor-not-allowed transition"
+                      className="rounded-lg p-1.5 text-ink-muted hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50 disabled:cursor-not-allowed transition"
                       title="Hapus pemasok (jika tidak sedang dipakai bahan)"
                     >
-                      <Trash2 className="h-4 w-4" />
+                      <Trash2 className="h-3.5 w-3.5" />
                     </button>
                   </div>
                 ))}
               </div>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 pt-3 border-t border-slate-100">
-              <form onSubmit={handleSaveSupplier} className="space-y-3 text-sm">
-                <h4 className="font-semibold text-slate-900 flex items-center gap-1.5">
-                  <Plus className="h-4 w-4" />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
+              <form onSubmit={handleSaveSupplier} className="space-y-2.5 text-xs">
+                <h4 className="font-semibold text-ink flex items-center gap-1.5">
+                  <Plus className="h-3.5 w-3.5" />
                   Tambah / Perbarui Pemasok
                 </h4>
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-2 gap-2">
                   <input
                     type="text"
                     required
@@ -1608,7 +1617,7 @@ export default function ForecastView() {
                     onChange={(e) =>
                       setSupplierForm({ ...supplierForm, supplier_id: e.target.value })
                     }
-                    className="rounded-lg border border-slate-300 px-3 py-2 min-h-[42px] text-sm font-mono"
+                    className="rounded-lg border border-line-strong p-2 text-xs font-mono"
                   />
                   <input
                     type="number"
@@ -1623,7 +1632,7 @@ export default function ForecastView() {
                         lead_time_days: parseInt(e.target.value, 10) || 3,
                       })
                     }
-                    className="rounded-lg border border-slate-300 px-3 py-2 min-h-[42px] text-sm font-mono"
+                    className="rounded-lg border border-line-strong p-2 text-xs font-mono"
                   />
                 </div>
                 <input
@@ -1634,11 +1643,10 @@ export default function ForecastView() {
                   onChange={(e) =>
                     setSupplierForm({ ...supplierForm, supplier_name: e.target.value })
                   }
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[42px] text-sm"
+                  className="w-full rounded-lg border border-line-strong p-2 text-xs"
                 />
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-2 gap-2">
                   <select
-                    aria-label="Kategori fokus pemasok"
                     value={supplierForm.category_focus}
                     onChange={(e) =>
                       setSupplierForm({
@@ -1646,7 +1654,7 @@ export default function ForecastView() {
                         category_focus: e.target.value as IngredientCategory,
                       })
                     }
-                    className="rounded-lg border border-slate-300 px-3 py-2 min-h-[42px] text-sm"
+                    className="rounded-lg border border-line-strong p-2 text-xs"
                   >
                     {VALID_CATEGORIES.map((c) => (
                       <option key={c} value={c}>
@@ -1661,7 +1669,7 @@ export default function ForecastView() {
                     onChange={(e) =>
                       setSupplierForm({ ...supplierForm, contact_phone: e.target.value })
                     }
-                    className="rounded-lg border border-slate-300 px-3 py-2 min-h-[42px] text-sm"
+                    className="rounded-lg border border-line-strong p-2 text-xs"
                   />
                 </div>
                 <input
@@ -1671,38 +1679,36 @@ export default function ForecastView() {
                   onChange={(e) =>
                     setSupplierForm({ ...supplierForm, delivery_schedule: e.target.value })
                   }
-                  className="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[42px] text-sm"
+                  className="w-full rounded-lg border border-line-strong p-2 text-xs"
                 />
                 <button
                   type="submit"
                   disabled={isSavingSupplier}
-                  className="w-full rounded-xl bg-slate-900 py-2.5 min-h-[44px] text-sm font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                  className="w-full rounded-xl bg-brand py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
                 >
                   Simpan Pemasok
                 </button>
               </form>
 
               {ruleDraft && (
-                <form onSubmit={handleSaveProcurementRule} className="space-y-3 text-sm">
-                  <h4 className="font-semibold text-slate-900 flex items-center gap-1.5">
-                    <Settings2 className="h-4 w-4" />
+                <form onSubmit={handleSaveProcurementRule} className="space-y-2.5 text-xs">
+                  <h4 className="font-semibold text-ink flex items-center gap-1.5">
+                    <Settings2 className="h-3.5 w-3.5" />
                     Atur Pemasok &amp; MOQ per Bahan
                   </h4>
                   <select
-                    aria-label="Pilih bahan baku untuk aturan pengadaan"
                     value={activeRuleIngId}
                     onChange={(e) => handleSelectIngredientForRule(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 px-3 py-2 min-h-[42px] text-sm font-medium"
+                    className="w-full rounded-lg border border-line-strong p-2 text-xs font-medium"
                   >
                     {forecasts.map((f) => (
                       <option key={f.ingredientId} value={f.ingredientId}>
-                        {f.ingredientId} - {f.ingredientName} ({f.unit})
+                        {f.ingredientId} — {f.ingredientName} ({f.unit})
                       </option>
                     ))}
                   </select>
-                  <div className="grid grid-cols-2 gap-2.5">
+                  <div className="grid grid-cols-2 gap-2">
                     <select
-                      aria-label="Kategori bahan baku"
                       value={ruleDraft.category}
                       onChange={(e) =>
                         setRuleDraft({
@@ -1710,7 +1716,7 @@ export default function ForecastView() {
                           category: e.target.value as IngredientCategory,
                         })
                       }
-                      className="rounded-lg border border-slate-300 px-3 py-2 min-h-[42px] text-sm"
+                      className="rounded-lg border border-line-strong p-2 text-xs"
                     >
                       {VALID_CATEGORIES.map((c) => (
                         <option key={c} value={c}>
@@ -1719,28 +1725,22 @@ export default function ForecastView() {
                       ))}
                     </select>
                     <select
-                      aria-label="Pemasok utama bahan baku"
                       value={ruleDraft.supplier_id}
                       onChange={(e) =>
                         setRuleDraft({ ...ruleDraft, supplier_id: e.target.value })
                       }
-                      className="rounded-lg border border-slate-300 px-3 py-2 min-h-[42px] text-sm"
+                      className="rounded-lg border border-line-strong p-2 text-xs"
                     >
-                      {suppliers.length === 0 && (
-                        <option value="" disabled>
-                          Belum ada pemasok
-                        </option>
-                      )}
                       {suppliers.map((s) => (
                         <option key={s.supplier_id} value={s.supplier_id}>
-                          {s.supplier_id} - {s.supplier_name}
+                          {s.supplier_id} — {s.supplier_name}
                         </option>
                       ))}
                     </select>
                   </div>
-                  <div className="grid grid-cols-3 gap-2.5">
+                  <div className="grid grid-cols-3 gap-2">
                     <div>
-                      <label className="block text-xs font-medium text-slate-700 mb-1">MOQ</label>
+                      <label className="text-[10px] text-ink-muted">MOQ</label>
                       <input
                         type="number"
                         min={1}
@@ -1749,13 +1749,11 @@ export default function ForecastView() {
                         onChange={(e) =>
                           setRuleDraft({ ...ruleDraft, moq: parseFloat(e.target.value) || 1 })
                         }
-                        className="w-full rounded-lg border border-slate-300 px-2.5 py-2 min-h-[42px] text-sm font-mono"
+                        className="w-full rounded-lg border border-line-strong p-1.5 text-xs font-mono"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-slate-700 mb-1">
-                        Kelipatan
-                      </label>
+                      <label className="text-[10px] text-ink-muted">Kelipatan</label>
                       <input
                         type="number"
                         min={1}
@@ -1767,13 +1765,11 @@ export default function ForecastView() {
                             order_step: parseFloat(e.target.value) || 1,
                           })
                         }
-                        className="w-full rounded-lg border border-slate-300 px-2.5 py-2 min-h-[42px] text-sm font-mono"
+                        className="w-full rounded-lg border border-line-strong p-1.5 text-xs font-mono"
                       />
                     </div>
                     <div>
-                      <label className="block text-xs font-medium text-slate-700 mb-1">
-                        Siklus (Hari)
-                      </label>
+                      <label className="text-[10px] text-ink-muted">Siklus (Hari)</label>
                       <input
                         type="number"
                         min={1}
@@ -1786,14 +1782,14 @@ export default function ForecastView() {
                             review_period_days: parseInt(e.target.value, 10) || 4,
                           })
                         }
-                        className="w-full rounded-lg border border-slate-300 px-2.5 py-2 min-h-[42px] text-sm font-mono"
+                        className="w-full rounded-lg border border-line-strong p-1.5 text-xs font-mono"
                       />
                     </div>
                   </div>
                   <button
                     type="submit"
                     disabled={isSavingSupplier}
-                    className="w-full rounded-xl border border-slate-900 bg-white py-2.5 min-h-[44px] text-sm font-semibold text-slate-900 hover:bg-slate-50 disabled:opacity-60"
+                    className="w-full rounded-xl border border-slate-900 bg-white py-2 text-xs font-semibold text-ink hover:bg-surface-muted/60 disabled:opacity-60"
                   >
                     Update Pengaturan Bahan
                   </button>
