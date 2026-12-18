@@ -5,12 +5,13 @@ BeskaBean POS — ML Model Monitoring Dashboard
 Pemisahan peran (tanpa overlap):
 - Next.js `ForecastView.tsx` : Eksekusi operasional harian (daftar order, proyeksi stok, kapasitas produksi,
                                draft WA PO, kelola Supplier & MOQ).
-- Streamlit `streamlit_app.py`: Fokus 100% pada ML Model Monitoring — Evaluasi & Diagnostik Error/Kalibrasi P90,
-                                Data Health / Demand Drift / Feature Signal, serta Batch Retraining & Model Registry.
+- Streamlit `streamlit_app.py`: Fokus 100% pada ML Model Monitoring — Performance & P90 Calibration,
+                                Data Health & Drift, serta Retraining & Model Registry.
 """
 
 from __future__ import annotations
 
+import html
 import json
 import sys
 from datetime import datetime, timedelta, timezone
@@ -49,26 +50,23 @@ st.set_page_config(
     initial_sidebar_state="expanded",
 )
 
-BENCHMARK_METHODS: list[tuple[str, str]] = [
-    ("rumus_lag7", "Rumus Baku: Lag-7 (Seasonal Naive)"),
-    ("rumus_ma7", "Rumus Baku: Moving Average 7 Hari"),
+CORE_BENCHMARK_METHODS: list[tuple[str, str]] = [
     ("rumus_ma14", "Rumus Baku: Moving Average 14 Hari"),
     ("rumus_calendar_lookup", "Rumus Baku: Lookup Kalender (Wknd+Payday)"),
     ("standalone_xgboost", "ML Mentah: Standalone XGBoost (Raw Lags)"),
-    ("adaptive_calendar_base", "Stage 1: Empirical Bayes Adaptive Calendar"),
     ("hybrid_ensemble", "Model Final: Parsimonious Residual Hybrid"),
     ("noise_floor_oracle", "[Batas Teoritis] Irreducible Noise Floor"),
 ]
 
 # Dual-theme high-contrast palette (verified >= 3.5:1 contrast on both Streamlit Dark & Light)
 PALETTE = {
-    "actual": "#EA580C",       # Deep Orange — garis/bar utama Aktual & Lead-Time Hero
+    "actual": "#EA580C",       # Deep Orange — garis utama Aktual & Lead-Time Hero
     "hybrid_p50": "#3B82F6",   # Bright Cobalt Blue — Prediksi Hybrid P50
-    "hybrid_p90": "#A855F7",   # Vivid Purple — Batas atas P90 & garis target kalibrasi
+    "hybrid_p90": "#A855F7",   # Vivid Purple — Batas atas P90 & target kalibrasi
     "hybrid_band": "rgba(168, 85, 247, 0.22)",
     "ma14": "#64748B",         # Balanced Slate-500 — Baseline MA-14
-    "cal_lookup": "#0891B2",   # Crisp Cyan-600 — Calendar Lookup / Residual negatif / Baseline tren
-    "raw_xgb": "#D97706",      # Vivid Amber-600 — Raw XGBoost / Watch / Split Val
+    "cal_lookup": "#0891B2",   # Crisp Cyan-600 — Calendar Lookup / Baseline tren
+    "raw_xgb": "#D97706",      # Vivid Amber-600 — Watch / Split Val
     "noise_floor": "#059669",  # Rich Emerald-600 — Noise Floor / Stable / Kalibrasi sehat
     "danger": "#EF4444",       # Vivid Red-500 — P90 Breach / High Shift / Threshold bahaya
     "ref_line": "#94A3B8",     # Crisp Slate-400 — Garis nol / referensi netral
@@ -78,6 +76,43 @@ PALETTE = {
 
 GRADIENT_REGIME = ["#0891B2", "#0284C7", "#3B82F6", "#8B5CF6"]
 GRADIENT_IMPORTANCE = ["#0891B2", "#3B82F6", "#8B5CF6", "#EA580C"]
+
+
+def _keep_non_empty(widget_key: str, fallback_key: str) -> None:
+    val = st.session_state.get(widget_key)
+    if val is None:
+        st.session_state[widget_key] = st.session_state[fallback_key]
+    else:
+        st.session_state[fallback_key] = val
+
+
+def _segmented_choice(
+    label: str,
+    options: list[str],
+    labels: dict[str, str],
+    key: str,
+    default: str,
+    help_text: str | None = None,
+) -> str:
+    """Single-select segmented control that prevents accidental deselection to None."""
+    fallback_key = f"_last_{key}"
+    if fallback_key not in st.session_state:
+        st.session_state[fallback_key] = default
+    if key not in st.session_state or st.session_state[key] is None:
+        st.session_state[key] = st.session_state[fallback_key]
+
+    selected = st.segmented_control(
+        label,
+        options=options,
+        format_func=lambda opt: labels.get(opt, opt),
+        selection_mode="single",
+        key=key,
+        help=help_text,
+        on_change=_keep_non_empty,
+        args=(key, fallback_key),
+        width="stretch",
+    )
+    return str(selected or st.session_state[fallback_key])
 
 
 def _apply_chart_theme(fig: go.Figure) -> go.Figure:
@@ -97,11 +132,21 @@ def _fmt_num(val: float | int | None, decimals: int = 2, suffix: str = "") -> st
     return f"{val:.{decimals}f}{suffix}"
 
 
+def _fmt_short_ts(iso_str: str | None) -> str:
+    if not iso_str:
+        return "-"
+    try:
+        dt = datetime.fromisoformat(str(iso_str))
+        return dt.strftime("%d %b %H:%M")
+    except ValueError:
+        return str(iso_str)[:16]
+
+
 def _fmt_file_mtime(path: Path) -> str:
     if not path.exists():
         return "-"
     dt = datetime.fromtimestamp(path.stat().st_mtime, tz=WIB)
-    return dt.strftime("%Y-%m-%d %H:%M:%S WIB")
+    return dt.strftime("%Y-%m-%d %H:%M WIB")
 
 
 def _fmt_file_size(path: Path) -> str:
@@ -178,12 +223,6 @@ def _compute_demand_drift(unified_df: pd.DataFrame) -> pd.DataFrame:
 def main() -> None:
     _ensure_artifacts()
 
-    st.title("📈 BeskaBean ML Model Monitoring")
-    st.caption(
-        "Monitoring Akurasi, Kalibrasi P90, Data & Signal Drift, serta Batch Retraining Pipeline "
-        "(Parsimonious Residual Hybrid • 1 Unified Table) — Operasional PO & Supplier tersedia di Next.js `ForecastView`"
-    )
-
     eval_report: dict[str, Any] = (
         json.loads(EVAL_REPORT_PATH.read_text(encoding="utf-8"))
         if EVAL_REPORT_PATH.exists()
@@ -192,83 +231,122 @@ def main() -> None:
     qg = eval_report.get("quality_gate", {})
 
     # ------------------------------------------------------------------
-    # Sidebar: Kontrol ML Monitoring & Kesehatan Model Aktif
+    # Sidebar (Compact & Clean): Kontrol Evaluasi & Kartu Status Model Aktif
     # ------------------------------------------------------------------
     with st.sidebar:
-        st.header("Kontrol ML Monitoring")
-        data_mode = st.radio(
-            "Sumber Data",
-            options=["Otomatis (PostgreSQL → Fallback CSV)", "CSV Lokal (data/processed)"],
-            index=1,
+        st.markdown("### Kontrol Evaluasi")
+        data_source_choice = _segmented_choice(
+            label="Sumber Data",
+            options=["csv", "postgres"],
+            labels={"csv": "CSV Lokal", "postgres": "PostgreSQL"},
+            key="ctrl_data_source",
+            default="csv",
+            help_text="Pilih CSV lokal (data/processed) atau otomatis membaca Supabase PostgreSQL dengan fallback CSV.",
         )
-        prefer_db = data_mode.startswith("Otomatis")
+        prefer_db = data_source_choice == "postgres"
 
-        st.divider()
-        st.subheader("Filter Evaluasi")
-        horizon_choice = st.radio(
-            "Horizon Model",
+        horizon_choice = _segmented_choice(
+            label="Horizon Model",
             options=["lead_time", "next_1d"],
-            format_func=lambda x: "Lead-Time [t+1..t+L] (Utama ROP)"
-            if x == "lead_time"
-            else "H+1 (Pemakaian Besok)",
+            labels={"lead_time": "Lead-Time", "next_1d": "H+1 Besok"},
+            key="ctrl_horizon",
+            default="lead_time",
+            help_text="Lead-Time [t+1..t+L] dipakai untuk Dynamic ROP; H+1 untuk pemakaian harian besok.",
         )
-        split_choice = st.radio(
-            "Split Evaluasi Benchmark",
+        split_choice = _segmented_choice(
+            label="Split Benchmark",
             options=["test", "val"],
-            format_func=lambda x: "Test Holdout (Des 2025)"
-            if x == "test"
-            else "Validation (Okt–Nov 2025)",
+            labels={"test": "Test (Des)", "val": "Val (Okt–Nov)"},
+            key="ctrl_split",
+            default="test",
+            help_text="Bandingkan metrik pada Holdout Test Desember 2025 atau Validation Oktober–November 2025.",
         )
 
         st.divider()
-        st.subheader("Kesehatan Model Aktif")
         gate_passed = bool(qg.get("passed"))
         gate_promoted = bool(qg.get("promoted"))
-        gate_badge = "PASS · Promoted" if (gate_passed and gate_promoted) else ("WARN · Force Promoted" if gate_promoted else "WARN · Ditahan")
+        if gate_passed and gate_promoted:
+            gate_badge, gate_icon, gate_color = "PASS · Promoted", "✅", "green"
+        elif gate_promoted:
+            gate_badge, gate_icon, gate_color = "WARN · Force Promoted", "⚠️", "orange"
+        else:
+            gate_badge, gate_icon, gate_color = "WARN · Ditahan", "🛑", "red"
+
         h_meta = eval_report.get("horizons", {}).get(horizon_choice, {})
         hp_meta = h_meta.get("hyperparameters", {})
 
-        st.write(f"**Versi:** `{eval_report.get('model_version', '-')}`")
-        st.write(f"**Dilatih:** {eval_report.get('trained_at', '-')}")
-        st.write(f"**Quality Gate:** `{gate_badge}`")
-        st.write(
-            f"**Lead-Time WAPE:** `{_fmt_num(qg.get('hybrid_lead_time_wape_pct'), 2, '%')}` "
-            f"(Floor: `{_fmt_num(qg.get('noise_floor_lead_time_wape_pct'), 2, '%')}`)"
-        )
-        st.write(
-            f"**H+1 WAPE:** `{_fmt_num(qg.get('hybrid_next_1d_wape_pct'), 2, '%')}` "
-            f"(Floor: `{_fmt_num(qg.get('noise_floor_next_1d_wape_pct'), 2, '%')}`)"
-        )
-        st.write(
-            f"**Shrinkage Gate (γ / β):** `{hp_meta.get('adaptive_level_gamma', 0.0)}` / "
-            f"`{hp_meta.get('residual_xgb_beta', 0.0)}`"
-        )
-        st.write(f"**Conformal P90 Factor:** `{hp_meta.get('conformal_p90_factor', '-')}`")
+        raw_version = str(eval_report.get("model_version", "-"))
+        short_version = raw_version.replace("hybrid-replenishment-", "")
+        lt_wape_txt = _fmt_num(qg.get("hybrid_lead_time_wape_pct"), 2, "%")
+        lt_floor_txt = _fmt_num(qg.get("noise_floor_lead_time_wape_pct"), 2, "%")
+        n1_wape_txt = _fmt_num(qg.get("hybrid_next_1d_wape_pct"), 2, "%")
+        n1_floor_txt = _fmt_num(qg.get("noise_floor_next_1d_wape_pct"), 2, "%")
+        trained_txt = f"{_fmt_short_ts(eval_report.get('trained_at'))} WIB"
+        gamma_val = hp_meta.get("adaptive_level_gamma", 0.0)
+        beta_val = hp_meta.get("residual_xgb_beta", 0.0)
+        p90_factor = hp_meta.get("conformal_p90_factor", "-")
+
+        with st.container(border=True):
+            st.markdown("**Status Model Aktif**")
+            st.badge(gate_badge, icon=gate_icon, color=gate_color)
+            st.markdown(
+                f"""
+                <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 10px 0;">
+                  <div style="border:1px solid rgba(148,163,184,0.25);border-radius:8px;padding:6px 8px;">
+                    <div style="font-size:0.70rem;opacity:0.72;white-space:nowrap;">LT WAPE</div>
+                    <div style="font-size:1.15rem;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.3;">{html.escape(lt_wape_txt)}</div>
+                    <div style="font-size:0.66rem;opacity:0.62;white-space:nowrap;">Floor {html.escape(lt_floor_txt)}</div>
+                  </div>
+                  <div style="border:1px solid rgba(148,163,184,0.25);border-radius:8px;padding:6px 8px;">
+                    <div style="font-size:0.70rem;opacity:0.72;white-space:nowrap;">H+1 WAPE</div>
+                    <div style="font-size:1.15rem;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.3;">{html.escape(n1_wape_txt)}</div>
+                    <div style="font-size:0.66rem;opacity:0.62;white-space:nowrap;">Floor {html.escape(n1_floor_txt)}</div>
+                  </div>
+                </div>
+                <div style="display:flex;flex-direction:column;gap:3px;font-size:0.75rem;line-height:1.4;">
+                  <div style="display:flex;justify-content:space-between;gap:6px;">
+                    <span style="opacity:0.68;">Versi</span>
+                    <code title="{html.escape(raw_version)}" style="font-size:0.72rem;white-space:nowrap;">{html.escape(short_version)}</code>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;gap:6px;">
+                    <span style="opacity:0.68;">Dilatih</span>
+                    <span style="white-space:nowrap;">{html.escape(trained_txt)}</span>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;gap:6px;">
+                    <span style="opacity:0.68;">Gate γ / β</span>
+                    <code style="font-size:0.72rem;white-space:nowrap;">{html.escape(str(gamma_val))} / {html.escape(str(beta_val))}</code>
+                  </div>
+                  <div style="display:flex;justify-content:space-between;gap:6px;">
+                    <span style="opacity:0.68;">Conformal P90</span>
+                    <code style="font-size:0.72rem;white-space:nowrap;">× {html.escape(str(p90_factor))}</code>
+                  </div>
+                </div>
+                """,
+                unsafe_allow_html=True,
+            )
 
     policy_mtime = POLICY_PATH.stat().st_mtime if POLICY_PATH.exists() else 0.0
     dataset, unified_df = _load_cached_data(prefer_db=prefer_db, policy_mtime=policy_mtime)
-    bundle = _load_model_bundle(MODEL_BUNDLE_PATH.stat().st_mtime)
-    live_gate = verify_anti_leakage(unified_df)
-    latest_preds_df = bundle["forecaster"].predict_latest(unified_df)
-
     date_min = str(unified_df["date"].min())[:10] if len(unified_df) else "-"
     date_max = str(unified_df["date"].max())[:10] if len(unified_df) else "-"
-    st.info(
-        f"**Sumber Data:** `{dataset.source_detail}` | "
-        f"**Periode:** `{date_min} → {date_max}` ({len(unified_df):,} baris) | "
-        f"**Arsitektur:** Parsimonious Residual Hybrid (Empirical Bayes Adaptive Calendar + Regularized XGBoost Residual & Quantile P90)"
+
+    st.title("📈 BeskaBean ML Model Monitoring")
+    st.caption(
+        f"Parsimonious Residual Hybrid • Sumber: `{dataset.source_detail}` • "
+        f"Periode: `{date_min} → {date_max}` ({len(unified_df):,} baris) • "
+        f"Operasional PO & Supplier di Next.js `ForecastView`"
     )
 
     tab1, tab2, tab3 = st.tabs(
         [
-            "📈 Model Performance & Error Diagnostics",
-            "🔍 Data Health, Drift & Feature Signal",
-            "🔄 Retraining Pipeline & Model Registry",
+            "📈 Performance & Calibration",
+            "🔍 Data Health & Drift",
+            "🔄 Retraining & Registry",
         ]
     )
 
     # ==================================================================
-    # TAB 1: MODEL PERFORMANCE & ERROR DIAGNOSTICS
+    # TAB 1: PERFORMANCE & CALIBRATION (HIGH-SIGNAL, ZERO DUPLICATION)
     # ==================================================================
     with tab1:
         h_eval = eval_report.get("horizons", {}).get(horizon_choice, {})
@@ -277,7 +355,7 @@ def main() -> None:
         val_split = splits_map.get("val", {})
         test_split = splits_map.get("test", {})
         horizon_label = "Lead-Time [t+1..t+L]" if horizon_choice == "lead_time" else "H+1 (Besok)"
-        split_label = "Test Holdout" if split_choice == "test" else "Validation"
+        split_label = "Test" if split_choice == "test" else "Val"
 
         if active_split:
             hyb_m = active_split.get("hybrid_ensemble", {})
@@ -304,7 +382,7 @@ def main() -> None:
                 delta_color="inverse",
             )
             k2.metric(
-                "Generalization Gap (Test − Val)",
+                "Gap (Test − Val)",
                 _fmt_num(
                     (test_wape - val_wape) if (test_wape is not None and val_wape is not None) else None,
                     2,
@@ -319,10 +397,10 @@ def main() -> None:
                 help="Selisih WAPE Test vs Validation. Nilai kecil menandakan tidak ada overfitting antar periode.",
             )
             k3.metric(
-                "Irreducible Noise Floor",
+                "Noise Floor",
                 _fmt_num(floor_wape, 2, "%"),
                 delta=(
-                    f"+{hyb_wape - floor_wape:.2f}% jarak dari floor"
+                    f"+{hyb_wape - floor_wape:.2f}% jarak ke floor"
                     if hyb_wape is not None and floor_wape is not None
                     else None
                 ),
@@ -330,7 +408,7 @@ def main() -> None:
                 help="Batas bawah error acak harian (oracle in-split) pada split terpilih.",
             )
             k4.metric(
-                "P90 Safety Coverage",
+                "P90 Coverage",
                 _fmt_num(p90_cov, 2, "%"),
                 delta=(
                     f"{p90_cov - 90.0:+.2f}% vs target 90%"
@@ -345,150 +423,111 @@ def main() -> None:
                 _fmt_num(bias_pct, 2, "%"),
                 delta=f"Pinball P90: {_fmt_num(hyb_m.get('pinball_p90'), 2)}",
                 delta_color="off",
-                help="Bias mendekati 0% berarti model tidak secara sistematis under-forecast atau over-forecast.",
+                help="Bias mendekati 0% berarti model tidak sistematis under/over-forecast.",
             )
 
-            st.subheader(f"Benchmark Metode — {horizon_label} ({split_label} vs Cross-Split Stability)")
-            comp_rows = []
-            for mkey, label in BENCHMARK_METHODS:
-                m_act = active_split.get(mkey, {})
-                m_val = val_split.get(mkey, {})
-                m_test = test_split.get(mkey, {})
-                if not m_act:
-                    continue
-                comp_rows.append(
-                    {
-                        "Metode": label,
-                        f"{split_label} WAPE (%)": m_act.get("wape_pct"),
-                        "Val WAPE (%)": m_val.get("wape_pct"),
-                        "Test WAPE (%)": m_test.get("wape_pct"),
-                        "Bias (%)": m_act.get("bias_pct"),
-                        "MAE": m_act.get("mae"),
-                        "RMSE": m_act.get("rmse"),
-                        "Pinball P90": m_act.get("pinball_p90"),
-                        "P90 Coverage (%)": m_act.get("p90_coverage_pct"),
-                    }
-                )
-            st.dataframe(pd.DataFrame(comp_rows), width="stretch", hide_index=True)
-
-            # Interactive Actual vs Predicted (P50 & P90 Band) + Daily Residual Chart
+            # 1. Full-width Actual vs P50/P90 Chart with direct P90 Breach markers
             sample_rows = h_eval.get("test_predictions_sample", [])
             if sample_rows:
                 st.divider()
-                st.subheader(f"Diagnostik Time-Series & Residual — {horizon_label} (Holdout Test)")
                 samp_df = pd.DataFrame(sample_rows)
                 sku_names = sorted(samp_df["ingredient_name"].unique())
                 ctrl1, ctrl2, ctrl3 = st.columns([2, 1, 1])
-                chosen_sku = ctrl1.selectbox("Pilih Bahan Baku", options=sku_names, index=0)
+                chosen_sku = ctrl1.selectbox(
+                    f"Diagnostik Time-Series ({horizon_label} — Test Holdout)",
+                    options=sku_names,
+                    index=0,
+                )
                 show_ma14 = ctrl2.checkbox("Tampilkan MA-14", value=True)
                 show_cal = ctrl3.checkbox("Tampilkan Calendar Lookup", value=False)
 
                 sub_s = samp_df[samp_df["ingredient_name"] == chosen_sku].sort_values("date").copy()
-                sub_s["residual"] = sub_s["actual"] - sub_s["hybrid_p50"]
-                sub_s["p90_breach"] = sub_s["actual"] > sub_s["hybrid_p90"]
+                breach_s = sub_s[sub_s["actual"] > sub_s["hybrid_p90"]]
 
-                col_ts, col_res = st.columns([3, 2])
-                with col_ts:
-                    fig_ts = go.Figure()
+                fig_ts = go.Figure()
+                fig_ts.add_trace(
+                    go.Scatter(
+                        x=sub_s["date"],
+                        y=sub_s["hybrid_p90"],
+                        mode="lines",
+                        line=dict(color=PALETTE["hybrid_p90"], width=1.9, dash="dot"),
+                        name="Hybrid P90 (Batas Aman)",
+                    )
+                )
+                fig_ts.add_trace(
+                    go.Scatter(
+                        x=sub_s["date"],
+                        y=sub_s["hybrid_p50"],
+                        mode="lines",
+                        fill="tonexty",
+                        fillcolor=PALETTE["hybrid_band"],
+                        line=dict(color=PALETTE["hybrid_p50"], width=2.8),
+                        name="Hybrid P50",
+                    )
+                )
+                fig_ts.add_trace(
+                    go.Scatter(
+                        x=sub_s["date"],
+                        y=sub_s["actual"],
+                        mode="lines+markers",
+                        line=dict(color=PALETTE["actual"], width=2.8),
+                        marker=dict(size=6, color=PALETTE["actual"]),
+                        name="Aktual",
+                    )
+                )
+                if len(breach_s) > 0:
+                    fig_ts.add_trace(
+                        go.Scatter(
+                            x=breach_s["date"],
+                            y=breach_s["actual"],
+                            mode="markers",
+                            marker=dict(
+                                symbol="x",
+                                size=11,
+                                color=PALETTE["danger"],
+                                line=dict(width=2, color=PALETTE["danger"]),
+                            ),
+                            name=f"P90 Breach ({len(breach_s)} hari)",
+                        )
+                    )
+                if show_ma14 and "rumus_ma14" in sub_s.columns:
                     fig_ts.add_trace(
                         go.Scatter(
                             x=sub_s["date"],
-                            y=sub_s["hybrid_p90"],
+                            y=sub_s["rumus_ma14"],
                             mode="lines",
-                            line=dict(color=PALETTE["hybrid_p90"], width=1.9, dash="dot"),
-                            name="Hybrid P90 (Upper Safety)",
+                            line=dict(color=PALETTE["ma14"], width=1.9, dash="dash"),
+                            name="MA-14",
                         )
                     )
+                if show_cal and "rumus_calendar_lookup" in sub_s.columns:
                     fig_ts.add_trace(
                         go.Scatter(
                             x=sub_s["date"],
-                            y=sub_s["hybrid_p50"],
+                            y=sub_s["rumus_calendar_lookup"],
                             mode="lines",
-                            fill="tonexty",
-                            fillcolor=PALETTE["hybrid_band"],
-                            line=dict(color=PALETTE["hybrid_p50"], width=2.8),
-                            name="Hybrid P50 (Point Forecast)",
+                            line=dict(color=PALETTE["cal_lookup"], width=1.9, dash="dashdot"),
+                            name="Calendar Lookup",
                         )
                     )
-                    fig_ts.add_trace(
-                        go.Scatter(
-                            x=sub_s["date"],
-                            y=sub_s["actual"],
-                            mode="lines+markers",
-                            line=dict(color=PALETTE["actual"], width=2.8),
-                            marker=dict(size=6, color=PALETTE["actual"]),
-                            name="Aktual",
-                        )
-                    )
-                    if show_ma14 and "rumus_ma14" in sub_s.columns:
-                        fig_ts.add_trace(
-                            go.Scatter(
-                                x=sub_s["date"],
-                                y=sub_s["rumus_ma14"],
-                                mode="lines",
-                                line=dict(color=PALETTE["ma14"], width=1.9, dash="dash"),
-                                name="Rumus MA-14",
-                            )
-                        )
-                    if show_cal and "rumus_calendar_lookup" in sub_s.columns:
-                        fig_ts.add_trace(
-                            go.Scatter(
-                                x=sub_s["date"],
-                                y=sub_s["rumus_calendar_lookup"],
-                                mode="lines",
-                                line=dict(color=PALETTE["cal_lookup"], width=1.9, dash="dashdot"),
-                                name="Calendar Lookup",
-                            )
-                        )
-                    fig_ts.update_layout(
-                        height=360,
-                        hovermode="x unified",
-                        xaxis_title="Tanggal (Test Set)",
-                        yaxis_title="Kuantitas Pemakaian",
-                        legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
-                        margin=dict(l=10, r=10, t=35, b=10),
-                    )
-                    _apply_chart_theme(fig_ts)
-                    st.plotly_chart(fig_ts, width="stretch")
+                fig_ts.update_layout(
+                    height=380,
+                    hovermode="x unified",
+                    title=dict(
+                        text=f"{chosen_sku} — Aktual vs Prediksi P50/P90 (P90 Breach: {len(breach_s)}/{len(sub_s)} hari)",
+                        font=dict(size=14),
+                    ),
+                    xaxis_title="Tanggal (Test Set Desember 2025)",
+                    yaxis_title="Kuantitas Pemakaian",
+                    legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+                    margin=dict(l=10, r=10, t=55, b=10),
+                )
+                _apply_chart_theme(fig_ts)
+                st.plotly_chart(fig_ts, width="stretch")
 
-                with col_res:
-                    breach_cnt = int(sub_s["p90_breach"].sum())
-                    total_pts = len(sub_s)
-                    fig_res = go.Figure()
-                    fig_res.add_trace(
-                        go.Bar(
-                            x=sub_s["date"],
-                            y=sub_s["residual"],
-                            marker_color=[
-                                PALETTE["danger"]
-                                if breach
-                                else (PALETTE["hybrid_p50"] if r >= 0 else PALETTE["cal_lookup"])
-                                for r, breach in zip(sub_s["residual"], sub_s["p90_breach"])
-                            ],
-                            name="Residual (Aktual − P50)",
-                            hovertemplate="Tanggal: %{x}<br>Residual: %{y:+.1f}<extra></extra>",
-                        )
-                    )
-                    fig_res.add_hline(y=0, line_color=PALETTE["ref_line"], line_width=1.6)
-                    fig_res.update_layout(
-                        height=360,
-                        title=dict(
-                            text=f"Residual Harian (P90 Breach: {breach_cnt}/{total_pts} hari)",
-                            font=dict(size=13),
-                        ),
-                        xaxis_title="Tanggal",
-                        yaxis_title="Aktual − Prediksi P50",
-                        margin=dict(l=10, r=10, t=35, b=10),
-                    )
-                    _apply_chart_theme(fig_res)
-                    st.plotly_chart(fig_res, width="stretch")
-                    st.caption("Warna bar: Merah = P90 Breach • Biru = Aktual ≥ P50 • Cyan = Aktual < P50")
-
-            # Per-SKU Error, Bias & P90 Calibration Diagnostics
+            # 2. Clean 2-Chart Per-SKU Comparison: Hybrid vs Noise Floor + P90 Calibration
             per_ing = h_eval.get("per_ingredient_test", [])
             if per_ing:
-                st.divider()
-                st.subheader(f"Breakdown per Bahan Baku: Signal vs Noise & Kalibrasi P90 ({horizon_label})")
                 sku_df = pd.DataFrame(
                     [
                         {
@@ -515,24 +554,22 @@ def main() -> None:
                     fig_wape = px.bar(
                         sku_df.melt(
                             id_vars=["Bahan Baku"],
-                            value_vars=["MA-14 WAPE (%)", "Raw XGB (%)", "Hybrid WAPE (%)", "Noise Floor (%)"],
-                            var_name="Metode",
+                            value_vars=["Hybrid WAPE (%)", "Noise Floor (%)"],
+                            var_name="Seri",
                             value_name="WAPE (%)",
                         ),
                         x="Bahan Baku",
                         y="WAPE (%)",
-                        color="Metode",
+                        color="Seri",
                         barmode="group",
                         color_discrete_map={
-                            "MA-14 WAPE (%)": PALETTE["ma14"],
-                            "Raw XGB (%)": PALETTE["raw_xgb"],
                             "Hybrid WAPE (%)": PALETTE["hybrid_p50"],
                             "Noise Floor (%)": PALETTE["noise_floor"],
                         },
-                        title="Perbandingan WAPE per SKU vs Noise Floor",
+                        title="Hybrid WAPE vs Noise Floor per SKU",
                     )
                     fig_wape.update_layout(
-                        height=360,
+                        height=340,
                         legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
                         margin=dict(l=10, r=10, t=55, b=10),
                     )
@@ -547,7 +584,7 @@ def main() -> None:
                         fillcolor="rgba(16, 185, 129, 0.16)",
                         line_width=1,
                         line_color="rgba(16, 185, 129, 0.45)",
-                        annotation_text="Zona Kalibrasi Sehat (80–98%)",
+                        annotation_text="Zona Sehat (80–98%)",
                         annotation_position="top left",
                         annotation_font_color="#10B981",
                     )
@@ -572,7 +609,7 @@ def main() -> None:
                         annotation_font_color=PALETTE["hybrid_p90"],
                     )
                     fig_cal.update_layout(
-                        height=360,
+                        height=340,
                         title="Kalibrasi P90 Coverage per SKU",
                         yaxis_title="Coverage (%)",
                         yaxis_range=[0, 108],
@@ -581,36 +618,79 @@ def main() -> None:
                     _apply_chart_theme(fig_cal)
                     st.plotly_chart(fig_cal, width="stretch")
 
-                with st.expander("Lihat Tabel Lengkap Breakdown Evaluasi per Bahan Baku"):
+            # 3. Streamlined Benchmark Table (5 core methods, zero duplicate cols, no cross-unit MAE/RMSE)
+            st.subheader(f"Ringkasan Benchmark — {horizon_label}")
+            comp_rows = []
+            for mkey, label in CORE_BENCHMARK_METHODS:
+                m_act = active_split.get(mkey, {})
+                m_val = val_split.get(mkey, {})
+                m_test = test_split.get(mkey, {})
+                if not m_act:
+                    continue
+                comp_rows.append(
+                    {
+                        "Metode": label,
+                        "Val WAPE (%)": m_val.get("wape_pct"),
+                        "Test WAPE (%)": m_test.get("wape_pct"),
+                        f"Bias ({split_label}, %)": m_act.get("bias_pct"),
+                        f"P90 Coverage ({split_label}, %)": m_act.get("p90_coverage_pct"),
+                        f"Pinball P90 ({split_label})": m_act.get("pinball_p90"),
+                    }
+                )
+            st.dataframe(pd.DataFrame(comp_rows), width="stretch", hide_index=True)
+
+            if per_ing:
+                with st.expander("Detail Breakdown 10 Bahan Baku (MA-14, Cal Lookup, Raw XGB, Hybrid, Bias)"):
                     st.dataframe(sku_df, width="stretch", hide_index=True)
 
     # ==================================================================
-    # TAB 2: DATA HEALTH, DRIFT & FEATURE SIGNAL
+    # TAB 2: DATA HEALTH & DRIFT (UNIFIED CHECKS + CORE DRIFT SIGNALS)
     # ==================================================================
     with tab2:
-        st.subheader("Integritas 1 Tabel Terpadu & Anti-Leakage Gate")
+        bundle = _load_model_bundle(MODEL_BUNDLE_PATH.stat().st_mtime)
+        live_gate = verify_anti_leakage(unified_df)
+        latest_preds_df = bundle["forecaster"].predict_latest(unified_df)
+
         core_cols = [c for c in ["usage_qty", "unit_cost_active", "rolling_7d_usage_mean", "outlet_order_count"] if c in unified_df.columns]
         missing_pct = float(unified_df[core_cols].isna().mean().mean() * 100.0) if core_cols else 0.0
         splits_cnt = live_gate.get("splits", {})
-
-        d1, d2, d3, d4 = st.columns(4)
-        d1.metric("Anti-Leakage Gate (Live)", live_gate.get("status", "PASS"))
-        d2.metric("Dimensi Tabel Terpadu", f"{live_gate.get('rows', len(unified_df)):,} × {live_gate.get('columns', len(unified_df.columns))}")
-        d3.metric(
-            "Temporal Split",
-            f"Tr {splits_cnt.get('train', 0)} / Va {splits_cnt.get('val', 0)} / Te {splits_cnt.get('test', 0)}",
+        non_neg_ok = bool(
+            (latest_preds_df["pred_next_1d_p50"] >= 0).all()
+            and (latest_preds_df["pred_lead_time_p50"] >= 0).all()
         )
-        d4.metric(
+        quantile_ok = bool(
+            (latest_preds_df["pred_next_1d_p90"] >= latest_preds_df["pred_next_1d_p50"]).all()
+            and (latest_preds_df["pred_lead_time_p90"] >= latest_preds_df["pred_lead_time_p50"]).all()
+        )
+        ref_inf_date = str(latest_preds_df["date"].max())[:10] if len(latest_preds_df) else "-"
+
+        # 1. Single Unified Health Check Strip (Data Integrity + Inference Sanity)
+        d1, d2, d3, d4 = st.columns(4)
+        d1.metric(
+            "Anti-Leakage Gate",
+            live_gate.get("status", "PASS"),
+            help=f"Dimensi: {live_gate.get('rows', len(unified_df)):,} × {live_gate.get('columns', len(unified_df.columns))} | "
+            f"Train {splits_cnt.get('train', 0)} / Val {splits_cnt.get('val', 0)} / Test {splits_cnt.get('test', 0)}",
+        )
+        d2.metric(
             "Missing Rate Fitur Inti",
             f"{missing_pct:.2f}%",
-            help="Persentase nilai kosong pada kolom fitur inti (tidak termasuk warm-up lag awal bila ada).",
+            help="Persentase nilai kosong pada fitur inti (usage, unit_cost_active, rolling_7d, outlet_orders).",
+        )
+        d3.metric(
+            "Inferensi Non-Negatif",
+            "PASS" if non_neg_ok else "FAIL",
+            help=f"Tanggal referensi inferensi terbaru: {ref_inf_date}",
+        )
+        d4.metric(
+            "Monotonik (P90 >= P50)",
+            "PASS" if quantile_ok else "FAIL",
+            help=f"Verifikasi kuantil seluruh 10 bahan pada {ref_inf_date}",
         )
 
-        # Demand Drift & Concept Drift Monitoring
+        # 2. Core Drift Monitoring Charts (Retraining Trigger Signals)
         st.divider()
-        st.subheader("Monitoring Demand Drift (Train vs Val vs Test) & Sinyal Outlet")
         drift_df = _compute_demand_drift(unified_df)
-
         dr_left, dr_right = st.columns(2)
         with dr_left:
             fig_drift = px.bar(
@@ -625,7 +705,7 @@ def main() -> None:
                     "High Shift": PALETTE["danger"],
                 },
                 hover_data=["Train Mean", "Val Mean", "Test Mean", "Z-Shift (Test)"],
-                title="Pergeseran Rata-Rata Pemakaian Harian (Test vs Train, %)",
+                title="Demand Drift per Bahan Baku (Test vs Train, %)",
             )
             fig_drift.add_vline(x=0, line_color=PALETTE["ref_line"], line_width=1.6)
             fig_drift.add_vline(
@@ -644,7 +724,7 @@ def main() -> None:
                 annotation_text="-15%",
                 annotation_font_color=PALETTE["danger"],
             )
-            fig_drift.update_layout(height=360, margin=dict(l=10, r=10, t=40, b=10))
+            fig_drift.update_layout(height=370, margin=dict(l=10, r=10, t=40, b=10))
             _apply_chart_theme(fig_drift)
             st.plotly_chart(fig_drift, width="stretch")
 
@@ -690,7 +770,7 @@ def main() -> None:
                         font=dict(color=color, size=11),
                     )
             fig_trend.update_layout(
-                height=360,
+                height=370,
                 title="Tren Volume Order Outlet Lintas Split (Train / Val / Test)",
                 xaxis_title="Tanggal",
                 yaxis_title="Jumlah Order / Hari",
@@ -701,152 +781,130 @@ def main() -> None:
             _apply_chart_theme(fig_trend)
             st.plotly_chart(fig_trend, width="stretch")
 
-        with st.expander("Lihat Tabel Statistik Drift per Bahan Baku (Train / Val / Test)"):
+        # 3. Optional Drill-Down Expanders (Zero TMI Clutter on Default View)
+        with st.expander("Inspeksi Internal Model (Regime Multipliers & Top 10 Feature Importance P90)"):
+            h_sig = eval_report.get("horizons", {}).get(horizon_choice, {})
+            reg_mult = h_sig.get("global_regime_multipliers", {})
+            top_feats = h_sig.get("top_quantile_features", [])
+
+            sig_left, sig_right = st.columns(2)
+            with sig_left:
+                if reg_mult:
+                    reg_df = pd.DataFrame(
+                        [
+                            {"Rezim Kalender": "Weekday Non-Payday (0,0)", "Multiplier": reg_mult.get("wknd0_pay0")},
+                            {"Rezim Kalender": "Weekday Payday (0,1)", "Multiplier": reg_mult.get("wknd0_pay1")},
+                            {"Rezim Kalender": "Weekend Non-Payday (1,0)", "Multiplier": reg_mult.get("wknd1_pay0")},
+                            {"Rezim Kalender": "Weekend + Payday (1,1)", "Multiplier": reg_mult.get("wknd1_pay1")},
+                        ]
+                    )
+                    max_mult = float(pd.to_numeric(reg_df["Multiplier"], errors="coerce").max() or 1.5)
+                    fig_reg = px.bar(
+                        reg_df,
+                        x="Rezim Kalender",
+                        y="Multiplier",
+                        text="Multiplier",
+                        color="Multiplier",
+                        color_continuous_scale=GRADIENT_REGIME,
+                        title="Global Regime Multipliers (Train Split)",
+                    )
+                    fig_reg.add_hline(
+                        y=1.0,
+                        line_dash="dash",
+                        line_width=1.8,
+                        line_color=PALETTE["ref_line"],
+                        annotation_text="Baseline (1.0)",
+                    )
+                    fig_reg.update_traces(texttemplate="%{text:.3f}", textposition="outside")
+                    fig_reg.update_layout(
+                        height=320,
+                        coloraxis_showscale=False,
+                        yaxis_range=[0, max_mult * 1.18],
+                        margin=dict(l=10, r=10, t=40, b=10),
+                    )
+                    _apply_chart_theme(fig_reg)
+                    st.plotly_chart(fig_reg, width="stretch")
+
+            with sig_right:
+                if top_feats:
+                    feat_df = pd.DataFrame(top_feats).sort_values("importance", ascending=True)
+                    max_imp = float(pd.to_numeric(feat_df["importance"], errors="coerce").max() or 0.2)
+                    fig_fi = px.bar(
+                        feat_df,
+                        x="importance",
+                        y="feature",
+                        orientation="h",
+                        color="importance",
+                        color_continuous_scale=GRADIENT_IMPORTANCE,
+                        text="importance",
+                        title="Top 10 Feature Importance — XGBoost Quantile P90",
+                        labels={"importance": "Gain / Importance", "feature": "Fitur"},
+                    )
+                    fig_fi.update_traces(texttemplate="%{text:.3f}", textposition="outside")
+                    fig_fi.update_layout(
+                        height=320,
+                        coloraxis_showscale=False,
+                        xaxis_range=[0, max_imp * 1.2],
+                        margin=dict(l=10, r=10, t=40, b=10),
+                    )
+                    _apply_chart_theme(fig_fi)
+                    st.plotly_chart(fig_fi, width="stretch")
+                    st.caption(
+                        "Catatan: Model P90 dilatih global lintas 10 SKU, sehingga atribut SKU (seperti `shelf_life_days` / "
+                        "`ingredient_id`) dominan untuk membedakan lebar interval P90 antar-bahan."
+                    )
+
+        with st.expander(f"Statistik Drift & Output Inferensi Mentah Terbaru ({ref_inf_date})"):
+            st.markdown("##### Statistik Demand Drift (Train / Val / Test)")
             st.dataframe(drift_df, width="stretch", hide_index=True)
 
-        # Model Internals: Regime Multipliers, Shrinkage Gate & XGBoost P90 Feature Importance
-        st.divider()
-        st.subheader(
-            f"Inspeksi Sinyal Internal Model — "
-            f"{'Lead-Time [t+1..t+L]' if horizon_choice == 'lead_time' else 'H+1 (Besok)'}"
-        )
-        h_sig = eval_report.get("horizons", {}).get(horizon_choice, {})
-        reg_mult = h_sig.get("global_regime_multipliers", {})
-        top_feats = h_sig.get("top_quantile_features", [])
-        hp_sig = h_sig.get("hyperparameters", {})
-
-        sig_left, sig_right = st.columns(2)
-        with sig_left:
-            if reg_mult:
-                reg_df = pd.DataFrame(
-                    [
-                        {"Rezim Kalender": "Weekday Non-Payday (0,0)", "Multiplier": reg_mult.get("wknd0_pay0")},
-                        {"Rezim Kalender": "Weekday Payday (0,1)", "Multiplier": reg_mult.get("wknd0_pay1")},
-                        {"Rezim Kalender": "Weekend Non-Payday (1,0)", "Multiplier": reg_mult.get("wknd1_pay0")},
-                        {"Rezim Kalender": "Weekend + Payday (1,1)", "Multiplier": reg_mult.get("wknd1_pay1")},
-                    ]
-                )
-                max_mult = float(pd.to_numeric(reg_df["Multiplier"], errors="coerce").max() or 1.5)
-                fig_reg = px.bar(
-                    reg_df,
-                    x="Rezim Kalender",
-                    y="Multiplier",
-                    text="Multiplier",
-                    color="Multiplier",
-                    color_continuous_scale=GRADIENT_REGIME,
-                    title="Global Regime Multipliers (Belajar dari Train Split)",
-                )
-                fig_reg.add_hline(
-                    y=1.0,
-                    line_dash="dash",
-                    line_width=1.8,
-                    line_color=PALETTE["ref_line"],
-                    annotation_text="Baseline (1.0)",
-                )
-                fig_reg.update_traces(texttemplate="%{text:.3f}", textposition="outside")
-                fig_reg.update_layout(
-                    height=340,
-                    coloraxis_showscale=False,
-                    yaxis_range=[0, max_mult * 1.18],
-                    margin=dict(l=10, r=10, t=40, b=10),
-                )
-                _apply_chart_theme(fig_reg)
-                st.plotly_chart(fig_reg, width="stretch")
-
-            st.caption(
-                f"Hyperparameter aktif: `gamma={hp_sig.get('adaptive_level_gamma', 0.0)}`, "
-                f"`beta={hp_sig.get('residual_xgb_beta', 0.0)}`, "
-                f"`conformal_p90={hp_sig.get('conformal_p90_factor', '-')}`, "
-                f"`max_depth={hp_sig.get('xgb_max_depth', '-')}`, "
-                f"`min_child_weight={hp_sig.get('xgb_min_child_weight', '-')}`, "
-                f"`reg_lambda={hp_sig.get('xgb_reg_lambda', '-')}`."
+            st.markdown("##### Output Prediksi Mentah Terbaru per SKU (P50 & P90)")
+            sanity_df = latest_preds_df[
+                [
+                    "ingredient_id",
+                    "ingredient_name",
+                    "unit",
+                    "supplier_lead_time_days",
+                    "pred_next_1d_p50",
+                    "pred_next_1d_p90",
+                    "pred_lead_time_p50",
+                    "pred_lead_time_p90",
+                ]
+            ].copy()
+            sanity_df["lt_p90_to_p50_ratio"] = np.where(
+                sanity_df["pred_lead_time_p50"] > 0,
+                np.round(sanity_df["pred_lead_time_p90"] / sanity_df["pred_lead_time_p50"], 2),
+                1.0,
+            )
+            st.dataframe(
+                sanity_df.rename(
+                    columns={
+                        "ingredient_id": "Kode",
+                        "ingredient_name": "Bahan Baku",
+                        "unit": "Satuan",
+                        "supplier_lead_time_days": "LT (h)",
+                        "pred_next_1d_p50": "H+1 P50",
+                        "pred_next_1d_p90": "H+1 P90",
+                        "pred_lead_time_p50": "LT P50",
+                        "pred_lead_time_p90": "LT P90",
+                        "lt_p90_to_p50_ratio": "Rasio P90/P50",
+                    }
+                ),
+                width="stretch",
+                hide_index=True,
             )
 
-        with sig_right:
-            if top_feats:
-                feat_df = pd.DataFrame(top_feats).sort_values("importance", ascending=True)
-                max_imp = float(pd.to_numeric(feat_df["importance"], errors="coerce").max() or 0.2)
-                fig_fi = px.bar(
-                    feat_df,
-                    x="importance",
-                    y="feature",
-                    orientation="h",
-                    color="importance",
-                    color_continuous_scale=GRADIENT_IMPORTANCE,
-                    text="importance",
-                    title="Top 10 Feature Importance — XGBoost Quantile P90",
-                    labels={"importance": "Gain / Importance", "feature": "Fitur"},
-                )
-                fig_fi.update_traces(texttemplate="%{text:.3f}", textposition="outside")
-                fig_fi.update_layout(
-                    height=340,
-                    coloraxis_showscale=False,
-                    xaxis_range=[0, max_imp * 1.2],
-                    margin=dict(l=10, r=10, t=40, b=10),
-                )
-                _apply_chart_theme(fig_fi)
-                st.plotly_chart(fig_fi, width="stretch")
-            else:
-                st.info("Data feature importance XGBoost P90 belum tersedia pada evaluation report.")
-
-        # Live Inference Sanity Check (Raw Model Predictions)
-        st.divider()
-        st.subheader("Sanity Check Inferensi Terbaru (Output Mentah Model P50 & P90)")
-        sanity_df = latest_preds_df[
-            [
-                "date",
-                "ingredient_id",
-                "ingredient_name",
-                "unit",
-                "supplier_lead_time_days",
-                "pred_next_1d_p50",
-                "pred_next_1d_p90",
-                "pred_lead_time_p50",
-                "pred_lead_time_p90",
-            ]
-        ].copy()
-        sanity_df["lt_p90_to_p50_ratio"] = np.where(
-            sanity_df["pred_lead_time_p50"] > 0,
-            np.round(sanity_df["pred_lead_time_p90"] / sanity_df["pred_lead_time_p50"], 2),
-            1.0,
-        )
-        non_neg_ok = bool((sanity_df["pred_next_1d_p50"] >= 0).all() and (sanity_df["pred_lead_time_p50"] >= 0).all())
-        quantile_ok = bool(
-            (sanity_df["pred_next_1d_p90"] >= sanity_df["pred_next_1d_p50"]).all()
-            and (sanity_df["pred_lead_time_p90"] >= sanity_df["pred_lead_time_p50"]).all()
-        )
-        sc1, sc2, sc3 = st.columns(3)
-        sc1.metric("Tanggal Referensi Inferensi", str(sanity_df["date"].max())[:10])
-        sc2.metric("Check Non-Negatif", "PASS" if non_neg_ok else "FAIL")
-        sc3.metric("Check Monotonik (P90 >= P50)", "PASS" if quantile_ok else "FAIL")
-
-        st.dataframe(
-            sanity_df.rename(
-                columns={
-                    "date": "Tanggal Ref",
-                    "ingredient_id": "Kode",
-                    "ingredient_name": "Bahan Baku",
-                    "unit": "Satuan",
-                    "supplier_lead_time_days": "Lead-Time (h)",
-                    "pred_next_1d_p50": "H+1 P50",
-                    "pred_next_1d_p90": "H+1 P90",
-                    "pred_lead_time_p50": "LT P50",
-                    "pred_lead_time_p90": "LT P90",
-                    "lt_p90_to_p50_ratio": "Rasio P90/P50 (LT)",
-                }
-            ),
-            width="stretch",
-            hide_index=True,
-        )
-
-        with st.expander("Preview 10 Baris Terakhir 1 Tabel Terpadu (Feature Store)"):
-            st.dataframe(unified_df.tail(10), width="stretch", hide_index=True)
-
     # ==================================================================
-    # TAB 3: RETRAINING PIPELINE & MODEL REGISTRY
+    # TAB 3: RETRAINING & REGISTRY (ACTION-FIRST, CLEAN VERSION TREND)
     # ==================================================================
     with tab3:
-        st.subheader("Audit Quality Gate & Kesehatan Artefak Model")
+        retrain_feedback = st.session_state.pop("retrain_feedback", None)
+        if retrain_feedback:
+            if retrain_feedback["level"] == "success":
+                st.success(retrain_feedback["message"])
+            else:
+                st.warning(retrain_feedback["message"])
+
         hyb_lt = qg.get("hybrid_lead_time_wape_pct")
         ma14_lt = qg.get("ma14_lead_time_wape_pct")
         cal_lt = qg.get("calendar_lookup_lead_time_wape_pct")
@@ -881,70 +939,59 @@ def main() -> None:
             },
         ]
 
+        artifact_paths = [
+            ("Model Bundle (.joblib)", MODEL_BUNDLE_PATH),
+            ("Evaluation Report (.json)", EVAL_REPORT_PATH),
+            ("Latest Forecast Output (.json)", LATEST_OUTPUT_PATH),
+            ("Unified Training Table (.csv)", UNIFIED_TABLE_PATH),
+        ]
+        ready_cnt = sum(1 for _, p in artifact_paths if p.exists())
+
+        # 1. Top Row: Quality Gate Rules + Direct Retraining Action Panel
         reg_l, reg_r = st.columns([3, 2])
         with reg_l:
-            st.markdown("#### Aturan Quality Gate Aktif")
+            st.subheader("Audit Quality Gate Aktif")
             st.dataframe(pd.DataFrame(gate_checks), width="stretch", hide_index=True)
 
         with reg_r:
-            st.markdown("#### Status Artefak Produksi")
-            artifact_rows = [
-                {
-                    "Artefak": label,
-                    "Status": "Ready" if p.exists() else "Missing",
-                    "Ukuran": _fmt_file_size(p),
-                    "Terakhir Diperbarui": _fmt_file_mtime(p),
-                }
-                for label, p in [
-                    ("Model Bundle (.joblib)", MODEL_BUNDLE_PATH),
-                    ("Evaluation Report (.json)", EVAL_REPORT_PATH),
-                    ("Latest Forecast Output (.json)", LATEST_OUTPUT_PATH),
-                    ("Unified Training Table (.csv)", UNIFIED_TABLE_PATH),
-                ]
-            ]
-            st.dataframe(pd.DataFrame(artifact_rows), width="stretch", hide_index=True)
+            st.subheader("Eksekusi Batch Retraining")
+            with st.container(border=True):
+                st.caption(
+                    f"Artefak produksi: **{ready_cnt}/{len(artifact_paths)} siap** · "
+                    f"Update terakhir: {_fmt_file_mtime(MODEL_BUNDLE_PATH)}"
+                )
+                force_promote = st.checkbox(
+                    "Force Promote jika Quality Gate WARN",
+                    value=False,
+                    help="Default aman: model baru hanya menggantikan artefak produksi jika lulus seluruh syarat Quality Gate.",
+                )
+                if st.button("🔄 Jalankan Batch Retraining Sekarang", type="primary", width="stretch"):
+                    with st.spinner("Membangun ulang 1 tabel terpadu & melatih ulang Parsimonious Residual Hybrid..."):
+                        res = run_batch_retraining(prefer_db=prefer_db, force_promote=force_promote)
+                        st.cache_resource.clear()
+                        st.cache_data.clear()
+                        res_qg = res["report"]["quality_gate"]
+                        if res_qg.get("promoted"):
+                            st.session_state["retrain_feedback"] = {
+                                "level": "success",
+                                "message": (
+                                    f"Retraining selesai & DIPROMOSIKAN! Versi: {res['report']['model_version']} | "
+                                    f"Lead-Time WAPE: {res_qg['hybrid_lead_time_wape_pct']}% | "
+                                    f"H+1 WAPE: {res_qg['hybrid_next_1d_wape_pct']}%"
+                                ),
+                            }
+                        else:
+                            st.session_state["retrain_feedback"] = {
+                                "level": "warning",
+                                "message": (
+                                    f"Retraining selesai tetapi DITAHAN oleh Quality Gate (artefak lama dipertahankan). "
+                                    f"Versi kandidat: {res['report']['model_version']} | "
+                                    f"Lead-Time WAPE: {res_qg['hybrid_lead_time_wape_pct']}%"
+                                ),
+                            }
+                        st.rerun()
 
-        st.divider()
-        st.subheader("Eksekusi Batch Retraining Berkala")
-        retrain_feedback = st.session_state.pop("retrain_feedback", None)
-        if retrain_feedback:
-            if retrain_feedback["level"] == "success":
-                st.success(retrain_feedback["message"])
-            else:
-                st.warning(retrain_feedback["message"])
-
-        rt_col1, rt_col2 = st.columns([2, 3])
-        force_promote = rt_col1.checkbox(
-            "Force Promote jika Quality Gate WARN",
-            value=False,
-            help="Secara default model baru hanya menggantikan artefak produksi jika lulus seluruh syarat Quality Gate.",
-        )
-        if rt_col2.button("🔄 Jalankan Batch Retraining Sekarang (1 Tabel Terpadu)", type="primary"):
-            with st.spinner("Membangun ulang 1 tabel terpadu & melatih ulang Parsimonious Residual Hybrid..."):
-                res = run_batch_retraining(prefer_db=prefer_db, force_promote=force_promote)
-                st.cache_resource.clear()
-                st.cache_data.clear()
-                res_qg = res["report"]["quality_gate"]
-                if res_qg.get("promoted"):
-                    st.session_state["retrain_feedback"] = {
-                        "level": "success",
-                        "message": (
-                            f"Retraining selesai & DIPROMOSIKAN! Versi: {res['report']['model_version']} | "
-                            f"Lead-Time WAPE: {res_qg['hybrid_lead_time_wape_pct']}% | "
-                            f"H+1 WAPE: {res_qg['hybrid_next_1d_wape_pct']}%"
-                        ),
-                    }
-                else:
-                    st.session_state["retrain_feedback"] = {
-                        "level": "warning",
-                        "message": (
-                            f"Retraining selesai tetapi DITAHAN oleh Quality Gate (artefak lama dipertahankan). "
-                            f"Versi kandidat: {res['report']['model_version']} | "
-                            f"Lead-Time WAPE: {res_qg['hybrid_lead_time_wape_pct']}%"
-                        ),
-                    }
-                st.rerun()
-
+        # 2. Version Performance Trend (clean short date labels on X-axis)
         if RETRAINING_HISTORY_PATH.exists():
             hist_lines = [
                 json.loads(line)
@@ -953,45 +1000,53 @@ def main() -> None:
             ]
             if hist_lines:
                 st.divider()
-                st.subheader("Tren Performa Lintas Versi Model (Retraining History)")
+                st.subheader("Tren Performa Lintas Versi Model")
                 hist_df = pd.DataFrame(hist_lines)
-                hist_df["run_idx"] = range(1, len(hist_df) + 1)
+                hist_df["short_label"] = [
+                    f"#{i + 1} · {_fmt_short_ts(ts)}"
+                    for i, ts in enumerate(hist_df.get("trained_at", []))
+                ]
 
                 fig_hist = go.Figure()
                 fig_hist.add_trace(
                     go.Scatter(
-                        x=hist_df["model_version"],
+                        x=hist_df["short_label"],
                         y=hist_df["hybrid_lead_time_wape_pct"],
+                        customdata=hist_df["model_version"],
                         mode="lines+markers",
                         name="Hybrid Lead-Time WAPE (%)",
                         line=dict(color=PALETTE["actual"], width=3.0),
                         marker=dict(size=9, color=PALETTE["actual"]),
+                        hovertemplate="<b>%{customdata}</b><br>Lead-Time WAPE: %{y:.2f}%<extra></extra>",
                     )
                 )
                 fig_hist.add_trace(
                     go.Scatter(
-                        x=hist_df["model_version"],
+                        x=hist_df["short_label"],
                         y=hist_df["hybrid_next_1d_wape_pct"],
+                        customdata=hist_df["model_version"],
                         mode="lines+markers",
                         name="Hybrid H+1 WAPE (%)",
                         line=dict(color=PALETTE["hybrid_p50"], width=2.6),
                         marker=dict(size=8, color=PALETTE["hybrid_p50"]),
+                        hovertemplate="<b>%{customdata}</b><br>H+1 WAPE: %{y:.2f}%<extra></extra>",
                     )
                 )
                 if "naive_lead_time_wape_pct" in hist_df.columns:
                     fig_hist.add_trace(
                         go.Scatter(
-                            x=hist_df["model_version"],
+                            x=hist_df["short_label"],
                             y=hist_df["naive_lead_time_wape_pct"],
                             mode="lines",
                             name="Baseline Lead-Time WAPE (%)",
                             line=dict(color=PALETTE["cal_lookup"], width=2.0, dash="dash"),
+                            hovertemplate="Baseline Lead-Time WAPE: %{y:.2f}%<extra></extra>",
                         )
                     )
                 fig_hist.update_layout(
-                    height=320,
+                    height=310,
                     hovermode="x unified",
-                    xaxis_title="Versi Model (Kronologis)",
+                    xaxis_title="Run Retraining (Kronologis)",
                     yaxis_title="Test WAPE (%)",
                     legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
                     margin=dict(l=10, r=10, t=45, b=10),
@@ -999,7 +1054,7 @@ def main() -> None:
                 _apply_chart_theme(fig_hist)
                 st.plotly_chart(fig_hist, width="stretch")
 
-                display_hist = hist_df.drop(columns=["run_idx"]).iloc[::-1]
+                display_hist = hist_df.drop(columns=["short_label"]).iloc[::-1]
                 st.dataframe(display_hist, width="stretch", hide_index=True)
                 st.download_button(
                     label="⬇️ Unduh Riwayat Retraining (CSV)",
@@ -1007,6 +1062,18 @@ def main() -> None:
                     file_name="beskabean_retraining_history.csv",
                     mime="text/csv",
                 )
+
+        with st.expander(f"Detail File Artefak Produksi ({ready_cnt}/{len(artifact_paths)} Ready)"):
+            artifact_rows = [
+                {
+                    "Artefak": label,
+                    "Status": "Ready" if p.exists() else "Missing",
+                    "Ukuran": _fmt_file_size(p),
+                    "Terakhir Diperbarui": _fmt_file_mtime(p),
+                }
+                for label, p in artifact_paths
+            ]
+            st.dataframe(pd.DataFrame(artifact_rows), width="stretch", hide_index=True)
 
 
 if __name__ == "__main__":

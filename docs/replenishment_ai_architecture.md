@@ -123,7 +123,7 @@ Diimplementasikan pada [`ai-service/src/hybrid_forecaster.py`](../ai-service/src
 
 ### Pemisahan Tegas Antarmuka (Zero Overlap)
 - **`ForecastView.tsx` (Next.js — Operasional Harian PIC/Owner):** Bahasa operasional bebas jargon ML, fokus pada status belanja (*Darurat / Segera Pesan / Jadwal Rutin / Aman*), grouping per Kategori & Draft PO per Pemasok (WhatsApp), serta modal pengelolaan Pemasok & MOQ.
-- **`streamlit_app.py` (Python — ML Model Monitoring):** Murni fokus pada *ML Model Monitoring* dalam 3 tab tanpa overlap operasional: (1) *Model Performance & Error Diagnostics* (Val vs Test, Benchmark 7 metode vs Noise Floor, *Actual vs P50/P90*, residual harian & kalibrasi P90 per SKU), (2) *Data Health, Drift & Feature Signal* (Anti-Leakage Gate, *demand drift* Train/Val/Test, *regime multipliers*, *XGBoost P90 feature importance*, dan *live inference sanity check*), serta (3) *Retraining Pipeline & Model Registry* (audit *Quality Gate*, status artefak, trigger *Batch Retraining*, dan tren WAPE lintas versi).
+- **`streamlit_app.py` (Python — ML Model Monitoring):** Murni fokus pada *ML Model Monitoring* ringkas (high-signal, tanpa TMI) dalam 3 tab horizontal tanpa overlap operasional: (1) *Performance & Calibration* (Val vs Test, *Actual vs P50/P90* full-width dengan penanda *P90 breach*, *Hybrid vs Noise Floor* & kalibrasi P90 per SKU, serta benchmark 5 metode lintas-skala), (2) *Data Health & Drift* (strip kesehatan data & inferensi terpadu, *demand drift* Train/Val/Test, tren order outlet, plus drill-down opsional *regime multipliers* & *XGBoost P90 feature importance*), serta (3) *Retraining & Registry* (audit 4 syarat *Quality Gate*, tombol *Batch Retraining*, dan tren WAPE lintas versi).
 
 ---
 
