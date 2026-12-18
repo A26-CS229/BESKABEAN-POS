@@ -18,7 +18,7 @@ if str(AI_SERVICE_DIR) not in sys.path:
     sys.path.insert(0, str(AI_SERVICE_DIR))
 
 from api import app
-from src.data_loader import OperationalDataset, load_operational_data
+from src.data_loader import OperationalDataset, _normalize_postgres_url, load_operational_data
 from src.paths import EVAL_REPORT_PATH, LATEST_OUTPUT_PATH, MODEL_BUNDLE_PATH, POLICY_PATH
 from src.policy_store import (
     delete_supplier,
@@ -31,7 +31,11 @@ from src.replenishment_engine import (
     generate_replenishment_plan,
     simulate_cost_valuation,
 )
-from src.unified_feature_store import build_unified_training_table, verify_anti_leakage
+from src.unified_feature_store import (
+    build_unified_training_table,
+    detect_operational_regime,
+    verify_anti_leakage,
+)
 
 
 def test_unified_training_table_and_anti_leakage() -> None:
@@ -489,6 +493,122 @@ def test_continuous_21d_history_and_14d_calendar_aware_series() -> None:
         assert max(p50_vals) > min(p50_vals), f"{item['ingredient_id']} forecast is unexpectedly flat"
         for pt in fcast:
             assert pt["pred_p90"] >= pt["pred_p50"] >= 0
+
+
+def test_normalize_postgres_url_preserves_sslmode_and_strips_pgbouncer() -> None:
+    # Remote Supabase transaction pooler URL: strip pgbouncer/connection_limit, auto-add sslmode=require
+    pooler = "postgresql://postgres.ref:p%40ss@aws-0-ap-southeast-1.pooler.supabase.com:6543/postgres?pgbouncer=true&connection_limit=1"
+    norm_pooler = _normalize_postgres_url(pooler)
+    assert "pgbouncer=" not in norm_pooler
+    assert "connection_limit=" not in norm_pooler
+    assert "sslmode=require" in norm_pooler
+    assert "p%40ss" in norm_pooler
+
+    # Existing sslmode & legacy postgres:// scheme preserved and normalized
+    legacy = "postgres://user:pass@db.example.supabase.co:5432/postgres?pgbouncer=true&sslmode=verify-full&application_name=beskabean"
+    norm_legacy = _normalize_postgres_url(legacy)
+    assert norm_legacy.startswith("postgresql://")
+    assert "pgbouncer=" not in norm_legacy
+    assert "sslmode=verify-full" in norm_legacy
+    assert "application_name=beskabean" in norm_legacy
+
+    # Local dev host should not be forced into sslmode=require
+    local = "postgresql://postgres:postgres@localhost:54322/postgres?pgbouncer=true"
+    norm_local = _normalize_postgres_url(local)
+    assert "pgbouncer=" not in norm_local
+    assert "sslmode=" not in norm_local
+
+
+def test_operational_regime_isolates_long_gap_and_2026_live_orders() -> None:
+    """
+    Regression test for critical bug: seeded 2025 DB + a few live/test POS orders in Dec 2026
+    must NOT create ~350 fake zero-demand days or push Val/Test into empty ghost periods.
+    """
+    base_ds = load_operational_data(prefer_db=False)
+
+    extra_orders = pd.DataFrame(
+        [
+            {"order_id": "ORD_TEST_26_1", "created_at": "2026-12-15 10:15:00", "status": "COMPLETED", "order_channel": "Dine-in", "discount_amount": 0.0},
+            {"order_id": "ORD_TEST_26_2", "created_at": "2026-12-17 14:20:00", "status": "COMPLETED", "order_channel": "Takeaway", "discount_amount": 0.0},
+            {"order_id": "ORD_TEST_26_3", "created_at": "2026-12-18 19:05:00", "status": "COMPLETED", "order_channel": "Dine-in", "discount_amount": 0.0},
+        ]
+    )
+    extra_items = pd.DataFrame(
+        [
+            {"item_id": "ITM_TEST_26_1", "order_id": "ORD_TEST_26_1", "menu_id": "MN01", "menu_name": "Kopi Beska Creamy", "qty": 2, "unit_price": 24000.0, "subtotal": 48000.0},
+            {"item_id": "ITM_TEST_26_2", "order_id": "ORD_TEST_26_2", "menu_id": "MN01", "menu_name": "Kopi Beska Creamy", "qty": 1, "unit_price": 24000.0, "subtotal": 24000.0},
+            {"item_id": "ITM_TEST_26_3", "order_id": "ORD_TEST_26_3", "menu_id": "MN01", "menu_name": "Kopi Beska Creamy", "qty": 1, "unit_price": 24000.0, "subtotal": 24000.0},
+        ]
+    )
+    extra_logs = pd.DataFrame(
+        [
+            {"log_id": "LOG_TEST_26_1", "ingredient_id": "ING01", "mutation_type": "DEDUCT", "qty_change": -36.0, "unit_cost_recorded": 233.2, "reference_order_id": "ORD_TEST_26_1", "notes": "POS test", "timestamp": "2026-12-15 10:15:00"},
+            {"log_id": "LOG_TEST_26_2", "ingredient_id": "ING01", "mutation_type": "DEDUCT", "qty_change": -18.0, "unit_cost_recorded": 233.2, "reference_order_id": "ORD_TEST_26_2", "notes": "POS test", "timestamp": "2026-12-17 14:20:00"},
+            {"log_id": "LOG_TEST_26_3", "ingredient_id": "ING01", "mutation_type": "DEDUCT", "qty_change": -18.0, "unit_cost_recorded": 233.2, "reference_order_id": "ORD_TEST_26_3", "notes": "POS test", "timestamp": "2026-12-18 19:05:00"},
+        ]
+    )
+
+    gap_ds = OperationalDataset(
+        ingredients=base_ds.ingredients.copy(),
+        recipes=base_ds.recipes.copy(),
+        orders=pd.concat([base_ds.orders, extra_orders], ignore_index=True),
+        order_items=pd.concat([base_ds.order_items, extra_items], ignore_index=True),
+        inventory_logs=pd.concat([base_ds.inventory_logs, extra_logs], ignore_index=True),
+        source="postgres",
+        source_detail="Simulated 2025 seed + Dec 2026 live test orders",
+    )
+
+    unified = build_unified_training_table(dataset=gap_ds, export_path=None)
+    gate = verify_anti_leakage(unified)
+
+    # Historical 2025 regime remains clean: 365 days x 10 ingredients, zero ghost gap rows
+    assert gate["status"] == "PASS"
+    assert gate["rows"] == 3650
+    assert gate["unique_dates"] == 365
+    assert unified["date"].min() == "2025-01-01"
+    assert unified["date"].max() == "2025-12-31"
+    assert gate["splits"] == {"train": 2730, "val": 610, "test": 310}
+
+    # Regime audit transparently reports the gap & isolated live/test orders
+    audit = gate["regime_audit"]
+    assert audit["gap_filtered"] is True
+    assert audit["max_gap_days_detected"] >= 340
+    assert audit["isolated_post_regime_days"] == 3
+    assert audit["isolated_post_regime_orders"] == 3
+    assert audit["raw_max_date"] == "2026-12-18"
+
+    # Production capacity sales_mix must NOT collapse to only MN01 from the 3 Dec 2026 test orders
+    cap = compute_production_capacity(
+        ingredients_df=gap_ds.ingredients,
+        recipes_df=gap_ds.recipes,
+        order_items_df=gap_ds.order_items,
+        orders_df=gap_ds.orders,
+    )
+    assert len(cap["menus"]) == 10
+    assert all(m["sales_mix_pct"] > 0 for m in cap["menus"])
+
+
+def test_operational_regime_promotes_matured_new_segment_and_rejects_ghost_split() -> None:
+    # 1. Once a new post-gap live regime matures (>= 60 continuous operational days), it is automatically selected
+    old_dates = pd.date_range("2025-01-01", "2025-12-31", freq="D")
+    new_dates = pd.date_range("2026-10-01", "2026-12-18", freq="D")  # 79 continuous days >= 60
+    all_ord_dates = pd.concat([pd.Series(old_dates), pd.Series(new_dates)], ignore_index=True)
+    synth_orders = pd.DataFrame({"date": all_ord_dates, "status": "COMPLETED"})
+    synth_logs = pd.DataFrame({"date": all_ord_dates, "mutation_type": "DEDUCT"})
+
+    sel_start, sel_end, audit = detect_operational_regime(synth_orders, synth_logs)
+    assert sel_start == pd.Timestamp("2026-10-01")
+    assert sel_end == pd.Timestamp("2026-12-18")
+    assert audit["gap_filtered"] is True
+    assert audit["isolated_post_regime_days"] == 0
+
+    # 2. Anti-ghost-split guard in verify_anti_leakage must raise if any split is all-zero
+    dataset = load_operational_data(prefer_db=False)
+    unified = build_unified_training_table(dataset=dataset, export_path=None)
+    corrupted = unified.copy()
+    corrupted.loc[corrupted["dataset_split"] == "val", ["usage_qty", "outlet_order_count"]] = 0.0
+    with pytest.raises(AssertionError, match="Ghost split"):
+        verify_anti_leakage(corrupted)
 
 
 def test_fastapi_api_key_guard_and_cors_hardening(monkeypatch: pytest.MonkeyPatch) -> None:

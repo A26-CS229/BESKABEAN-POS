@@ -234,8 +234,12 @@ def compute_production_capacity(
                 if pd.notna(max_dt):
                     cutoff = max_dt - pd.Timedelta(days=180)
                     recent_ord = valid_ord[valid_ord["created_at"] >= cutoff]
-                    if len(recent_ord) > 0:
+                    # Only restrict to last 180d when sample size is statistically meaningful
+                    # (prevents a few live/test orders after a long calendar gap from distorting sales_mix)
+                    if len(recent_ord) >= 100:
                         oi = oi[oi["order_id"].isin(recent_ord["order_id"])]
+                    else:
+                        oi = oi[oi["order_id"].isin(valid_ord["order_id"])]
 
         for mid, grp in oi.groupby("menu_id"):
             m_str = str(mid)
@@ -497,7 +501,7 @@ def generate_replenishment_plan(
             rounded_qty = _round_to_moq_and_step(raw_order_qty, moq=moq, order_step=order_step)
             expected_on_arrival = max(0.0, available_stock - lt_demand_adj)
             post_arrival_stock = expected_on_arrival + rounded_qty
-            perishable_threshold = int(warehouse_rules.get("perishable_shelf_life_threshold_days", 30))
+            perishable_threshold = int(rules.get("perishable_shelf_life_threshold_days", 30))
             safe_step = max(1.0, order_step)
 
             # Perishable Shelf-Life Protection (especially 14-day Dairy)
