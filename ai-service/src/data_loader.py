@@ -213,7 +213,6 @@ def load_operational_data(
                     """,
                     engine,
                 )
-                engine.dispose()
                 if len(inventory_logs) > 0 and len(ingredients) > 0:
                     return OperationalDataset(
                         ingredients=_enrich_ingredients(ingredients, policy),
@@ -226,6 +225,8 @@ def load_operational_data(
                     )
             except Exception as exc:
                 reason = f"Query DB gagal ({str(exc).splitlines()[0]}), beralih ke CSV lokal"
+            finally:
+                engine.dispose()
     else:
         reason = "Mode CSV lokal dipilih secara eksplisit"
 

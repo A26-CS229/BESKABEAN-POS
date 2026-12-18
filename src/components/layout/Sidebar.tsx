@@ -1,160 +1,392 @@
 'use client';
 
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { useApp } from '@/context/AppContext';
+import { canAccessTab, ROLE_LABELS, type AppTab } from '@/lib/auth/roles';
 import {
   LayoutDashboard,
-  ShoppingCart,
+  ShoppingBag,
   Boxes,
   ScrollText,
   TrendingUp,
   MessageSquare,
+  PanelLeftClose,
+  PanelLeftOpen,
   ShieldCheck,
+  X,
 } from 'lucide-react';
 
 export default function Sidebar() {
-  const { activeTab, setActiveTab, lowStockAlerts, ingredients } = useApp();
+  const {
+    currentUser,
+    activeTab,
+    setActiveTab,
+    lowStockAlerts,
+    ingredients,
+    isMobileMenuOpen,
+    setIsMobileMenuOpen,
+  } = useApp();
 
-  const navItems = [
+  const [isCollapsed, setIsCollapsed] = useState(false);
+
+  useEffect(() => {
+    if (!isMobileMenuOpen) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setIsMobileMenuOpen(false);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [isMobileMenuOpen, setIsMobileMenuOpen]);
+
+  const allNavItems: Array<{
+    id: AppTab;
+    label: string;
+    icon: typeof LayoutDashboard;
+    badge?: number | null;
+  }> = [
     {
       id: 'dashboard',
-      label: 'Dashboard Overview',
-      desc: 'Ringkasan penjualan, HPP & stok',
+      label: currentUser?.role === 'kasir' ? 'Dashboard Operasional' : 'Dashboard',
       icon: LayoutDashboard,
-      badge: null,
     },
     {
       id: 'pos',
-      label: 'Kasir POS (Auto-BOM)',
-      desc: 'Simulasi order & potong resep',
-      icon: ShoppingCart,
-      badge: 'Live',
-      badgeColor: 'bg-emerald-50 text-emerald-700 border border-emerald-200',
+      label: 'Kasir POS',
+      icon: ShoppingBag,
     },
     {
       id: 'inventory',
       label: 'Stok & Opname',
-      desc: 'Pencatatan fisik & restock',
       icon: Boxes,
-      badge: lowStockAlerts.length > 0 ? `${lowStockAlerts.length}` : null,
-      badgeColor: 'bg-rose-50 text-rose-700 border border-rose-200 font-semibold',
+      badge: lowStockAlerts.length > 0 ? lowStockAlerts.length : null,
     },
     {
       id: 'recipes',
-      label: 'Resep Menu & HPP',
-      desc: 'Kalkulator takaran & margin',
+      label: 'Resep & HPP',
       icon: ScrollText,
-      badge: null,
     },
     {
       id: 'forecast',
-      label: 'Prediksi Restock AI',
-      desc: 'Rekomendasi order Palembang',
+      label: 'Prediksi Restock',
       icon: TrendingUp,
-      badge: 'ML',
-      badgeColor: 'bg-indigo-50 text-indigo-700 border border-indigo-200',
     },
     {
       id: 'chat',
-      label: 'Asisten Chatbot AI',
-      desc: 'Tanya stok & evaluasi F&B',
+      label: 'Asisten Operasional',
       icon: MessageSquare,
-      badge: 'Gemini',
-      badgeColor: 'bg-purple-50 text-purple-700 border border-purple-200',
     },
   ];
 
-  const healthyIngredientsCount = ingredients.filter((i) => i.stock > i.minStock).length;
-  const healthPercent = Math.round((healthyIngredientsCount / ingredients.length) * 100);
+  const navItems = currentUser
+    ? allNavItems.filter((item) => canAccessTab(currentUser.role, item.id))
+    : [];
+
+  const canOpenInventory = currentUser ? canAccessTab(currentUser.role, 'inventory') : false;
+
+  const healthyCount = ingredients.filter(
+    (i) => (i.availableStock ?? i.stock) > i.minStock
+  ).length;
+  const totalIngredients = ingredients.length;
+  const healthPercent =
+    totalIngredients > 0 ? Math.round((healthyCount / totalIngredients) * 100) : 100;
+  const healthBarClass =
+    healthPercent > 70
+      ? 'bg-accent'
+      : healthPercent > 40
+      ? 'bg-status-warning-text'
+      : 'bg-status-danger-text';
+
+  const handleSelect = (id: AppTab) => {
+    setActiveTab(id);
+    setIsMobileMenuOpen(false);
+  };
+
+  const stockHealthContent = (
+    <>
+      <div className="flex items-center justify-between gap-2 text-xs">
+        <span className="inline-flex items-center gap-1.5 font-semibold text-ink">
+          <ShieldCheck className="h-4 w-4 text-accent shrink-0" aria-hidden="true" />
+          <span>Kesehatan Stok</span>
+        </span>
+        <span className="font-mono font-bold text-ink tabular-nums">{healthPercent}%</span>
+      </div>
+
+      <div
+        className="h-1.5 w-full rounded-full bg-surface-muted overflow-hidden"
+        aria-hidden="true"
+      >
+        <div
+          className={`h-full rounded-full transition-all duration-300 motion-reduce:transition-none ${healthBarClass}`}
+          style={{ width: `${healthPercent}%` }}
+        />
+      </div>
+
+      <div className="flex items-center justify-between gap-2 text-xs text-ink-secondary tabular-nums">
+        <span>{healthyCount} aman</span>
+        <span
+          className={
+            lowStockAlerts.length > 0 ? 'font-semibold text-status-warning-text' : 'text-ink-muted'
+          }
+        >
+          {lowStockAlerts.length > 0 ? `${lowStockAlerts.length} menipis` : 'Semua aman'}
+        </span>
+      </div>
+    </>
+  );
 
   return (
-    <aside className="w-full md:w-68 shrink-0 border-r border-slate-200 bg-white p-4 flex flex-col justify-between">
-      <div className="space-y-1">
-        <div className="px-3 py-1.5 text-[11px] font-semibold uppercase tracking-wider text-slate-400">
-          Menu Navigasi
-        </div>
+    <>
+      {/* Desktop Collapsible Sidebar (Expanded 240px by default for clear scanning, collapsible to 72px) */}
+      <aside
+        aria-label="Navigasi utama"
+        className={`hidden md:flex shrink-0 border-r border-line bg-surface flex-col justify-between sticky top-12 h-[calc(100dvh-3rem)] overflow-y-auto z-30 transition-[width] duration-200 motion-reduce:transition-none ${
+          isCollapsed ? 'w-[72px] px-2 py-3' : 'w-60 px-3 py-3.5'
+        }`}
+      >
+        <div className="space-y-3">
+          <div
+            className={`flex items-center ${
+              isCollapsed ? 'justify-center' : 'justify-between px-2'
+            }`}
+          >
+            {!isCollapsed && (
+              <span className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                Navigasi
+              </span>
+            )}
+            <button
+              type="button"
+              onClick={() => setIsCollapsed((prev) => !prev)}
+              aria-label={isCollapsed ? 'Perluas sidebar navigasi' : 'Perkecil sidebar navigasi'}
+              aria-expanded={!isCollapsed}
+              title={isCollapsed ? 'Perluas sidebar' : 'Perkecil sidebar'}
+              className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
+            >
+              {isCollapsed ? (
+                <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
+              ) : (
+                <PanelLeftClose className="h-4 w-4" aria-hidden="true" />
+              )}
+            </button>
+          </div>
 
-        <nav className="space-y-1">
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                onClick={() => setActiveTab(item.id)}
-                className={`group flex w-full items-start gap-3 rounded-xl p-2.5 text-left transition-colors ${
-                  isActive
-                    ? 'bg-slate-900 text-white'
-                    : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
-                }`}
-              >
-                <div
-                  className={`rounded-lg p-1.5 transition-colors ${
-                    isActive
-                      ? 'bg-white/10 text-white'
-                      : 'bg-slate-100 text-slate-500 group-hover:bg-slate-200 group-hover:text-slate-800'
-                  }`}
-                >
-                  <Icon className="h-4 w-4 shrink-0" />
-                </div>
+          <nav aria-label="Menu operasional" className="space-y-1">
+            {navItems.map((item) => {
+              const Icon = item.icon;
+              const isActive = activeTab === item.id;
 
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center justify-between gap-1">
-                    <span className="font-semibold text-xs truncate">{item.label}</span>
+              if (isCollapsed) {
+                return (
+                  <button
+                    key={item.id}
+                    type="button"
+                    onClick={() => handleSelect(item.id)}
+                    aria-current={isActive ? 'page' : undefined}
+                    aria-label={item.label}
+                    title={item.label}
+                    className={`relative flex w-full min-h-[44px] items-center justify-center rounded-lg transition-colors ${
+                      isActive
+                        ? 'bg-brand text-brand-text'
+                        : 'text-ink-secondary hover:bg-surface-muted hover:text-ink'
+                    }`}
+                  >
+                    <Icon
+                      className="h-[19px] w-[19px]"
+                      strokeWidth={isActive ? 2.1 : 1.8}
+                      aria-hidden="true"
+                    />
                     {item.badge && (
-                      <span
-                        className={`rounded-full px-2 py-0.5 text-[9px] font-medium shrink-0 ${
-                          isActive
-                            ? 'bg-white/20 text-white'
-                            : item.badgeColor
-                        }`}
-                      >
+                      <span className="absolute top-1 right-1.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-status-warning-text px-1 font-mono text-[10px] font-bold text-white tabular-nums">
                         {item.badge}
                       </span>
                     )}
-                  </div>
-                  <p
-                    className={`text-[11px] truncate mt-0.5 ${
-                      isActive ? 'text-slate-300' : 'text-slate-400'
-                    }`}
-                  >
-                    {item.desc}
-                  </p>
-                </div>
+                  </button>
+                );
+              }
+
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  onClick={() => handleSelect(item.id)}
+                  aria-current={isActive ? 'page' : undefined}
+                  className={`flex w-full min-h-[44px] items-center gap-3 rounded-lg px-3 py-2 text-left text-sm transition-colors ${
+                    isActive
+                      ? 'bg-brand text-brand-text font-semibold'
+                      : 'text-ink-secondary hover:bg-surface-muted hover:text-ink font-medium'
+                  }`}
+                >
+                  <Icon
+                    className="h-[18px] w-[18px] shrink-0"
+                    strokeWidth={isActive ? 2.1 : 1.8}
+                    aria-hidden="true"
+                  />
+                  <span className="flex-1 truncate">{item.label}</span>
+                  {item.badge && (
+                    <span
+                      className={`inline-flex min-w-6 items-center justify-center rounded-md px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums shrink-0 ${
+                        isActive
+                          ? 'bg-white/20 text-brand-text'
+                          : 'bg-status-warning-bg text-status-warning-text border border-status-warning-border'
+                      }`}
+                    >
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
+              );
+            })}
+          </nav>
+        </div>
+
+        {/* Footer: Stock Health */}
+        <div className="pt-4 mt-4 border-t border-line">
+          {isCollapsed ? (
+            canOpenInventory ? (
+              <button
+                type="button"
+                onClick={() => handleSelect('inventory')}
+                aria-label={`Kesehatan stok ${healthPercent} persen (${healthyCount} dari ${totalIngredients} aman). Buka Stok & Opname`}
+                title={`Kesehatan Stok: ${healthyCount}/${totalIngredients} aman (${healthPercent}%)`}
+                className="flex w-full min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-lg bg-canvas border border-line hover:border-line-strong transition-colors"
+              >
+                <span className="font-mono text-xs font-bold text-ink tabular-nums">
+                  {healthyCount}/{totalIngredients}
+                </span>
+                <span className="text-[11px] font-medium text-ink-muted leading-none">Stok</span>
               </button>
-            );
-          })}
-        </nav>
-      </div>
-
-      {/* Stock Health Footer */}
-      <div className="rounded-xl border border-slate-200 bg-slate-50/70 p-3.5 mt-6 space-y-2">
-        <div className="flex items-center justify-between text-xs">
-          <span className="font-semibold text-slate-700 flex items-center gap-1.5">
-            <ShieldCheck className="h-3.5 w-3.5 text-slate-500" />
-            Kesehatan Stok
-          </span>
-          <span className="font-semibold text-slate-900">{healthPercent}%</span>
+            ) : (
+              <div
+                className="flex w-full min-h-[44px] flex-col items-center justify-center gap-0.5 rounded-lg bg-canvas border border-line"
+                title={`Kesehatan Stok: ${healthyCount}/${totalIngredients} aman (${healthPercent}%)`}
+              >
+                <span className="font-mono text-xs font-bold text-ink tabular-nums">
+                  {healthyCount}/{totalIngredients}
+                </span>
+                <span className="text-[11px] font-medium text-ink-muted leading-none">Stok</span>
+              </div>
+            )
+          ) : canOpenInventory ? (
+            <button
+              type="button"
+              onClick={() => handleSelect('inventory')}
+              className="w-full rounded-lg border border-line bg-canvas p-3 text-left space-y-2 hover:border-line-strong transition-colors"
+            >
+              {stockHealthContent}
+            </button>
+          ) : (
+            <div className="w-full rounded-lg border border-line bg-canvas p-3 space-y-2">
+              {stockHealthContent}
+            </div>
+          )}
         </div>
+      </aside>
 
-        <div className="h-1.5 w-full rounded-full bg-slate-200 overflow-hidden">
+      {/* Mobile Slide-Over Drawer */}
+      {isMobileMenuOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Menu navigasi mobile"
+          className="fixed inset-0 z-50 md:hidden flex"
+        >
           <div
-            className={`h-full rounded-full transition-all duration-500 ${
-              healthPercent > 70
-                ? 'bg-emerald-500'
-                : healthPercent > 40
-                ? 'bg-amber-500'
-                : 'bg-rose-500'
-            }`}
-            style={{ width: `${healthPercent}%` }}
+            className="fixed inset-0 bg-ink/45"
+            onClick={() => setIsMobileMenuOpen(false)}
+            aria-hidden="true"
           />
-        </div>
+          <aside className="relative z-10 w-72 max-w-[85vw] bg-surface h-full flex flex-col justify-between border-r border-line overflow-y-auto">
+            <div>
+              <div className="flex items-center justify-between px-4 py-3 border-b border-line">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span className="flex h-8 w-8 items-center justify-center rounded-md bg-brand font-display text-sm font-bold text-brand-text shrink-0">
+                    B
+                  </span>
+                  <div className="min-w-0">
+                    <p className="font-display text-sm font-semibold text-ink truncate">
+                      BeskaBean
+                    </p>
+                    <p className="text-xs text-ink-muted truncate">UPN Veteran Jakarta</p>
+                  </div>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="rounded-lg min-h-[44px] min-w-[44px] flex items-center justify-center text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
+                  aria-label="Tutup menu navigasi"
+                >
+                  <X className="h-4 w-4" aria-hidden="true" />
+                </button>
+              </div>
 
-        <div className="flex items-center justify-between text-[10px] text-slate-400">
-          <span>{healthyIngredientsCount} Bahan Aman</span>
-          <span>{lowStockAlerts.length} Perlu Restock</span>
+              <div className="px-4 pt-3 pb-1 flex items-center justify-between">
+                <span className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
+                  Navigasi
+                </span>
+                {currentUser && (
+                  <span className="rounded-md bg-surface-muted border border-line px-2 py-0.5 text-xs font-semibold text-ink-secondary">
+                    {ROLE_LABELS[currentUser.role]}
+                  </span>
+                )}
+              </div>
+
+              <nav aria-label="Navigasi drawer" className="p-2.5 space-y-1">
+                {navItems.map((item) => {
+                  const Icon = item.icon;
+                  const isActive = activeTab === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => handleSelect(item.id)}
+                      aria-current={isActive ? 'page' : undefined}
+                      className={`flex w-full items-center gap-3 px-3 min-h-[44px] rounded-lg text-left text-sm transition-colors ${
+                        isActive
+                          ? 'bg-brand text-brand-text font-semibold'
+                          : 'text-ink-secondary hover:bg-surface-muted hover:text-ink font-medium'
+                      }`}
+                    >
+                      <Icon
+                        className="h-[18px] w-[18px] shrink-0"
+                        strokeWidth={isActive ? 2.1 : 1.8}
+                        aria-hidden="true"
+                      />
+                      <span className="flex-1 truncate">{item.label}</span>
+                      {item.badge && (
+                        <span
+                          className={`inline-flex min-w-6 items-center justify-center rounded-md px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums shrink-0 ${
+                            isActive
+                              ? 'bg-white/20 text-brand-text'
+                              : 'bg-status-warning-bg text-status-warning-text border border-status-warning-border'
+                          }`}
+                        >
+                          {item.badge}
+                        </span>
+                      )}
+                    </button>
+                  );
+                })}
+              </nav>
+            </div>
+
+            <div className="border-t border-line p-3.5">
+              {canOpenInventory ? (
+                <button
+                  type="button"
+                  onClick={() => handleSelect('inventory')}
+                  className="w-full rounded-lg border border-line bg-canvas p-3 text-left space-y-2 hover:border-line-strong transition-colors"
+                >
+                  {stockHealthContent}
+                </button>
+              ) : (
+                <div className="w-full rounded-lg border border-line bg-canvas p-3 space-y-2">
+                  {stockHealthContent}
+                </div>
+              )}
+            </div>
+          </aside>
         </div>
-      </div>
-    </aside>
+      )}
+    </>
   );
 }

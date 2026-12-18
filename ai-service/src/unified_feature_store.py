@@ -191,6 +191,13 @@ def _assign_temporal_split(dates: pd.Series) -> pd.Series:
     )
 
 
+def _to_wib_naive_date(series: pd.Series) -> pd.Series:
+    parsed = pd.to_datetime(series)
+    if getattr(parsed.dt, "tz", None) is not None:
+        parsed = parsed.dt.tz_convert("Asia/Jakarta").dt.tz_localize(None)
+    return parsed.dt.floor("D")
+
+
 def build_unified_training_table(
     dataset: OperationalDataset | None = None,
     export_path: Path | None = UNIFIED_TABLE_PATH,
@@ -211,14 +218,37 @@ def build_unified_training_table(
     logs = ds.inventory_logs.copy()
 
     orders["created_at"] = pd.to_datetime(orders["created_at"])
-    orders["date"] = orders["created_at"].dt.floor("D")
+    orders["date"] = _to_wib_naive_date(orders["created_at"])
     logs["timestamp"] = pd.to_datetime(logs["timestamp"])
-    logs["date"] = logs["timestamp"].dt.floor("D")
+    logs["date"] = _to_wib_naive_date(logs["timestamp"])
+
+    # Exclude DEDUCT rows linked to CANCELLED orders BEFORE operational-regime detection so
+    # voided transactions never create fake active days, inflate theoretical HPP, or pollute targets.
+    cancelled_order_ids = set(
+        orders.loc[orders["status"] == "CANCELLED", "order_id"].dropna().astype(str)
+    )
+    if "reference_order_id" in logs.columns and cancelled_order_ids:
+        is_cancelled_deduct = (
+            (logs["mutation_type"] == "DEDUCT")
+            & logs["reference_order_id"].notna()
+            & logs["reference_order_id"].astype(str).isin(cancelled_order_ids)
+        )
+        logs = logs.loc[~is_cancelled_deduct].copy()
 
     min_date, max_date, regime_audit = detect_operational_regime(orders, logs)
     orders = orders[(orders["date"] >= min_date) & (orders["date"] <= max_date)].copy()
     logs = logs[(logs["date"] >= min_date) & (logs["date"] <= max_date)].copy()
     all_dates = pd.date_range(min_date, max_date, freq="D")
+
+    # Identify void stock-restoration RESTOCK logs (`[VOID:...]`) so they do not pollute
+    # supplier restock_qty, days_since_last_restock, or latest observed unit cost.
+    if "notes" in logs.columns:
+        is_void_restock = (
+            (logs["mutation_type"] == "RESTOCK")
+            & logs["notes"].fillna("").astype(str).str.contains(r"\[VOID:", case=False, regex=True)
+        )
+    else:
+        is_void_restock = pd.Series(False, index=logs.index)
 
     # ------------------------------------------------------------------
     # 1. Daily Outlet-Level Context (Task A compatible, strictly causal)
@@ -325,12 +355,13 @@ def build_unified_training_table(
         .agg(opname_diff_qty=("qty_change", lambda s: (-s).clip(lower=0).sum()))
     )
     restock_daily = (
-        logs[logs["mutation_type"] == "RESTOCK"]
+        logs[(logs["mutation_type"] == "RESTOCK") & (~is_void_restock)]
         .groupby(["date", "ingredient_id"], as_index=False)
         .agg(restock_qty=("qty_change", "sum"))
     )
     daily_last_cost = (
-        logs.sort_values("timestamp")
+        logs.loc[~is_void_restock]
+        .sort_values("timestamp")
         .groupby(["date", "ingredient_id"], as_index=False)["unit_cost_recorded"]
         .last()
         .rename(columns={"unit_cost_recorded": "day_observed_unit_cost"})
@@ -356,8 +387,8 @@ def build_unified_training_table(
         g = grp.sort_values("date").copy()
         lead_time = int(g["supplier_lead_time_days"].iloc[0])
 
-        # Causal active unit cost: last known cost strictly <= t-1 (day 1 uses earliest observed/master cost)
-        observed_ffill = g["day_observed_unit_cost"].ffill().bfill().fillna(g["latest_master_unit_cost"])
+        # Causal active unit cost: last known cost strictly <= t-1 (day 1 falls back to master cost without future bfill)
+        observed_ffill = g["day_observed_unit_cost"].ffill().fillna(g["latest_master_unit_cost"])
         g["unit_cost_active"] = observed_ffill.shift(1).fillna(observed_ffill.iloc[0])
 
         # Causal lags & shifted rolling windows [t-w .. t-1]

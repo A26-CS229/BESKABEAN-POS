@@ -254,3 +254,32 @@ npx prisma generate --config=prisma7.config.ts
    - `SELECT * FROM v_ingredient_stock_status;` → `available_stock` dan `stock_to_rop_ratio` harus cocok dengan `ingredients_clean.csv`.
    - `SELECT COUNT(*) FROM orders WHERE status IN ('PENDING','PAID_RESERVED','PROCESSING');` → harus mengembalikan `15` antrean aktif EOY.
    - `SELECT COUNT(*) FROM v_orders_analytical;` → harus mengembalikan `24.361` baris `COMPLETED`.
+
+---
+
+## 6. Tabel Tambahan AI & Persistensi Chat (Migrasi `20261215100000_add_forecast_and_chat_tables`)
+
+Untuk mendukung *caching* hasil prediksi stok (Mitigasi Risiko #3) serta penyimpanan riwayat layanan Gen AI (Checklist Side Quest), ditambahkan 3 tabel baru pada [`prisma/schema.prisma`](../prisma/schema.prisma) dan [`prisma/migrations/20261215100000_add_forecast_and_chat_tables/migration.sql`](../prisma/migrations/20261215100000_add_forecast_and_chat_tables/migration.sql):
+
+| Tabel | Primary Key | Foreign Key & Index | Fungsi |
+| :--- | :--- | :--- | :--- |
+| `forecast_results` | `forecast_id` (`VARCHAR(24)`) | `ingredient_id` → `ingredients(ingredient_id)` (`ON DELETE CASCADE`); composite index `(ingredient_id, generated_at DESC)` | Menyimpan *cache* hasil prediksi pemakaian harian, estimasi hari habis (`days_until_depleted`, nullable), tanggal habis (`stockout_date`), rekomendasi restock, urgensi (`safe`/`warning`/`critical`), `source` (`ml`/`fallback`), `model_version`, dan `confidence` (nullable untuk *fallback*). |
+| `chat_sessions` | `session_id` (`VARCHAR(36)`, UUID) | – | Mengelompokkan sesi percakapan Asisten AI per pengguna/sesi. |
+| `chat_messages` | `message_id` (`VARCHAR(24)`) | `session_id` → `chat_sessions(session_id)` (`ON DELETE CASCADE`); composite index `(session_id, created_at ASC)` | Menyimpan setiap pesan `user` & `assistant`, penanda `is_out_of_scope`, `source` (`ae_service`/`gemini`/`fallback`/`guardrail`), dan `latency_ms`. |
+
+Seluruh tabel baru dilengkapi:
+- **CHECK constraints** non-negatif (`predicted_daily_usage >= 0`, `days_until_depleted >= 0`, `recommended_restock_qty >= 0`, `0 <= confidence <= 1`, `latency_ms >= 0`).
+- **Supabase Row Level Security (`ENABLE ROW LEVEL SECURITY`)** konsisten dengan 6 tabel inti OLTP sehingga akses `anon` PostgREST tetap tertutup dan seluruh akses melalui backend server Prisma.
+
+---
+
+## 7. Tabel Autentikasi & RBAC (Migrasi `20261217100000_add_users_auth`)
+
+Untuk mendukung sistem login berbasis peran (**`owner`**, **`kasir`**, **`developer`**), ditambahkan enum `user_role` dan tabel `users` pada [`prisma/schema.prisma`](../prisma/schema.prisma) dan [`prisma/migrations/20261217100000_add_users_auth/migration.sql`](../prisma/migrations/20261217100000_add_users_auth/migration.sql):
+
+| Tabel | Primary Key | Unique & Index | Kolom & Fungsi |
+| :--- | :--- | :--- | :--- |
+| `users` | `user_id` (`VARCHAR(24)`) | `UNIQUE (username)`; `idx_users_role (role)` | Menyimpan kredensial pengguna (`username`, `password_hash` berbasis `scrypt`, `full_name`, `role` enum `user_role`, `is_active`, `created_at`, `updated_at`). |
+
+- **Supabase Row Level Security:** `ALTER TABLE "users" ENABLE ROW LEVEL SECURITY;` aktif sehingga kredensial/hash tidak pernah terekspos ke kunci `anon` Supabase.
+- **Seeding akun default:** jalankan `npm run db:seed:users` (`prisma/seed-users.ts`) setelah migrasi diterapkan. Password dapat dikustomisasi melalui variabel env `SEED_OWNER_PASSWORD`, `SEED_KASIR_PASSWORD`, dan `SEED_DEV_PASSWORD`.

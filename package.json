@@ -7,8 +7,13 @@
     "build": "prisma generate && next build",
     "start": "next start",
     "lint": "eslint",
+    "test": "vitest run",
+    "test:e2e": "playwright test",
     "postinstall": "prisma generate",
-    "db:seed": "tsx --env-file=.env.local prisma/seed.ts"
+    "db:seed": "tsx --env-file=.env.local prisma/seed.ts",
+    "db:seed:users": "tsx --env-file=.env.local prisma/seed-users.ts",
+    "db:migrate:status": "prisma migrate status --config=prisma7.config.ts",
+    "db:migrate:deploy": "prisma migrate deploy --config=prisma7.config.ts"
   },
   "dependencies": {
     "@prisma/adapter-pg": "^7.10.1",
@@ -19,9 +24,11 @@
     "next": "16.4.6",
     "pg": "^8.23.1",
     "react": "19.3.0",
-    "react-dom": "19.3.0"
+    "react-dom": "19.3.0",
+    "zod": "^4.6.7"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/pg": "^8.23.1",
@@ -33,6 +40,7 @@
     "prisma": "^7.10.1",
     "tailwindcss": "4.3.3",
     "tsx": "^4.23.15",
-    "typescript": "^5"
+    "typescript": "^5",
+    "vitest": "^3.2.7"
   }
 }

@@ -52,6 +52,226 @@ def test_unified_training_table_and_anti_leakage() -> None:
     )
 
 
+def test_unified_feature_store_excludes_cancelled_deduct_and_void_restock() -> None:
+    """MQA-002: CANCELLED order DEDUCT logs and [VOID:...] RESTOCK logs must not pollute ML features."""
+    dates = pd.date_range("2025-12-01", "2025-12-20", freq="D")
+    ingredients = pd.DataFrame(
+        [
+            {
+                "ingredient_id": "ING01",
+                "ingredient_name": "Espresso Blend Beska",
+                "category": "coffee",
+                "unit": "gram",
+                "supplier_id": "SUP01",
+                "supplier_name": "PT Kopi Nusantara",
+                "moq": 5000.0,
+                "order_step": 1000.0,
+                "shelf_life_days": 45,
+                "reorder_point": 10820.0,
+                "supplier_lead_time_days": 3,
+                "unit_cost": 233.2,
+            },
+            {
+                "ingredient_id": "ING03",
+                "ingredient_name": "Susu Creamy",
+                "category": "dairy",
+                "unit": "ml",
+                "supplier_id": "SUP02",
+                "supplier_name": "PT Dairy Segar",
+                "moq": 12000.0,
+                "order_step": 1000.0,
+                "shelf_life_days": 14,
+                "reorder_point": 32600.0,
+                "supplier_lead_time_days": 2,
+                "unit_cost": 25.2,
+            },
+        ]
+    )
+    recipes = pd.DataFrame(
+        [
+            {"recipe_id": "RCP01", "menu_id": "MN01", "ingredient_id": "ING01", "qty_required": 18.0, "unit": "gram"},
+            {"recipe_id": "RCP02", "menu_id": "MN01", "ingredient_id": "ING03", "qty_required": 120.0, "unit": "ml"},
+        ]
+    )
+
+    orders_rows = []
+    items_rows = []
+    log_rows = [
+        # Real supplier restock on day 1 (2025-12-01)
+        {
+            "log_id": "LOG-RST-01",
+            "ingredient_id": "ING01",
+            "mutation_type": "RESTOCK",
+            "qty_change": 5000.0,
+            "unit_cost_recorded": 233.2,
+            "reference_order_id": None,
+            "notes": "Restock masuk ke outlet",
+            "timestamp": "2025-12-01 08:00:00",
+        },
+        {
+            "log_id": "LOG-RST-02",
+            "ingredient_id": "ING03",
+            "mutation_type": "RESTOCK",
+            "qty_change": 12000.0,
+            "unit_cost_recorded": 25.2,
+            "reference_order_id": None,
+            "notes": "Restock masuk ke outlet",
+            "timestamp": "2025-12-01 08:00:00",
+        },
+    ]
+
+    for idx, dt in enumerate(dates, start=1):
+        oid = f"ORD-OK-{idx:03d}"
+        ts = f"{dt.strftime('%Y-%m-%d')} 09:00:00"
+        orders_rows.append(
+            {
+                "order_id": oid,
+                "created_at": ts,
+                "status": "COMPLETED",
+                "order_channel": "Dine-in",
+                "discount_amount": 0.0,
+            }
+        )
+        items_rows.append(
+            {
+                "item_id": f"ITM-{idx:03d}",
+                "order_id": oid,
+                "menu_id": "MN01",
+                "menu_name": "Kopi Susu Beska",
+                "qty": 2,
+                "unit_price": 24000.0,
+                "subtotal": 48000.0,
+            }
+        )
+        log_rows.append(
+            {
+                "log_id": f"LOG-D1-{idx:03d}",
+                "ingredient_id": "ING01",
+                "mutation_type": "DEDUCT",
+                "qty_change": -36.0,
+                "unit_cost_recorded": 233.2,
+                "reference_order_id": oid,
+                "notes": f"Auto-BOM deduction from POS order {oid}",
+                "timestamp": ts,
+            }
+        )
+        log_rows.append(
+            {
+                "log_id": f"LOG-D3-{idx:03d}",
+                "ingredient_id": "ING03",
+                "mutation_type": "DEDUCT",
+                "qty_change": -240.0,
+                "unit_cost_recorded": 25.2,
+                "reference_order_id": oid,
+                "notes": f"Auto-BOM deduction from POS order {oid}",
+                "timestamp": ts,
+            }
+        )
+
+    base_dataset = OperationalDataset(
+        ingredients=ingredients,
+        recipes=recipes,
+        orders=pd.DataFrame(orders_rows),
+        order_items=pd.DataFrame(items_rows),
+        inventory_logs=pd.DataFrame(log_rows),
+        source="csv",
+        source_detail="synthetic-mqa002",
+    )
+    base_df = build_unified_training_table(dataset=base_dataset, export_path=None)
+
+    target_date = "2025-12-10"
+    next_date = "2025-12-11"
+    base_row = base_df[(base_df["date"] == target_date) & (base_df["ingredient_id"] == "ING01")].iloc[0]
+    base_next = base_df[(base_df["date"] == next_date) & (base_df["ingredient_id"] == "ING01")].iloc[0]
+
+    # Inject a CANCELLED order + its DEDUCT log + its [VOID:...] RESTOCK log on target_date
+    void_order = pd.DataFrame(
+        [
+            {
+                "order_id": "ORD-VOID-001",
+                "created_at": f"{target_date} 10:00:00",
+                "status": "CANCELLED",
+                "order_channel": "Dine-in",
+                "discount_amount": 0.0,
+            }
+        ]
+    )
+    void_logs = pd.DataFrame(
+        [
+            {
+                "log_id": "LOG-VOID-DEDUCT",
+                "ingredient_id": "ING01",
+                "mutation_type": "DEDUCT",
+                "qty_change": -500.0,
+                "unit_cost_recorded": 233.2,
+                "reference_order_id": "ORD-VOID-001",
+                "notes": "Auto-BOM deduction from POS order ORD-VOID-001",
+                "timestamp": f"{target_date} 10:00:00",
+            },
+            {
+                "log_id": "LOG-VOID-RESTOCK",
+                "ingredient_id": "ING01",
+                "mutation_type": "RESTOCK",
+                "qty_change": 500.0,
+                "unit_cost_recorded": 150.0,
+                "reference_order_id": None,
+                "notes": "[VOID:ORD-VOID-001] Pengembalian stok pembatalan pesanan ORD-VOID-001 (Salah input)",
+                "timestamp": f"{target_date} 10:05:00",
+            },
+        ]
+    )
+
+    void_dataset = OperationalDataset(
+        ingredients=ingredients.copy(),
+        recipes=recipes.copy(),
+        orders=pd.concat([base_dataset.orders, void_order], ignore_index=True),
+        order_items=base_dataset.order_items.copy(),
+        inventory_logs=pd.concat([base_dataset.inventory_logs, void_logs], ignore_index=True),
+        source="csv",
+        source_detail="synthetic-mqa002-void",
+    )
+    void_df = build_unified_training_table(dataset=void_dataset, export_path=None)
+    void_row = void_df[(void_df["date"] == target_date) & (void_df["ingredient_id"] == "ING01")].iloc[0]
+    void_next = void_df[(void_df["date"] == next_date) & (void_df["ingredient_id"] == "ING01")].iloc[0]
+
+    assert void_row["usage_qty"] == pytest.approx(base_row["usage_qty"], abs=1e-6)
+    assert void_row["usage_cost"] == pytest.approx(base_row["usage_cost"], abs=1e-6)
+    assert void_row["restock_qty"] == pytest.approx(0.0, abs=1e-6)
+    assert void_row["outlet_hpp_teoritis"] == pytest.approx(base_row["outlet_hpp_teoritis"], abs=1e-6)
+    assert void_next["days_since_last_restock"] == pytest.approx(base_next["days_since_last_restock"], abs=1e-6)
+    assert void_next["unit_cost_active"] == pytest.approx(233.2, abs=1e-6)
+
+    # Real supplier RESTOCK on the same day IS still counted while [VOID:...] remains excluded
+    real_restock = pd.DataFrame(
+        [
+            {
+                "log_id": "LOG-REAL-RESTOCK",
+                "ingredient_id": "ING01",
+                "mutation_type": "RESTOCK",
+                "qty_change": 125.0,
+                "unit_cost_recorded": 233.2,
+                "reference_order_id": None,
+                "notes": "Restock masuk ke outlet",
+                "timestamp": f"{target_date} 11:00:00",
+            }
+        ]
+    )
+    mixed_dataset = OperationalDataset(
+        ingredients=ingredients.copy(),
+        recipes=recipes.copy(),
+        orders=void_dataset.orders.copy(),
+        order_items=base_dataset.order_items.copy(),
+        inventory_logs=pd.concat([void_dataset.inventory_logs, real_restock], ignore_index=True),
+        source="csv",
+        source_detail="synthetic-mqa002-mixed",
+    )
+    mixed_df = build_unified_training_table(dataset=mixed_dataset, export_path=None)
+    mixed_row = mixed_df[(mixed_df["date"] == target_date) & (mixed_df["ingredient_id"] == "ING01")].iloc[0]
+    mixed_next = mixed_df[(mixed_df["date"] == next_date) & (mixed_df["ingredient_id"] == "ING01")].iloc[0]
+    assert mixed_row["restock_qty"] == pytest.approx(125.0, abs=1e-6)
+    assert mixed_next["days_since_last_restock"] == pytest.approx(1.0, abs=1e-6)
+
+
 def test_hybrid_model_quality_gate_and_quantiles() -> None:
     assert MODEL_BUNDLE_PATH.exists(), "Model bundle belum dibuat (jalankan train_pipeline.py)."
     assert EVAL_REPORT_PATH.exists(), "Evaluation report belum dibuat."
@@ -390,6 +610,84 @@ def test_operational_regime_promotes_matured_new_segment_and_rejects_ghost_split
     with pytest.raises(AssertionError, match="Ghost split"):
         verify_anti_leakage(corrupted)
 
+
+def test_fastapi_api_key_guard_and_cors_hardening(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("AI_SERVICE_API_KEY", "test-secret-key-2026")
+    with TestClient(app) as client:
+        # Read-only health check remains accessible
+        assert client.get("/health").status_code == 200
+        assert getattr(app.state, "model_bundle", None) is not None
+
+        # Mutating endpoint rejects missing or invalid API key
+        payload = {
+            "supplier_id": "SUP_TEST",
+            "supplier_name": "PT Uji Auth",
+            "category_focus": ["other"],
+            "lead_time_days": 2,
+        }
+        r_missing = client.post("/api/v1/suppliers", json=payload)
+        assert r_missing.status_code == 401
+
+        r_wrong = client.post(
+            "/api/v1/suppliers",
+            json=payload,
+            headers={"X-API-Key": "wrong-key"},
+        )
+        assert r_wrong.status_code == 401
+
+        # Rejects unauthorized delete on non-existent supplier before reaching handler
+        r_del_unauth = client.delete("/api/v1/suppliers/SUP_NONEXISTENT")
+        assert r_del_unauth.status_code == 401
+
+        # Authorized request with valid Bearer or X-API-Key passes guard (returns 404 for unknown ID)
+        r_del_auth = client.delete(
+            "/api/v1/suppliers/SUP_NONEXISTENT",
+            headers={"Authorization": "Bearer test-secret-key-2026"},
+        )
+        assert r_del_auth.status_code == 404
+
+        # CORS preflight from untrusted origin must not return wildcard with credentials
+        r_cors = client.options(
+            "/health",
+            headers={
+                "Origin": "https://evil.example.com",
+                "Access-Control-Request-Method": "GET",
+            },
+        )
+        assert r_cors.headers.get("access-control-allow-origin") != "*"
+
+        # BH-010: Read endpoints containing supplier contacts or live refresh also enforce API key
+        assert client.get("/api/v1/suppliers").status_code == 401
+        assert client.get("/api/v1/replenishment").status_code == 401
+
+        # BH-004: Contract-compatible POST /predict/stock endpoint enforces API key and returns valid schema
+        predict_body = {
+            "as_of_date": "2026-12-18",
+            "horizon_days": 14,
+            "ingredients": [
+                {
+                    "ingredient_id": "ING01",
+                    "physical_stock": 5000,
+                    "available_stock": 5000,
+                    "reorder_point": 10000,
+                    "lead_time_days": 3,
+                    "avg_daily_usage_28d": 2500,
+                    "stddev_daily_usage_28d": 300,
+                }
+            ],
+        }
+        assert client.post("/predict/stock", json=predict_body).status_code == 401
+        r_pred = client.post(
+            "/predict/stock",
+            json=predict_body,
+            headers={"X-API-Key": "test-secret-key-2026"},
+        )
+        assert r_pred.status_code == 200
+        pred_json = r_pred.json()
+        assert pred_json["model_version"]
+        assert len(pred_json["predictions"]) == 1
+        assert pred_json["predictions"][0]["ingredient_id"] == "ING01"
+        assert pred_json["predictions"][0]["urgency"] in ("safe", "warning", "critical")
 
 
 

@@ -27,9 +27,9 @@ export interface FinancialSummary {
 export interface StockHealthRow {
   ingredient: Ingredient;
   severity: StockSeverity;
-  ropRatio: number | null; // physical_stock / minStock (null if minStock <= 0)
+  ropRatio: number | null;
   ropPercent: number | null;
-  barWidthPercent: number; // scaled against 0..150% of ROP so 100% ROP sits at 66.7%
+  barWidthPercent: number;
   stockValue: number;
   avgDailyUsage: number | null;
   daysUntilDepleted: number | null;
@@ -40,9 +40,9 @@ export interface StockHealthRow {
 export interface StockHealthSummary {
   totalCount: number;
   safeCount: number;
-  lowCount: number; // matches AppContext lowStockAlerts (stock <= minStock)
-  emergencyCount: number; // subset of lowCount: minStock > 0 && stock <= 0.65 * minStock
-  warningOnlyLowCount: number; // lowCount - emergencyCount
+  lowCount: number;
+  emergencyCount: number;
+  warningOnlyLowCount: number;
   totalInventoryValue: number;
   rows: StockHealthRow[];
 }
@@ -61,6 +61,7 @@ export interface ForecastSummary {
   warningCount: number;
   safeCount: number;
   actionableCount: number;
+  unquantifiedActionableCount: number;
   totalEstimatedRestockCost: number;
   rows: PrioritizedForecastRow[];
 }
@@ -131,7 +132,6 @@ export interface AnalyticsPeriodOption {
 }
 
 export const ANALYTICS_PERIOD_OPTIONS: readonly AnalyticsPeriodOption[] = [
-  { value: 'all', label: 'Semua Data' },
   { value: '30d', label: '30 Hari' },
   { value: 'this_month', label: 'Bulan Ini' },
   { value: 'this_year', label: 'Tahun Ini' },
@@ -343,14 +343,27 @@ export function formatShortDateId(isoDate: string | null): string {
   return formatIsoDateWithMonths(isoDate, INDONESIAN_MONTHS_SHORT);
 }
 
+function safeFinite(value: number, fallback = 0): number {
+  if (!Number.isFinite(value)) return fallback;
+  return Object.is(value, -0) || value === 0 ? 0 : value;
+}
+
+function normalizeZero(value: number): number {
+  return Object.is(value, -0) || value === 0 ? 0 : value;
+}
+
 export function formatRupiah(value: number): string {
-  const rounded = Math.round(value);
+  const rounded = normalizeZero(Math.round(safeFinite(value)));
+  if (rounded < 0) {
+    return `-Rp ${Math.abs(rounded).toLocaleString('id-ID')}`;
+  }
   return `Rp ${rounded.toLocaleString('id-ID')}`;
 }
 
 export function formatCompactRupiah(value: number): string {
-  const abs = Math.abs(value);
-  const sign = value < 0 ? '-' : '';
+  const safe = safeFinite(value);
+  const abs = Math.abs(safe);
+  const sign = safe < 0 ? '-' : '';
   if (abs >= 1_000_000_000) {
     return `${sign}Rp ${(abs / 1_000_000_000).toLocaleString('id-ID', {
       minimumFractionDigits: 2,
@@ -363,20 +376,28 @@ export function formatCompactRupiah(value: number): string {
       maximumFractionDigits: 1,
     })} jt`;
   }
-  return formatRupiah(value);
+  return formatRupiah(safe);
 }
 
 export function formatDecimal(value: number, maxFractionDigits = 1): string {
-  return value.toLocaleString('id-ID', {
+  const digits = Math.max(0, Math.min(6, Math.floor(safeFinite(maxFractionDigits, 1))));
+  const safe = safeFinite(value);
+  const factor = Math.pow(10, digits);
+  const normalized = normalizeZero(Math.round(safe * factor) / factor);
+  return normalized.toLocaleString('id-ID', {
     minimumFractionDigits: 0,
-    maximumFractionDigits: maxFractionDigits,
+    maximumFractionDigits: digits,
   });
 }
 
 export function formatPercent(value: number, fractionDigits = 1): string {
-  return `${value.toLocaleString('id-ID', {
-    minimumFractionDigits: fractionDigits,
-    maximumFractionDigits: fractionDigits,
+  const digits = Math.max(0, Math.min(4, Math.floor(safeFinite(fractionDigits, 1))));
+  const safe = safeFinite(value);
+  const factor = Math.pow(10, digits);
+  const normalized = normalizeZero(Math.round(safe * factor) / factor);
+  return `${normalized.toLocaleString('id-ID', {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
   })}%`;
 }
 
@@ -384,26 +405,35 @@ export function computeFinancialSummary(
   dashboardStats: DashboardStats,
   orders: Order[]
 ): FinancialSummary {
+  const completedOrders = orders.filter(
+    (ord) => (ord.status ?? 'COMPLETED') === 'COMPLETED'
+  );
+  const statsTotalOrders = Math.max(0, safeFinite(dashboardStats.totalOrdersCount));
+  const statsCompletedOrders = Math.max(0, safeFinite(dashboardStats.completedOrdersCount));
+  const statsRevenue = safeFinite(dashboardStats.totalRevenue);
+  const statsHPP = safeFinite(dashboardStats.totalHPP);
+
   const hasAggregateStats =
-    dashboardStats.completedOrdersCount > 0 ||
-    dashboardStats.totalRevenue > 0 ||
-    dashboardStats.totalHPP > 0;
+    statsTotalOrders > 0 ||
+    statsCompletedOrders > 0 ||
+    statsRevenue > 0 ||
+    statsHPP > 0;
 
   const totalRevenue = hasAggregateStats
-    ? dashboardStats.totalRevenue
-    : orders.reduce((sum, ord) => sum + ord.totalAmount, 0);
+    ? statsRevenue
+    : completedOrders.reduce((sum, ord) => sum + safeFinite(ord.totalAmount), 0);
 
   const totalHPP = hasAggregateStats
-    ? dashboardStats.totalHPP
-    : orders.reduce((sum, ord) => sum + ord.totalHPP, 0);
+    ? statsHPP
+    : completedOrders.reduce((sum, ord) => sum + safeFinite(ord.totalHPP), 0);
 
   const completedOrdersCount = hasAggregateStats
-    ? dashboardStats.completedOrdersCount
-    : orders.length;
+    ? statsCompletedOrders
+    : completedOrders.length;
 
   const totalOrdersCount = hasAggregateStats
-    ? Math.max(dashboardStats.totalOrdersCount, completedOrdersCount)
-    : orders.length;
+    ? Math.max(statsTotalOrders, completedOrdersCount)
+    : Math.max(orders.length, completedOrders.length);
 
   const nonCompletedOrdersCount = Math.max(0, totalOrdersCount - completedOrdersCount);
   const completionRatePct =
@@ -442,8 +472,10 @@ export function computeStockHealthSummary(
 
   const rows: StockHealthRow[] = ingredients.map((ing) => {
     const forecast = forecastMap.get(ing.id);
-    const isLow = ing.stock <= ing.minStock;
-    const isEmergency = ing.minStock > 0 && ing.stock <= ing.minStock * 0.65;
+    const available = Math.max(0, safeFinite(ing.availableStock ?? ing.stock));
+    const minStock = Math.max(0, safeFinite(ing.minStock));
+    const isLow = available <= minStock;
+    const isEmergency = minStock > 0 && available <= minStock * 0.65;
 
     let severity: StockSeverity = 'safe';
     if (isEmergency) {
@@ -455,18 +487,26 @@ export function computeStockHealthSummary(
       lowCount += 1;
     }
 
-    const ropRatio = ing.minStock > 0 ? ing.stock / ing.minStock : null;
+    const ropRatio = minStock > 0 ? available / minStock : null;
     const ropPercent = ropRatio !== null ? ropRatio * 100 : null;
-    // Scale bar so 100% ROP aligns consistently at 66.7% width (max visual scale 150% ROP)
     const barWidthPercent =
       ropRatio !== null
-        ? Math.min(100, Math.max(4, (ropRatio / 1.5) * 100))
-        : ing.stock > 0
+        ? ropRatio > 0
+          ? Math.min(100, Math.max(3, (ropRatio / 1.5) * 100))
+          : 0
+        : available > 0
           ? 100
-          : 4;
+          : 0;
 
-    const stockValue = ing.stock * ing.costPerUnit;
+    const stockValue = Math.max(0, safeFinite(ing.stock)) * Math.max(0, safeFinite(ing.costPerUnit));
     totalInventoryValue += stockValue;
+
+    const avgDailyUsage =
+      forecast && Number.isFinite(forecast.avgDailyUsage) ? forecast.avgDailyUsage : null;
+    const daysUntilDepleted =
+      forecast && forecast.daysUntilDepleted !== null && Number.isFinite(forecast.daysUntilDepleted)
+        ? Math.max(0, forecast.daysUntilDepleted)
+        : null;
 
     return {
       ingredient: ing,
@@ -475,9 +515,9 @@ export function computeStockHealthSummary(
       ropPercent,
       barWidthPercent,
       stockValue,
-      avgDailyUsage: forecast?.avgDailyUsage ?? null,
-      daysUntilDepleted: forecast?.daysUntilDepleted ?? null,
-      recommendedRestockQty: forecast?.recommendedRestockQty ?? 0,
+      avgDailyUsage,
+      daysUntilDepleted,
+      recommendedRestockQty: Math.max(0, safeFinite(forecast?.recommendedRestockQty ?? 0)),
       urgency: forecast?.urgency ?? null,
     };
   });
@@ -525,26 +565,41 @@ export function computeForecastSummary(
   let criticalCount = 0;
   let warningCount = 0;
   let safeCount = 0;
+  let unquantifiedActionableCount = 0;
   let totalEstimatedRestockCost = 0;
 
   const rows: PrioritizedForecastRow[] = forecasts.map((f) => {
     const ing = ingMap.get(f.ingredientId);
-    const minStock = ing?.minStock ?? 0;
-    const costPerUnit = ing?.costPerUnit ?? 0;
-    const ropRatio = minStock > 0 ? f.currentStock / minStock : null;
-    const isEmergencyRop = minStock > 0 && f.currentStock <= minStock * 0.65;
-    const estimatedRestockCost = f.recommendedRestockQty * costPerUnit;
+    const minStock = Math.max(0, safeFinite(ing?.minStock ?? 0));
+    const costPerUnit = Math.max(0, safeFinite(ing?.costPerUnit ?? 0));
+    const currentStock = Math.max(0, safeFinite(f.currentStock));
+    const recommendedRestockQty = Math.max(0, safeFinite(f.recommendedRestockQty));
+    const daysUntilDepleted =
+      f.daysUntilDepleted !== null && Number.isFinite(f.daysUntilDepleted)
+        ? Math.max(0, f.daysUntilDepleted)
+        : null;
+    const ropRatio = minStock > 0 ? currentStock / minStock : null;
+    const isEmergencyRop = minStock > 0 && currentStock <= minStock * 0.65;
+    const estimatedRestockCost = recommendedRestockQty * costPerUnit;
 
     if (f.urgency === 'critical') criticalCount += 1;
     else if (f.urgency === 'warning') warningCount += 1;
     else safeCount += 1;
 
-    if (f.urgency !== 'safe' && f.recommendedRestockQty > 0) {
-      totalEstimatedRestockCost += estimatedRestockCost;
+    if (f.urgency !== 'safe') {
+      if (recommendedRestockQty > 0) {
+        totalEstimatedRestockCost += estimatedRestockCost;
+      } else {
+        unquantifiedActionableCount += 1;
+      }
     }
 
     return {
       ...f,
+      currentStock,
+      avgDailyUsage: Math.max(0, safeFinite(f.avgDailyUsage)),
+      daysUntilDepleted,
+      recommendedRestockQty,
       category: ing?.category ?? 'other',
       minStock,
       costPerUnit,
@@ -558,8 +613,10 @@ export function computeForecastSummary(
     const urgDiff = urgencyRank[a.urgency] - urgencyRank[b.urgency];
     if (urgDiff !== 0) return urgDiff;
     if (a.isEmergencyRop !== b.isEmergencyRop) return a.isEmergencyRop ? -1 : 1;
-    if (a.daysUntilDepleted !== b.daysUntilDepleted) {
-      return a.daysUntilDepleted - b.daysUntilDepleted;
+    const daysA = a.daysUntilDepleted ?? Number.POSITIVE_INFINITY;
+    const daysB = b.daysUntilDepleted ?? Number.POSITIVE_INFINITY;
+    if (daysA !== daysB) {
+      return daysA - daysB;
     }
     return (a.ropRatio ?? Number.POSITIVE_INFINITY) - (b.ropRatio ?? Number.POSITIVE_INFINITY);
   });
@@ -569,6 +626,7 @@ export function computeForecastSummary(
     warningCount,
     safeCount,
     actionableCount: criticalCount + warningCount,
+    unquantifiedActionableCount,
     totalEstimatedRestockCost,
     rows,
   };
@@ -579,17 +637,18 @@ export function computeMenuProfitabilitySummary(
   calculateMenuHPP: (recipe: RecipeItem[]) => number
 ): MenuProfitabilitySummary {
   const menus: MenuMarginRow[] = menuItems.map((m) => {
-    const hpp = calculateMenuHPP(m.recipe);
-    const grossProfit = m.price - hpp;
-    const grossMarginPct = m.price > 0 ? (grossProfit / m.price) * 100 : 0;
-    const hppPct = m.price > 0 ? (hpp / m.price) * 100 : 0;
+    const price = Math.max(0, safeFinite(m.price));
+    const hpp = Math.max(0, safeFinite(calculateMenuHPP(m.recipe)));
+    const grossProfit = price - hpp;
+    const grossMarginPct = price > 0 ? (grossProfit / price) * 100 : 0;
+    const hppPct = price > 0 ? (hpp / price) * 100 : 0;
 
     return {
       id: m.id,
       name: m.name,
       category: m.category,
       available: m.available,
-      price: m.price,
+      price,
       hpp,
       grossProfit,
       grossMarginPct,
@@ -662,16 +721,20 @@ export function computeRecentOrdersSummary(orders: Order[]): RecentOrdersSummary
   };
 
   for (const ord of orders) {
-    sampleTotalAmount += ord.totalAmount;
-    sampleTotalHpp += ord.totalHPP;
+    const amount = safeFinite(ord.totalAmount);
+    const hpp = safeFinite(ord.totalHPP);
+    sampleTotalAmount += amount;
+    sampleTotalHpp += hpp;
     if (!newestTimestamp || ord.timestamp > newestTimestamp) {
       newestTimestamp = ord.timestamp;
     }
     if (!oldestTimestamp || ord.timestamp < oldestTimestamp) {
       oldestTimestamp = ord.timestamp;
     }
-    methodAgg[ord.paymentMethod].count += 1;
-    methodAgg[ord.paymentMethod].amount += ord.totalAmount;
+    if (methodAgg[ord.paymentMethod]) {
+      methodAgg[ord.paymentMethod].count += 1;
+      methodAgg[ord.paymentMethod].amount += amount;
+    }
   }
 
   const sampleGrossMarginPct =

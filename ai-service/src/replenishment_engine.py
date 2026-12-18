@@ -245,7 +245,11 @@ def compute_production_capacity(
             m_str = str(mid)
             qty_sum = float(pd.to_numeric(grp["qty"], errors="coerce").fillna(0).sum())
             rev_sum = float(pd.to_numeric(grp["subtotal"], errors="coerce").fillna(0).sum())
-            price = (rev_sum / qty_sum) if qty_sum > 0 else float(pd.to_numeric(grp["unit_price"], errors="coerce").dropna().iloc[-1])
+            if qty_sum > 0:
+                price = rev_sum / qty_sum
+            else:
+                valid_prices = pd.to_numeric(grp["unit_price"], errors="coerce").dropna()
+                price = float(valid_prices.iloc[-1]) if len(valid_prices) > 0 else 0.0
             m_name = str(grp["menu_name"].dropna().iloc[-1]) if "menu_name" in grp.columns and len(grp["menu_name"].dropna()) > 0 else m_str
             menu_meta[m_str] = {"menu_name": m_name, "unit_price": round(price, 2)}
             mix_counts[m_str] = max(0.0, qty_sum)
@@ -497,12 +501,17 @@ def generate_replenishment_plan(
             rounded_qty = _round_to_moq_and_step(raw_order_qty, moq=moq, order_step=order_step)
             expected_on_arrival = max(0.0, available_stock - lt_demand_adj)
             post_arrival_stock = expected_on_arrival + rounded_qty
+            perishable_threshold = int(rules.get("perishable_shelf_life_threshold_days", 30))
+            safe_step = max(1.0, order_step)
 
             # Perishable Shelf-Life Protection (especially 14-day Dairy)
-            if shelf_life_days <= 30 and post_arrival_stock > shelf_life_cap_qty:
+            # Never force +1 MOQ when rounded_qty == 0 (already sufficient or over cap).
+            if rounded_qty <= 0:
+                recommended_qty = 0.0
+            elif shelf_life_days <= perishable_threshold and post_arrival_stock > shelf_life_cap_qty:
                 max_safe_order = max(0.0, shelf_life_cap_qty - expected_on_arrival)
                 if max_safe_order >= moq:
-                    recommended_qty = max(moq, math.floor(max_safe_order / order_step) * order_step)
+                    recommended_qty = max(moq, math.floor(max_safe_order / safe_step) * safe_step)
                     shelf_life_capped = True
                     overstock_risk_note = (
                         f"Dibatasi Shelf-Life Cap ({round(max_safe_days, 1)} hari) agar bahan "

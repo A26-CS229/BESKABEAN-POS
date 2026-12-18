@@ -1,34 +1,88 @@
-import { NextResponse } from "next/server";
+import { connection } from "next/server";
+import { Prisma } from "@/generated/prisma/client";
+import { AppError } from "@/lib/api/errors";
+import { ok, withErrorHandler } from "@/lib/api/response";
+import { requireRole } from "@/lib/auth/guard";
 import { prisma } from "@/lib/prisma";
+import { fromPrismaIngredientUnit } from "@/lib/pos-baseline";
 import { createShortId10, serializeMenu } from "@/lib/pos-serializers";
-import type { RecipeItem } from "@/types";
+import { calculateMenuHppWithMargin } from "@/lib/services/hppService";
+import { parseBody, updateMenuSchema } from "@/lib/validation";
 
-interface UpdateMenuBody {
-  name?: string;
-  category?: string;
-  price?: number;
-  description?: string;
-  imageUrl?: string;
-  available?: boolean;
-  recipe?: RecipeItem[];
-}
-
-export async function PATCH(
-  req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
-  try {
+export const GET = withErrorHandler(
+  "GET /api/menus/[id]",
+  async (_req: Request, context: { params: Promise<{ id: string }> }) => {
+    await connection();
+    await requireRole(["owner", "developer"], "Resep Menu & HPP");
     const { id } = await context.params;
-    const body = (await req.json()) as UpdateMenuBody;
+
+    const menu = await prisma.menu.findUnique({
+      where: { id },
+      include: {
+        recipes: {
+          orderBy: { id: "asc" },
+          include: { ingredient: true },
+        },
+      },
+    });
+
+    if (!menu) {
+      throw new AppError("NOT_FOUND", "Menu tidak ditemukan.", 404);
+    }
+
+    const costMap = new Map(
+      menu.recipes.map((r) => [
+        r.ingredientId,
+        {
+          id: r.ingredient.id,
+          name: r.ingredient.name,
+          unit: fromPrismaIngredientUnit(r.ingredient.unit),
+          unitCost: Number(r.ingredient.unitCost),
+        },
+      ])
+    );
+
+    const serialized = serializeMenu(menu);
+    const hpp = calculateMenuHppWithMargin(
+      serialized.price,
+      menu.recipes.map((r) => ({
+        ingredientId: r.ingredientId,
+        qtyRequired: Number(r.qtyRequired),
+      })),
+      costMap
+    );
+
+    return ok({
+      menuItem: {
+        ...serialized,
+        hppPerUnit: hpp.hppPerUnit,
+        grossMargin: hpp.grossMargin,
+        marginPct: hpp.marginPct,
+      },
+      hppBreakdown: hpp.breakdown,
+    });
+  }
+);
+
+export const PATCH = withErrorHandler(
+  "PATCH /api/menus/[id]",
+  async (req: Request, context: { params: Promise<{ id: string }> }) => {
+    await requireRole(["owner", "developer"], "Resep Menu & HPP");
+    const { id } = await context.params;
+    const body = await parseBody(updateMenuSchema, req);
 
     const updated = await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT menu_id FROM menus WHERE menu_id = ${id} FOR UPDATE`;
       const existing = await tx.menu.findUnique({ where: { id } });
       if (!existing) return null;
 
-      if (Array.isArray(body.recipe)) {
+      if (body.recipe !== undefined) {
         const ingredientIds = [
           ...new Set(body.recipe.map((r) => r.ingredientId)),
-        ];
+        ].sort();
+        if (ingredientIds.length > 0) {
+          await tx.$queryRaw`SELECT ingredient_id FROM ingredients WHERE ingredient_id IN (${Prisma.join(ingredientIds)}) ORDER BY ingredient_id ASC FOR SHARE`;
+        }
         const ingredients =
           ingredientIds.length > 0
             ? await tx.ingredient.findMany({
@@ -37,18 +91,28 @@ export async function PATCH(
             : [];
         const ingMap = new Map(ingredients.map((i) => [i.id, i]));
 
+        const missingIds = ingredientIds.filter((ingId) => !ingMap.has(ingId));
+        if (missingIds.length > 0) {
+          throw new AppError(
+            "VALIDATION_ERROR",
+            `Bahan baku resep tidak ditemukan di database: ${missingIds.join(", ")}.`,
+            400,
+            missingIds.map((ingId) => ({
+              field: "recipe",
+              message: `Bahan baku '${ingId}' tidak ditemukan.`,
+            }))
+          );
+        }
+
         await tx.recipe.deleteMany({ where: { menuId: id } });
 
-        const validRecipes = body.recipe.filter(
-          (r) => ingMap.has(r.ingredientId) && Number(r.amount) > 0
-        );
-        if (validRecipes.length > 0) {
+        if (body.recipe.length > 0) {
           await tx.recipe.createMany({
-            data: validRecipes.map((r, idx) => ({
+            data: body.recipe.map((r, idx) => ({
               id: createShortId10("RCP", idx),
               menuId: id,
               ingredientId: r.ingredientId,
-              qtyRequired: Number(r.amount),
+              qtyRequired: r.amount,
               unit: ingMap.get(r.ingredientId)!.unit,
             })),
           });
@@ -58,53 +122,92 @@ export async function PATCH(
       return tx.menu.update({
         where: { id },
         data: {
-          ...(body.name !== undefined ? { name: body.name.trim() } : {}),
+          ...(body.name !== undefined ? { name: body.name } : {}),
           ...(body.category !== undefined ? { category: body.category } : {}),
-          ...(body.price !== undefined
-            ? { unitPrice: Math.max(0, Number(body.price) || 0) }
-            : {}),
+          ...(body.price !== undefined ? { unitPrice: body.price } : {}),
           ...(body.description !== undefined
-            ? { description: body.description?.trim() || null }
+            ? { description: body.description || null }
             : {}),
           ...(body.imageUrl !== undefined
-            ? { imageUrl: body.imageUrl?.trim() || null }
+            ? { imageUrl: body.imageUrl || null }
             : {}),
           ...(body.available !== undefined ? { isActive: body.available } : {}),
         },
-        include: { recipes: { orderBy: { id: "asc" } } },
+        include: {
+          recipes: {
+            orderBy: { id: "asc" },
+            include: { ingredient: true },
+          },
+        },
       });
     });
 
     if (!updated) {
-      return NextResponse.json(
-        { error: "Menu tidak ditemukan." },
-        { status: 404 }
-      );
+      throw new AppError("NOT_FOUND", "Menu tidak ditemukan.", 404);
     }
 
-    return NextResponse.json({ menuItem: serializeMenu(updated) });
-  } catch (error) {
-    console.error("PATCH /api/menus/[id] error:", error);
-    return NextResponse.json(
-      { error: "Gagal memperbarui menu dan resep." },
-      { status: 500 }
+    const costMap = new Map(
+      updated.recipes.map((r) => [
+        r.ingredientId,
+        {
+          id: r.ingredient.id,
+          name: r.ingredient.name,
+          unit: fromPrismaIngredientUnit(r.ingredient.unit),
+          unitCost: Number(r.ingredient.unitCost),
+        },
+      ])
     );
-  }
-}
+    const serialized = serializeMenu(updated);
+    const hpp = calculateMenuHppWithMargin(
+      serialized.price,
+      updated.recipes.map((r) => ({
+        ingredientId: r.ingredientId,
+        qtyRequired: Number(r.qtyRequired),
+      })),
+      costMap
+    );
 
-export async function DELETE(
-  _req: Request,
-  context: { params: Promise<{ id: string }> }
-) {
-  try {
-    const { id } = await context.params;
-    await prisma.menu.delete({ where: { id } });
-    return NextResponse.json({ success: true });
-  } catch (error) {
-    console.error("DELETE /api/menus/[id] error:", error);
-    return NextResponse.json(
-      { error: "Gagal menghapus menu (kemungkinan masih dipakai di riwayat pesanan)." },
-      { status: 400 }
-    );
+    return ok({
+      menuItem: {
+        ...serialized,
+        hppPerUnit: hpp.hppPerUnit,
+        grossMargin: hpp.grossMargin,
+        marginPct: hpp.marginPct,
+      },
+    });
   }
-}
+);
+
+export const DELETE = withErrorHandler(
+  "DELETE /api/menus/[id]",
+  async (_req: Request, context: { params: Promise<{ id: string }> }) => {
+    await requireRole(["owner", "developer"], "Resep Menu & HPP");
+    const { id } = await context.params;
+
+    await prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT menu_id FROM menus WHERE menu_id = ${id} FOR UPDATE`;
+      const existing = await tx.menu.findUnique({
+        where: { id },
+        select: { id: true, name: true },
+      });
+      if (!existing) {
+        throw new AppError("NOT_FOUND", "Menu tidak ditemukan.", 404);
+      }
+
+      const referencedCount = await tx.orderItem.count({
+        where: { menuId: id },
+      });
+      if (referencedCount > 0) {
+        throw new AppError(
+          "CONFLICT",
+          `Menu "${existing.name}" masih tercatat pada ${referencedCount} riwayat transaksi. Silakan nonaktifkan menu (available: false) alih-alih menghapus permanen.`,
+          409
+        );
+      }
+
+      await tx.menu.delete({ where: { id } });
+    });
+
+    return ok({ deletedId: id });
+  }
+);

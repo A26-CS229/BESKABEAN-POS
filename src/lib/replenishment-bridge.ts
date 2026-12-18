@@ -1,5 +1,6 @@
-import { readFile, writeFile, mkdir } from "node:fs/promises";
+import { readFile, writeFile, mkdir, rename, unlink } from "node:fs/promises";
 import path from "node:path";
+import { AppError } from "@/lib/api/errors";
 import type { IngredientCategory } from "@/types";
 import type {
   CategoryOrderGroup,
@@ -482,6 +483,31 @@ export async function readPolicyFile(): Promise<ReplenishmentPolicyFile> {
   }
 }
 
+/**
+ * Strict read used before mutating `replenishment_policy.json` so a transient
+ * parse/IO failure never overwrites existing suppliers with empty `DEFAULT_POLICY`.
+ */
+export async function readPolicyFileStrict(): Promise<ReplenishmentPolicyFile> {
+  const raw = await readFile(POLICY_FILE_PATH, "utf-8");
+  return JSON.parse(raw) as ReplenishmentPolicyFile;
+}
+
+let policyWriteQueue: Promise<void> = Promise.resolve();
+
+export async function withPolicyWriteLock<T>(fn: () => Promise<T>): Promise<T> {
+  const previous = policyWriteQueue;
+  let release!: () => void;
+  policyWriteQueue = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await previous;
+  try {
+    return await fn();
+  } finally {
+    release();
+  }
+}
+
 export async function writePolicyFile(
   policy: ReplenishmentPolicyFile
 ): Promise<ReplenishmentPolicyFile> {
@@ -489,9 +515,31 @@ export async function writePolicyFile(
     ...policy,
     updated_at: new Date().toISOString(),
   };
-  await mkdir(path.dirname(POLICY_FILE_PATH), { recursive: true });
-  await writeFile(POLICY_FILE_PATH, JSON.stringify(next, null, 2) + "\n", "utf-8");
-  return next;
+  let tmpPath: string | null = null;
+  try {
+    const dir = path.dirname(POLICY_FILE_PATH);
+    await mkdir(dir, { recursive: true });
+    tmpPath = `${POLICY_FILE_PATH}.${Date.now()}.${Math.random().toString(36).slice(2, 8)}.tmp`;
+    await writeFile(tmpPath, JSON.stringify(next, null, 2) + "\n", "utf-8");
+    await rename(tmpPath, POLICY_FILE_PATH);
+    return next;
+  } catch (err) {
+    if (tmpPath) {
+      await unlink(tmpPath).catch(() => undefined);
+    }
+    const code =
+      typeof err === "object" && err !== null && "code" in err
+        ? (err as { code?: unknown }).code
+        : undefined;
+    if (code === "EROFS" || code === "EACCES") {
+      throw new AppError(
+        "INTERNAL_ERROR",
+        "Penyimpanan konfigurasi pemasok tidak didukung pada filesystem read-only.",
+        500
+      );
+    }
+    throw err;
+  }
 }
 
 export async function readLatestArtifact(): Promise<RawArtifactPayload | null> {
@@ -539,6 +587,12 @@ export function buildHybridForecastResponse(
   const rules = policy.warehouse_rules;
   const emergencyRatio = rules.emergency_rop_ratio_threshold ?? 0.65;
   const maxSlRatio = rules.max_shelf_life_coverage_ratio ?? 0.7;
+  const wibTodayStr = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  const rawRefDate = artifact?.forecast_reference_date;
+  const refDateStr =
+    typeof rawRefDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(rawRefDate)
+      ? rawRefDate
+      : wibTodayStr;
 
   const items: HybridForecastItem[] = liveIngredients.map((ing) => {
     const art = artifactMap.get(ing.id);
@@ -554,38 +608,50 @@ export function buildHybridForecastResponse(
     const reviewDays = proc?.review_period_days ?? (ing.shelfLifeDays <= 30 ? 4 : 7);
     const maxCoverageDays = proc?.max_coverage_days ?? (ing.shelfLifeDays <= 30 ? 9 : 21);
 
-    const physicalStock = Number(ing.physicalStock);
-    const reservedStock = Number(ing.reservedStock);
+    const physicalStock = Number.isFinite(Number(ing.physicalStock)) ? Number(ing.physicalStock) : 0;
+    const reservedStock = Number.isFinite(Number(ing.reservedStock)) ? Number(ing.reservedStock) : 0;
     const availableStock = Math.max(0, Number((physicalStock - reservedStock).toFixed(2)));
-    const staticRop = Number(ing.reorderPoint);
-    const unitCost = Number(ing.unitCost);
-    const leadTimeDays = Math.max(1, ing.supplierLeadTimeDays);
-    const shelfLifeDays = Math.max(1, ing.shelfLifeDays);
+    const staticRop = Number.isFinite(Number(ing.reorderPoint)) ? Math.max(0, Number(ing.reorderPoint)) : 0;
+    const unitCost = Number.isFinite(Number(ing.unitCost)) ? Math.max(0, Number(ing.unitCost)) : 0;
+    const leadTimeDays = Number.isFinite(ing.supplierLeadTimeDays) ? Math.max(1, ing.supplierLeadTimeDays) : 1;
+    const shelfLifeDays = Number.isFinite(ing.shelfLifeDays) ? Math.max(1, ing.shelfLifeDays) : 1;
 
     // Use Hybrid Model predictions if available, otherwise fallback to baseline usage
     const fallbackDaily = BASELINE_DAILY_USAGE_BY_INGREDIENT[ing.id] ?? Math.max(10, staticRop / 5);
-    const avgDailyUsage = Number((art?.avg_daily_demand ?? fallbackDaily).toFixed(2));
-    const predNext1dP50 = Number((art?.pred_next_1d_p50 ?? avgDailyUsage).toFixed(2));
+    const rawDaily = art?.avg_daily_demand;
+    const avgDailyUsage = Number(
+      Math.max(0, rawDaily !== undefined && Number.isFinite(rawDaily) ? rawDaily : fallbackDaily).toFixed(2)
+    );
+    const predNext1dP50 = Number(
+      Math.max(0, art?.pred_next_1d_p50 ?? avgDailyUsage).toFixed(2)
+    );
     const predLeadTimeP50 = Number(
-      (art?.pred_lead_time_p50 ?? avgDailyUsage * leadTimeDays).toFixed(2)
+      Math.max(0, art?.pred_lead_time_p50 ?? avgDailyUsage * leadTimeDays).toFixed(2)
     );
     const predLeadTimeP90 = Number(
-      (art?.pred_lead_time_p90 ?? predLeadTimeP50 * 1.2).toFixed(2)
+      Math.max(0, art?.pred_lead_time_p90 ?? predLeadTimeP50 * 1.2).toFixed(2)
     );
     const dynamicSafetyStock = Number(
-      (art?.dynamic_safety_stock ?? Math.max(0, predLeadTimeP90 - predLeadTimeP50)).toFixed(2)
+      Math.max(0, art?.dynamic_safety_stock ?? Math.max(0, predLeadTimeP90 - predLeadTimeP50)).toFixed(2)
     );
-    const dynamicRop = Number((art?.dynamic_rop ?? predLeadTimeP50 + dynamicSafetyStock).toFixed(2));
+    const dynamicRop = Number(
+      Math.max(0, art?.dynamic_rop ?? predLeadTimeP50 + dynamicSafetyStock).toFixed(2)
+    );
 
     const daysUntilDepleted = Number(
       (availableStock / Math.max(avgDailyUsage, 0.01)).toFixed(1)
     );
     const maxSafeDays = Math.min(shelfLifeDays * maxSlRatio, maxCoverageDays);
     const shelfLifeCapQty = maxSafeDays * avgDailyUsage;
+    const effectiveEmergencyRop = dynamicRop > 0 ? dynamicRop : staticRop;
 
     let urgency: ForecastUrgency = "safe";
     let poScheduleAction = "Stok Aman — Pantau Harian";
-    if (availableStock <= dynamicRop * emergencyRatio || daysUntilDepleted <= leadTimeDays) {
+    if (
+      availableStock <= 0 ||
+      availableStock <= effectiveEmergencyRop * emergencyRatio ||
+      daysUntilDepleted <= leadTimeDays
+    ) {
       urgency = "emergency";
       poScheduleAction = "Emergency Restock Segera (Sabtu/Minggu / Express)";
     } else if (availableStock <= dynamicRop || availableStock <= staticRop) {
@@ -609,14 +675,26 @@ export function buildHybridForecastResponse(
       targetOrderUpTo = Math.max(targetOrderUpTo, Math.min(dynamicRop, shelfLifeCapQty));
       rawOrderQty = Math.max(0, targetOrderUpTo - availableStock);
       if (rawOrderQty <= 0 && (urgency === "emergency" || urgency === "critical")) {
-        rawOrderQty = Math.max(0, predLeadTimeP50 + avgDailyUsage * reviewDays - availableStock);
+        const ropFallbackTarget =
+          staticRop > 0 ? Math.max(staticRop * 1.5, staticRop + 1) : 0;
+        rawOrderQty = Math.max(
+          0,
+          predLeadTimeP50 + avgDailyUsage * reviewDays - availableStock,
+          ropFallbackTarget - availableStock
+        );
+        if (rawOrderQty <= 0 && availableStock <= 0) {
+          rawOrderQty = 1;
+        }
       }
 
       const roundedQty = roundToMoqAndStep(rawOrderQty, moq, orderStep);
       const expectedOnArrival = Math.max(0, availableStock - predLeadTimeP50);
       const postArrivalStock = expectedOnArrival + roundedQty;
+      const perishableThreshold = rules.perishable_shelf_life_threshold_days ?? 30;
 
-      if (shelfLifeDays <= 30 && postArrivalStock > shelfLifeCapQty) {
+      if (roundedQty <= 0) {
+        recommendedRestockQty = 0;
+      } else if (shelfLifeDays <= perishableThreshold && postArrivalStock > shelfLifeCapQty) {
         const maxSafeOrder = Math.max(0, shelfLifeCapQty - expectedOnArrival);
         if (maxSafeOrder >= moq) {
           recommendedRestockQty = Math.max(
@@ -640,9 +718,7 @@ export function buildHybridForecastResponse(
     const shrinkTol = rules.shrinkage_tolerance_pct ?? 2.5;
     const shrinkMultiplier = 1 + Math.min(Math.max(0, rolling7dShrinkageRatePct), shrinkTol) / 100;
 
-    // Continuous 21d actual history + 14d calendar-aware Hybrid forecast series
-    const refDateStr =
-      artifact?.forecast_reference_date ?? new Date().toISOString().slice(0, 10);
+    // Continuous 21d actual history + 14d calendar-aware Hybrid forecast series (WIB date)
     const demandHistory21d: DailyActualPoint[] = (art?.demand_history_21d ?? []).map((p) => ({
       date: p.date,
       actualQty: Number(p.actual_qty),
@@ -650,9 +726,12 @@ export function buildHybridForecastResponse(
       isPayday: Boolean(p.is_payday),
     }));
 
-    const demandForecast14d: DailyForecastPoint[] =
+    const hasArtifactForecastSeries = Boolean(
       art?.demand_forecast_14d && art.demand_forecast_14d.length > 0
-        ? art.demand_forecast_14d.map((p) => ({
+    );
+    const demandForecast14d: DailyForecastPoint[] =
+      hasArtifactForecastSeries
+        ? art!.demand_forecast_14d!.map((p) => ({
             date: p.date,
             dayOffset: p.day_offset,
             predP50: Number(p.pred_p50),
@@ -699,10 +778,12 @@ export function buildHybridForecastResponse(
     let simWithP50 = availableStock;
     let simWithP90 = availableStock;
     let projectedStockoutDate: string | null = null;
+    // Apply shrinkage multiplier only on raw ML forecast series (fallback avgDailyUsage already includes shrinkage)
+    const effectiveSimShrinkMult = hasArtifactForecastSeries ? shrinkMultiplier : 1;
 
     for (const pt of demandForecast14d) {
-      const demP50 = pt.predP50 * shrinkMultiplier;
-      const demP90 = pt.predP90 * shrinkMultiplier;
+      const demP50 = pt.predP50 * effectiveSimShrinkMult;
+      const demP90 = pt.predP90 * effectiveSimShrinkMult;
       simNoP50 = Math.max(0, simNoP50 - demP50);
       if (simNoP50 <= 0 && projectedStockoutDate === null) {
         projectedStockoutDate = pt.date;
@@ -768,7 +849,7 @@ export function buildHybridForecastResponse(
       projectedStockoutDate,
       skuTestWapePct: art?.sku_test_wape_pct ?? null,
       urgency,
-      confidenceScore: art?.confidence_score ?? 0.9,
+      confidenceScore: art?.confidence_score ?? 0,
       demandHistory21d,
       demandForecast14d,
       stockSimulation14d,
@@ -841,7 +922,7 @@ export function buildHybridForecastResponse(
       artifact?.model_architecture ??
       "Hybrid (Per-SKU Holt-Winters + RidgeCV TS & Global Panel XGBoost P50/P90)",
     generatedAt: new Date().toISOString(),
-    forecastReferenceDate: artifact?.forecast_reference_date ?? new Date().toISOString().slice(0, 10),
+    forecastReferenceDate: refDateStr,
     sourceMode,
     valuationMethodDefault: rules.default_valuation_method ?? "moving_average",
     summary: {

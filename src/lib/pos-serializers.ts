@@ -16,6 +16,7 @@ import type {
   IngredientCategory,
   MenuItem,
   Order,
+  OrderStatusValue,
   StockOpnameRecord,
 } from "@/types";
 
@@ -25,15 +26,37 @@ function randomToken(len: number): string {
   return Array.from(bytes, (byte) => (byte % 36).toString(36).toUpperCase()).join("");
 }
 
+let shortIdCounter = 0;
+
+function nextShortIdCounter(): number {
+  shortIdCounter = (shortIdCounter + 1) % 1296;
+  return shortIdCounter;
+}
+
 /** Max 10 chars for varchar(10) columns (menu_id, ingredient_id, recipe_id). */
 export function createShortId10(prefix: "MN" | "ING" | "RCP", seq = 0): string {
-  const seqChar = (seq % 36).toString(36).toUpperCase();
-  return `${prefix}${Date.now().toString(36).toUpperCase().slice(-4)}${seqChar}${randomToken(2)}`;
+  const mixed = (((seq + nextShortIdCounter()) % 1296) + 1296) % 1296;
+  const seqStr = mixed.toString(36).toUpperCase().padStart(2, "0");
+  return `${prefix}${Date.now().toString(36).toUpperCase().slice(-3)}${seqStr}${randomToken(2)}`.slice(
+    0,
+    10
+  );
+}
+
+/** Max 24 chars for varchar(24) columns (forecast_id, message_id). */
+export function createShortId24(prefix: "FRC" | "MSG", seq = 0): string {
+  const mixed = (((seq + nextShortIdCounter()) % 1296) + 1296) % 1296;
+  const seqStr = mixed.toString(36).toUpperCase().padStart(2, "0");
+  return `${prefix}-${Date.now().toString(36).toUpperCase()}${seqStr}${randomToken(11)}`.slice(
+    0,
+    24
+  );
 }
 
 /** Max 20 chars for varchar(20) columns (order_id, item_id, log_id). */
 export function createShortId20(prefix: "ORD" | "ITM" | "LOG" | "OPN", seq = 0): string {
-  const seqStr = (seq % 1296).toString(36).toUpperCase().padStart(2, "0");
+  const mixed = (((seq + nextShortIdCounter()) % 1296) + 1296) % 1296;
+  const seqStr = mixed.toString(36).toUpperCase().padStart(2, "0");
   return `${prefix}-${Date.now().toString(36).toUpperCase()}${seqStr}${randomToken(7)}`.slice(
     0,
     20
@@ -127,15 +150,35 @@ export function fromPrismaPaymentMethod(
   }
 }
 
+export type IngredientStockStatus = "AMAN" | "MENIPIS" | "HABIS";
+
+export function computeIngredientStatus(
+  availableStock: number,
+  reorderPoint: number
+): IngredientStockStatus {
+  if (availableStock <= 0) return "HABIS";
+  if (availableStock <= reorderPoint) return "MENIPIS";
+  return "AMAN";
+}
+
 export function serializeIngredient(row: PrismaIngredient): Ingredient {
+  const physicalStock = Number(row.physicalStock);
+  const reservedStock = Number(row.reservedStock);
+  const availableStock = Number(Math.max(0, physicalStock - reservedStock).toFixed(3));
+  const minStock = Number(row.reorderPoint);
+
   return {
     id: row.id,
     name: row.name,
     category: fromPrismaIngredientCategory(row.category),
-    stock: Number(row.physicalStock),
+    stock: physicalStock,
+    reservedStock,
+    availableStock,
+    status: computeIngredientStatus(availableStock, minStock),
     unit: fromPrismaIngredientUnit(row.unit),
-    minStock: Number(row.reorderPoint),
+    minStock,
     costPerUnit: Number(row.unitCost),
+    supplierLeadTimeDays: row.supplierLeadTimeDays,
     lastRestockDate: formatWibDate(row.lastRestockDate),
   };
 }
@@ -176,6 +219,7 @@ export function serializeOrder(
   return {
     id: row.id,
     timestamp: formatWibDateTime(row.createdAt, true),
+    status: row.status as OrderStatusValue,
     items: row.items.map((it) => ({
       menuItemId: it.menuId,
       menuItemName: it.menuName,

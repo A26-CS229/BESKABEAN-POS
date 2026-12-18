@@ -1,0 +1,358 @@
+{
+  "info": {
+    "name": "BESKABEAN-POS Backend API",
+    "_postman_id": "a26cs229-beskabean-pos-api-v1",
+    "description": "Koleksi lengkap endpoint Backend REST API BESKABEAN-POS (Tim A26-CS229). Mendukung prefix /api dan /api/v1.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "variable": [
+    { "key": "baseUrl", "value": "http://localhost:3000" },
+    { "key": "apiPrefix", "value": "/api/v1" },
+    { "key": "ingredientId", "value": "ING01" },
+    { "key": "menuId", "value": "MN01" },
+    { "key": "chatSessionId", "value": "" },
+    { "key": "adminResetToken", "value": "change-me-admin-token" }
+  ],
+  "item": [
+    {
+      "name": "0. Health & System",
+      "item": [
+        {
+          "name": "GET Health Check",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{apiPrefix}}/health"
+          }
+        }
+      ]
+    },
+    {
+      "name": "1. Autentikasi & RBAC",
+      "item": [
+        {
+          "name": "POST Login (Developer - Full Access)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"developer\",\n  \"password\": \"dev123\"\n}"
+            },
+            "url": "{{baseUrl}}{{apiPrefix}}/auth/login"
+          }
+        },
+        {
+          "name": "POST Login (Owner - Tanpa POS)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"owner\",\n  \"password\": \"owner123\"\n}"
+            },
+            "url": "{{baseUrl}}{{apiPrefix}}/auth/login"
+          }
+        },
+        {
+          "name": "POST Login (Kasir - POS + Overview)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"username\": \"kasir\",\n  \"password\": \"kasir123\"\n}"
+            },
+            "url": "{{baseUrl}}{{apiPrefix}}/auth/login"
+          }
+        },
+        {
+          "name": "GET Current User Session",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{apiPrefix}}/auth/me"
+          }
+        },
+        {
+          "name": "POST Logout",
+          "request": {
+            "method": "POST",
+            "url": "{{baseUrl}}{{apiPrefix}}/auth/logout"
+          }
+        }
+      ]
+    },
+    {
+      "name": "2. Bootstrap & Reset Demo",
+      "item": [
+        {
+          "name": "GET POS Bootstrap",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{apiPrefix}}/pos/bootstrap"
+          }
+        },
+        {
+          "name": "POST Reset Demo (Developer / Admin Token)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "x-admin-token", "value": "{{adminResetToken}}" }],
+            "url": "{{baseUrl}}{{apiPrefix}}/pos/reset"
+          }
+        }
+      ]
+    },
+    {
+      "name": "3. Bahan Baku & Mutasi Stok",
+      "item": [
+        {
+          "name": "GET List Ingredients",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{apiPrefix}}/ingredients?status=MENIPIS"
+          }
+        },
+        {
+          "name": "POST Create Ingredient (Valid)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Sirup Hazelnut Uji\",\n  \"category\": \"flavor\",\n  \"unit\": \"ml\",\n  \"stock\": 1000,\n  \"minStock\": 250,\n  \"costPerUnit\": 40,\n  \"lastRestockDate\": \"2026-12-17\"\n}"
+            },
+            "url": "{{baseUrl}}{{apiPrefix}}/ingredients"
+          }
+        },
+        {
+          "name": "GET Ingredient Detail",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{apiPrefix}}/ingredients/{{ingredientId}}"
+          }
+        },
+        {
+          "name": "PATCH Ingredient Metadata",
+          "request": {
+            "method": "PATCH",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"minStock\": 10500,\n  \"costPerUnit\": 235\n}"
+            },
+            "url": "{{baseUrl}}{{apiPrefix}}/ingredients/{{ingredientId}}"
+          }
+        },
+        {
+          "name": "DELETE Ingredient (409 jika dipakai resep/log)",
+          "request": {
+            "method": "DELETE",
+            "url": "{{baseUrl}}{{apiPrefix}}/ingredients/{{ingredientId}}"
+          }
+        },
+        {
+          "name": "POST Restock Ingredient",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 5000,\n  \"unitCost\": 235,\n  \"performedBy\": \"Anas (PIC Cabang)\",\n  \"notes\": \"Pengiriman rutin dari Palembang\"\n}"
+            },
+            "url": "{{baseUrl}}{{apiPrefix}}/ingredients/{{ingredientId}}/restock"
+          }
+        },
+        {
+          "name": "POST Stock Opname",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"physicalStock\": 8500,\n  \"notes\": \"Hitung fisik akhir shift\",\n  \"performedBy\": \"Anas (PIC Cabang)\"\n}"
+            },
+            "url": "{{baseUrl}}{{apiPrefix}}/ingredients/{{ingredientId}}/opname"
+          }
+        },
+        {
+          "name": "POST Record Waste",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"amount\": 100,\n  \"reason\": \"Tumpah saat kalibrasi espresso\",\n  \"performedBy\": \"Anas (PIC Cabang)\"\n}"
+            },
+            "url": "{{baseUrl}}{{apiPrefix}}/ingredients/{{ingredientId}}/waste"
+          }
+        },
+        {
+          "name": "GET Ingredient Mutation Logs",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{apiPrefix}}/ingredients/{{ingredientId}}/logs?page=1&limit=20"
+          }
+        }
+      ]
+    },
+    {
+      "name": "4. Menu, Resep BOM & HPP",
+      "item": [
+        {
+          "name": "GET List Menus (+HPP & Margin)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{apiPrefix}}/menus"
+          }
+        },
+        {
+          "name": "GET Menu Detail",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{apiPrefix}}/menus/{{menuId}}"
+          }
+        },
+        {
+          "name": "GET Menu HPP Breakdown",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{apiPrefix}}/menus/{{menuId}}/hpp"
+          }
+        },
+        {
+          "name": "POST Create Menu with BOM Recipe",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"name\": \"Kopi Susu Spesial Uji\",\n  \"category\": \"Signature Coffee\",\n  \"price\": 26000,\n  \"available\": true,\n  \"recipe\": [\n    { \"ingredientId\": \"ING01\", \"amount\": 18 },\n    { \"ingredientId\": \"ING03\", \"amount\": 120 }\n  ]\n}"
+            },
+            "url": "{{baseUrl}}{{apiPrefix}}/menus"
+          }
+        }
+      ]
+    },
+    {
+      "name": "5. Transaksi POS & Impor CSV",
+      "item": [
+        {
+          "name": "GET List Orders (Paginated)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{apiPrefix}}/orders?page=1&limit=20"
+          }
+        },
+        {
+          "name": "POST Checkout Order (with Idempotency-Key)",
+          "request": {
+            "method": "POST",
+            "header": [
+              { "key": "Content-Type", "value": "application/json" },
+              { "key": "Idempotency-Key", "value": "pos-demo-order-001" }
+            ],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"items\": [{ \"menuItemId\": \"MN01\", \"quantity\": 2 }],\n  \"paymentMethod\": \"qris\",\n  \"orderChannel\": \"Dine-in\",\n  \"discountAmount\": 0,\n  \"notes\": \"Pesanan uji POS\"\n}"
+            },
+            "url": "{{baseUrl}}{{apiPrefix}}/orders"
+          }
+        },
+        {
+          "name": "POST Import Sales CSV",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"csv\": \"date,menu_id,qty,channel,payment_method\\n2026-12-17,MN01,2,Dine-in,qris\\n2026-12-17,MN02,1,Takeaway,cash\"\n}"
+            },
+            "url": "{{baseUrl}}{{apiPrefix}}/orders/import"
+          }
+        }
+      ]
+    },
+    {
+      "name": "6. Peringatan, Forecast & Analitik",
+      "item": [
+        {
+          "name": "GET Active Low Stock Alerts",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{apiPrefix}}/alerts"
+          }
+        },
+        {
+          "name": "GET Stock Forecast (Cache / ML / Fallback)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{apiPrefix}}/forecast/stock?refresh=false"
+          }
+        },
+        {
+          "name": "GET Hybrid AI Replenishment Forecast",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{apiPrefix}}/ai/forecast"
+          }
+        },
+        {
+          "name": "GET Owner Dashboard Analytics (Custom Date Range)",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{apiPrefix}}/analytics/dashboard?from=2025-12-01&to=2025-12-31"
+          }
+        },
+        {
+          "name": "GET Daily Ingredient Usage Analytics",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{apiPrefix}}/analytics/ingredient-usage?ingredientId={{ingredientId}}&from=2025-12-01&to=2025-12-31"
+          }
+        },
+        {
+          "name": "GET Menu Profitability Analytics",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{apiPrefix}}/analytics/menu-profitability?year=2025"
+          }
+        }
+      ]
+    },
+    {
+      "name": "7. Chatbot Gen AI",
+      "item": [
+        {
+          "name": "POST AI Chat (F&B Operational)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Bahan apa yang sedang menipis atau mau habis?\"\n}"
+            },
+            "url": "{{baseUrl}}{{apiPrefix}}/ai/chat"
+          }
+        },
+        {
+          "name": "POST AI Chat (Out-of-Scope Guardrail Test)",
+          "request": {
+            "method": "POST",
+            "header": [{ "key": "Content-Type", "value": "application/json" }],
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"message\": \"Siapa juara piala dunia sepak bola terakhir?\"\n}"
+            },
+            "url": "{{baseUrl}}{{apiPrefix}}/ai/chat"
+          }
+        },
+        {
+          "name": "GET AI Chat History",
+          "request": {
+            "method": "GET",
+            "url": "{{baseUrl}}{{apiPrefix}}/ai/chat/history?sessionId={{chatSessionId}}&limit=50"
+          }
+        }
+      ]
+    }
+  ]
+}

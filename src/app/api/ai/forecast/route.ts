@@ -1,4 +1,6 @@
 import { NextResponse, connection } from "next/server";
+import { withErrorHandler } from "@/lib/api/response";
+import { requireRole } from "@/lib/auth/guard";
 import { prisma } from "@/lib/prisma";
 import {
   BASELINE_INGREDIENTS,
@@ -15,39 +17,48 @@ import {
   type LiveMenuRecipeSnapshot,
 } from "@/lib/replenishment-bridge";
 
-async function loadLiveIngredients(): Promise<LiveIngredientSnapshot[]> {
+async function loadLiveIngredients(): Promise<{
+  items: LiveIngredientSnapshot[];
+  fromDb: boolean;
+}> {
   try {
     const rows = await prisma.ingredient.findMany({ orderBy: { id: "asc" } });
     if (rows.length > 0) {
-      return rows.map((row) => ({
-        id: row.id,
-        name: row.name,
-        category: fromPrismaIngredientCategory(row.category),
-        unit: fromPrismaIngredientUnit(row.unit),
-        physicalStock: Number(row.physicalStock),
-        reservedStock: Number(row.reservedStock),
-        reorderPoint: Number(row.reorderPoint),
-        unitCost: Number(row.unitCost),
-        shelfLifeDays: row.shelfLifeDays,
-        supplierLeadTimeDays: row.supplierLeadTimeDays,
-      }));
+      return {
+        fromDb: true,
+        items: rows.map((row) => ({
+          id: row.id,
+          name: row.name,
+          category: fromPrismaIngredientCategory(row.category),
+          unit: fromPrismaIngredientUnit(row.unit),
+          physicalStock: Number(row.physicalStock),
+          reservedStock: Number(row.reservedStock),
+          reorderPoint: Number(row.reorderPoint),
+          unitCost: Number(row.unitCost),
+          shelfLifeDays: row.shelfLifeDays,
+          supplierLeadTimeDays: row.supplierLeadTimeDays,
+        })),
+      };
     }
   } catch (error) {
     console.warn("GET /api/ai/forecast: PostgreSQL unavailable, using baseline stock:", error);
   }
 
-  return BASELINE_INGREDIENTS.map((b) => ({
-    id: b.id,
-    name: b.name,
-    category: fromPrismaIngredientCategory(b.category),
-    unit: fromPrismaIngredientUnit(b.unit),
-    physicalStock: b.physicalStock,
-    reservedStock: b.reservedStock,
-    reorderPoint: b.reorderPoint,
-    unitCost: b.unitCost,
-    shelfLifeDays: b.shelfLifeDays,
-    supplierLeadTimeDays: b.supplierLeadTimeDays,
-  }));
+  return {
+    fromDb: false,
+    items: BASELINE_INGREDIENTS.map((b) => ({
+      id: b.id,
+      name: b.name,
+      category: fromPrismaIngredientCategory(b.category),
+      unit: fromPrismaIngredientUnit(b.unit),
+      physicalStock: b.physicalStock,
+      reservedStock: b.reservedStock,
+      reorderPoint: b.reorderPoint,
+      unitCost: b.unitCost,
+      shelfLifeDays: b.shelfLifeDays,
+      supplierLeadTimeDays: b.supplierLeadTimeDays,
+    })),
+  };
 }
 
 async function loadLiveMenus(): Promise<LiveMenuRecipeSnapshot[]> {
@@ -83,59 +94,66 @@ async function loadLiveMenus(): Promise<LiveMenuRecipeSnapshot[]> {
   }));
 }
 
-export async function GET() {
+export const GET = withErrorHandler("GET /api/ai/forecast", async () => {
   await connection();
+  await requireRole(["owner", "developer"], "Prediksi Restock AI");
 
-  try {
-    const [policy, liveIngredients, liveMenus] = await Promise.all([
-      readPolicyFile(),
-      loadLiveIngredients(),
-      loadLiveMenus(),
-    ]);
+  const [policy, liveIngResult, liveMenus] = await Promise.all([
+    readPolicyFile(),
+    loadLiveIngredients(),
+    loadLiveMenus(),
+  ]);
+  const liveIngredients = liveIngResult.items;
 
-    // 1. Optional live HTTP bridge if AI_SERVICE_URL (FastAPI) is configured
-    const aiServiceUrl = process.env.AI_SERVICE_URL?.trim();
-    if (aiServiceUrl) {
-      try {
-        const controller = new AbortController();
-        const timeout = setTimeout(() => controller.abort(), 2500);
-        const upstream = await fetch(
-          `${aiServiceUrl.replace(/\/$/, "")}/api/v1/replenishment?live_refresh=true`,
-          { cache: "no-store", signal: controller.signal }
-        );
-        clearTimeout(timeout);
-        if (upstream.ok) {
-          const upstreamJson = await upstream.json();
+  // 1. Optional live HTTP bridge if AI_SERVICE_URL (FastAPI) is configured
+  const aiServiceUrl = process.env.AI_SERVICE_URL?.trim();
+  if (aiServiceUrl) {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    try {
+      const upstreamHeaders: Record<string, string> = {};
+      const aiApiKey = process.env.AI_SERVICE_API_KEY?.trim();
+      if (aiApiKey) {
+        upstreamHeaders["X-API-Key"] = aiApiKey;
+      }
+      const upstream = await fetch(
+        `${aiServiceUrl.replace(/\/$/, "")}/api/v1/replenishment?live_refresh=false`,
+        { cache: "no-store", headers: upstreamHeaders, signal: controller.signal }
+      );
+      if (upstream.ok) {
+        const upstreamJson = await upstream.json();
+        if (
+          upstreamJson &&
+          typeof upstreamJson === "object" &&
+          Array.isArray((upstreamJson as { items?: unknown }).items) &&
+          (upstreamJson as { items: unknown[] }).items.length > 0
+        ) {
           const payload = buildHybridForecastResponse(
             liveIngredients,
             upstreamJson,
             policy,
-            "ai_service_http",
+            liveIngResult.fromDb ? "ai_service_http" : "fallback_baseline",
             liveMenus
           );
           return NextResponse.json(payload);
         }
-      } catch (err) {
-        console.warn("AI_SERVICE_URL unreachable, falling back to local hybrid artifact:", err);
       }
+    } catch (err) {
+      console.warn("AI_SERVICE_URL unreachable, falling back to local hybrid artifact:", err);
+    } finally {
+      clearTimeout(timeout);
     }
-
-    // 2. Primary local/serverless bridge: Hybrid ML artifact + live PostgreSQL stock & menus
-    const artifact = await readLatestArtifact();
-    const payload = buildHybridForecastResponse(
-      liveIngredients,
-      artifact,
-      policy,
-      artifact ? "hybrid_artifact_live_db" : "fallback_baseline",
-      liveMenus
-    );
-
-    return NextResponse.json(payload);
-  } catch (error) {
-    console.error("GET /api/ai/forecast error:", error);
-    return NextResponse.json(
-      { error: "Gagal memuat prediksi kebutuhan pasokan Hybrid AI." },
-      { status: 500 }
-    );
   }
-}
+
+  // 2. Primary local/serverless bridge: Hybrid ML artifact + live PostgreSQL stock & menus
+  const artifact = await readLatestArtifact();
+  const payload = buildHybridForecastResponse(
+    liveIngredients,
+    artifact,
+    policy,
+    artifact && liveIngResult.fromDb ? "hybrid_artifact_live_db" : "fallback_baseline",
+    liveMenus
+  );
+
+  return NextResponse.json(payload);
+});

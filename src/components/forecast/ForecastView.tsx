@@ -62,6 +62,27 @@ function formatRp(amount: number): string {
   return `Rp ${Math.round(amount).toLocaleString('id-ID')}`;
 }
 
+function extractForecastErrorText(
+  payload: { error?: string | { message?: string }; message?: string },
+  fallback: string
+): string {
+  if (typeof payload.error === 'string' && payload.error.trim()) {
+    return payload.error;
+  }
+  if (
+    payload.error &&
+    typeof payload.error === 'object' &&
+    typeof payload.error.message === 'string' &&
+    payload.error.message.trim()
+  ) {
+    return payload.error.message;
+  }
+  if (typeof payload.message === 'string' && payload.message.trim()) {
+    return payload.message;
+  }
+  return fallback;
+}
+
 function buildSupplierGroups(items: HybridForecastItem[]): SupplierOrderGroup[] {
   const map = new Map<string, HybridForecastItem[]>();
   for (const item of items) {
@@ -114,7 +135,7 @@ function buildSupplierGroups(items: HybridForecastItem[]): SupplierOrderGroup[] 
 type ForecastMainTab = 'stock' | 'production' | 'po';
 
 export default function ForecastView() {
-  const { ingredients, getAIForecasts, setActiveTab } = useApp();
+  const { ingredients, getAIForecasts, setActiveTab, pushToast } = useApp();
 
   const [hybridForecast, setHybridForecast] = useState<HybridForecastResponse | null>(null);
   const [isForecastLoading, setIsForecastLoading] = useState<boolean>(true);
@@ -125,55 +146,56 @@ export default function ForecastView() {
     [ingredients]
   );
 
+  const forecastAbortRef = useRef<AbortController | null>(null);
+
   const refreshForecast = useCallback(async () => {
+    forecastAbortRef.current?.abort();
+    const controller = new AbortController();
+    forecastAbortRef.current = controller;
+
     setIsForecastLoading(true);
     setForecastError(null);
     try {
-      const res = await fetch('/api/ai/forecast', { cache: 'no-store' });
+      const res = await fetch('/api/ai/forecast', {
+        cache: 'no-store',
+        signal: controller.signal,
+      });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || 'Gagal memuat rekomendasi restock.');
+        throw new Error(
+          extractForecastErrorText(data, 'Gagal memuat rekomendasi restock.')
+        );
       }
-      setHybridForecast(data as HybridForecastResponse);
+      if (forecastAbortRef.current === controller) {
+        setHybridForecast(data as HybridForecastResponse);
+        setForecastError(null);
+      }
     } catch (err) {
-      setForecastError(
-        err instanceof Error ? err.message : 'Gagal menghubungi server prediksi restock.'
-      );
+      if (err instanceof DOMException && err.name === 'AbortError') {
+        return;
+      }
+      if (forecastAbortRef.current === controller) {
+        setForecastError(
+          err instanceof Error ? err.message : 'Gagal menghubungi server prediksi restock.'
+        );
+      }
     } finally {
-      setIsForecastLoading(false);
+      if (forecastAbortRef.current === controller) {
+        setIsForecastLoading(false);
+      }
     }
   }, []);
 
   useEffect(() => {
-    let active = true;
-    fetch('/api/ai/forecast', { cache: 'no-store' })
-      .then(async (res) => {
-        const data = await res.json();
-        if (!res.ok) {
-          throw new Error(data.error || 'Gagal memuat rekomendasi restock.');
-        }
-        return data as HybridForecastResponse;
-      })
-      .then((data) => {
-        if (active) {
-          setHybridForecast(data);
-          setForecastError(null);
-        }
-      })
-      .catch((err) => {
-        if (active) {
-          setForecastError(
-            err instanceof Error ? err.message : 'Gagal menghubungi server prediksi restock.'
-          );
-        }
-      })
-      .finally(() => {
-        if (active) setIsForecastLoading(false);
-      });
+    const timer = setTimeout(() => {
+      void refreshForecast();
+    }, 0);
     return () => {
-      active = false;
+      clearTimeout(timer);
+      forecastAbortRef.current?.abort();
+      forecastAbortRef.current = null;
     };
-  }, [stockFingerprint]);
+  }, [stockFingerprint, refreshForecast]);
 
   // 3 Tab Utama Sejajar (Tanpa Sub-Tab)
   const [mainTab, setMainTab] = useState<ForecastMainTab>('stock');
@@ -196,6 +218,17 @@ export default function ForecastView() {
       if (highlightTimerRef.current) clearTimeout(highlightTimerRef.current);
     };
   }, []);
+
+  useEffect(() => {
+    if (!isSupplierModalOpen) return;
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape' && !isSavingSupplier) {
+        setIsSupplierModalOpen(false);
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isSupplierModalOpen, isSavingSupplier]);
 
   const [supplierForm, setSupplierForm] = useState<{
     supplier_id: string;
@@ -247,7 +280,7 @@ export default function ForecastView() {
         reviewPeriodDays: category === 'dairy' ? 4 : 7,
         reviewPeriodDemand: Number((base.avgDailyUsage * (category === 'dairy' ? 4 : 7)).toFixed(1)),
         rawOrderQty: base.recommendedRestockQty,
-        daysUntilDepleted: base.daysUntilDepleted,
+        daysUntilDepleted: base.daysUntilDepleted ?? 999,
         recommendedRestockQty: base.recommendedRestockQty,
         moq: 100,
         orderStep: 50,
@@ -271,7 +304,7 @@ export default function ForecastView() {
         projectedStockoutDate: null,
         skuTestWapePct: null,
         urgency: base.urgency,
-        confidenceScore: base.confidenceScore,
+        confidenceScore: base.confidenceScore ?? 0,
         demandHistory21d: [],
         demandForecast14d: [],
         stockSimulation14d: [],
@@ -403,10 +436,29 @@ export default function ForecastView() {
     });
   }, []);
 
-  const handleCopyText = (text: string, key: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedKey(key);
-    setTimeout(() => setCopiedKey(null), 2500);
+  const handleCopyText = async (text: string, key: string) => {
+    try {
+      if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+        await navigator.clipboard.writeText(text);
+      } else {
+        const ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        document.execCommand('copy');
+        document.body.removeChild(ta);
+      }
+      setCopiedKey(key);
+      setTimeout(() => setCopiedKey(null), 2500);
+    } catch {
+      pushToast({
+        status: 'error',
+        title: 'Gagal Menyalin',
+        message: 'Gagal menyalin teks ke clipboard. Silakan salin secara manual.',
+      });
+    }
   };
 
   const handleCopyAllOrders = () => {
@@ -416,7 +468,7 @@ export default function ForecastView() {
       .join('\n\n────────────────────────\n\n');
 
     const header = `*REKAP RENCANA BELANJA BAHAN — BESKABEAN UPN JAKARTA*\nTanggal: ${new Date().toLocaleDateString('id-ID')}\nTotal Estimasi PO: ${formatRp(totalPoRp)}\n\n`;
-    handleCopyText(header + (sections || 'Seluruh stok bahan baku aman.'), 'all');
+    void handleCopyText(header + (sections || 'Seluruh stok bahan baku aman.'), 'all');
   };
 
   const handleOpenSupplierModal = () => {
@@ -424,9 +476,13 @@ export default function ForecastView() {
     setSupplierError(null);
     if (activeRuleItem) {
       const rule = hybridForecast?.ingredientProcurement?.[activeRuleItem.ingredientId];
+      const rawSupplierId = rule?.supplier_id ?? activeRuleItem.supplierId;
+      const validSupplierId = suppliers.some((s) => s.supplier_id === rawSupplierId)
+        ? rawSupplierId
+        : (suppliers[0]?.supplier_id ?? '');
       setRuleDraft({
         category: rule?.category ?? activeRuleItem.category,
-        supplier_id: rule?.supplier_id ?? activeRuleItem.supplierId,
+        supplier_id: validSupplierId,
         moq: rule?.moq ?? activeRuleItem.moq,
         order_step: rule?.order_step ?? activeRuleItem.orderStep,
         review_period_days: rule?.review_period_days ?? 4,
@@ -440,9 +496,13 @@ export default function ForecastView() {
     const target = forecasts.find((f) => f.ingredientId === ingId);
     const rule = hybridForecast?.ingredientProcurement?.[ingId];
     if (target) {
+      const rawSupplierId = rule?.supplier_id ?? target.supplierId;
+      const validSupplierId = suppliers.some((s) => s.supplier_id === rawSupplierId)
+        ? rawSupplierId
+        : (suppliers[0]?.supplier_id ?? '');
       setRuleDraft({
         category: rule?.category ?? target.category,
-        supplier_id: rule?.supplier_id ?? target.supplierId,
+        supplier_id: validSupplierId,
         moq: rule?.moq ?? target.moq,
         order_step: rule?.order_step ?? target.orderStep,
         review_period_days: rule?.review_period_days ?? 4,
@@ -452,6 +512,7 @@ export default function ForecastView() {
 
   const handleSaveSupplier = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (isSavingSupplier) return;
     setSupplierError(null);
     setSupplierFeedback(null);
     setIsSavingSupplier(true);
@@ -466,7 +527,7 @@ export default function ForecastView() {
       });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || 'Gagal menyimpan pemasok.');
+        throw new Error(extractForecastErrorText(data, 'Gagal menyimpan pemasok.'));
       }
       setSupplierFeedback(`Pemasok ${data.supplier.supplier_id} berhasil disimpan.`);
       setSupplierForm({
@@ -488,8 +549,10 @@ export default function ForecastView() {
   };
 
   const handleDeleteSupplier = async (supplierId: string) => {
+    if (isSavingSupplier) return;
     setSupplierError(null);
     setSupplierFeedback(null);
+    setIsSavingSupplier(true);
     try {
       const res = await fetch(
         `/api/ai/suppliers?supplier_id=${encodeURIComponent(supplierId)}`,
@@ -497,18 +560,24 @@ export default function ForecastView() {
       );
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || 'Gagal menghapus pemasok.');
+        throw new Error(extractForecastErrorText(data, 'Gagal menghapus pemasok.'));
       }
       setSupplierFeedback(`Pemasok ${supplierId} dihapus.`);
       await refreshForecast();
     } catch (err) {
       setSupplierError(err instanceof Error ? err.message : 'Gagal menghapus pemasok.');
+    } finally {
+      setIsSavingSupplier(false);
     }
   };
 
   const handleSaveProcurementRule = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!activeRuleIngId || !ruleDraft) return;
+    if (!activeRuleIngId || !ruleDraft || isSavingSupplier) return;
+    if (!ruleDraft.supplier_id) {
+      setSupplierError('Pilih pemasok terlebih dahulu.');
+      return;
+    }
     setSupplierError(null);
     setSupplierFeedback(null);
     setIsSavingSupplier(true);
@@ -523,7 +592,9 @@ export default function ForecastView() {
       });
       const data = await res.json();
       if (!res.ok) {
-        throw new Error(data.error || 'Gagal memperbarui aturan MOQ & pemasok.');
+        throw new Error(
+          extractForecastErrorText(data, 'Gagal memperbarui aturan MOQ & pemasok.')
+        );
       }
       setSupplierFeedback(`Pengaturan pemasok & MOQ untuk ${activeRuleIngId} diperbarui.`);
       await refreshForecast();
@@ -572,7 +643,7 @@ export default function ForecastView() {
       <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div>
           <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-md bg-slate-900 px-2 py-0.5 text-[10px] font-semibold text-amber-300 uppercase flex items-center gap-1">
+            <span className="rounded-md bg-brand px-2 py-0.5 text-[10px] font-semibold text-amber-300 uppercase flex items-center gap-1">
               <Sparkles className="h-3 w-3" />
               Prediksi Pasokan &amp; Produksi
             </span>
@@ -583,15 +654,15 @@ export default function ForecastView() {
               </span>
             )}
             {hybridForecast?.forecastReferenceDate && (
-              <span className="text-[11px] text-slate-400">
+              <span className="text-[11px] text-ink-muted">
                 Basis data: {hybridForecast.forecastReferenceDate}
               </span>
             )}
           </div>
-          <h2 className="text-xl font-bold text-slate-900 tracking-tight mt-1.5">
+          <h2 className="text-xl font-bold text-ink tracking-tight mt-1.5">
             Rencana Restock, Kapasitas Produksi &amp; Draft PO
           </h2>
-          <p className="text-xs text-slate-500">
+          <p className="text-xs text-ink-muted">
             Pantau ketahanan bahan, cek kapasitas porsi menu dari stok saat ini, dan salin draft PO
             per pemasok.
           </p>
@@ -601,9 +672,9 @@ export default function ForecastView() {
           <button
             type="button"
             onClick={handleOpenSupplierModal}
-            className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-50 transition"
+            className="flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-2 text-xs font-semibold text-ink-secondary hover:bg-surface-muted/60 transition"
           >
-            <Settings2 className="h-3.5 w-3.5 text-slate-500" />
+            <Settings2 className="h-3.5 w-3.5 text-ink-muted" />
             <span>Pemasok &amp; MOQ ({suppliers.length})</span>
           </button>
 
@@ -611,7 +682,7 @@ export default function ForecastView() {
             type="button"
             onClick={() => void refreshForecast()}
             disabled={isForecastLoading}
-            className="flex items-center gap-1.5 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-medium text-slate-700 hover:bg-slate-50 disabled:opacity-60 transition"
+            className="flex items-center gap-1.5 rounded-xl border border-line bg-white px-3 py-2 text-xs font-medium text-ink-secondary hover:bg-surface-muted/60 disabled:opacity-60 transition"
           >
             <RefreshCw className={`h-3.5 w-3.5 ${isForecastLoading ? 'animate-spin' : ''}`} />
             <span>Perbarui</span>
@@ -620,7 +691,7 @@ export default function ForecastView() {
           <button
             type="button"
             onClick={handleCopyAllOrders}
-            className="flex items-center gap-1.5 rounded-xl bg-slate-900 px-3.5 py-2 text-xs font-semibold text-white hover:bg-slate-800 transition shadow-2xs"
+            className="flex items-center gap-1.5 rounded-xl bg-brand px-3.5 py-2 text-xs font-semibold text-white hover:bg-brand-hover transition "
           >
             {copiedKey === 'all' ? (
               <>
@@ -639,7 +710,10 @@ export default function ForecastView() {
 
       {/* Warning jika endpoint fallback */}
       {forecastError && (
-        <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800 flex items-center justify-between gap-2">
+        <div
+          role="alert"
+          className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-2.5 text-xs text-amber-800 flex items-center justify-between gap-2"
+        >
           <span>{forecastError} — menampilkan estimasi cadangan sementara.</span>
           <button
             type="button"
@@ -652,15 +726,15 @@ export default function ForecastView() {
       )}
 
       {/* 2. 3 TAB UTAMA SEJAJAR (TANPA SUB-TAB — 1 TAB = 1 KONTEKS) */}
-      <div className="rounded-2xl border border-slate-200 bg-white p-1.5 shadow-xs">
+      <div className="rounded-lg border border-line bg-white p-1.5 ">
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
           <button
             type="button"
             onClick={() => setMainTab('stock')}
             className={`flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-left transition ${
               mainTab === 'stock'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                ? 'bg-brand text-white '
+                : 'text-ink-secondary hover:bg-surface-muted/60 hover:text-ink'
             }`}
           >
             <div className="flex items-center gap-2 min-w-0">
@@ -669,7 +743,7 @@ export default function ForecastView() {
                 <p className="text-xs font-bold truncate">Stok &amp; Restock</p>
                 <p
                   className={`text-[10px] truncate ${
-                    mainTab === 'stock' ? 'text-slate-300' : 'text-slate-400'
+                    mainTab === 'stock' ? 'text-brand-text/75' : 'text-ink-muted'
                   }`}
                 >
                   Ketahanan bahan &amp; saran order
@@ -694,8 +768,8 @@ export default function ForecastView() {
             onClick={() => setMainTab('production')}
             className={`flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-left transition ${
               mainTab === 'production'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                ? 'bg-brand text-white '
+                : 'text-ink-secondary hover:bg-surface-muted/60 hover:text-ink'
             }`}
           >
             <div className="flex items-center gap-2 min-w-0">
@@ -704,7 +778,7 @@ export default function ForecastView() {
                 <p className="text-xs font-bold truncate">Kapasitas Produksi</p>
                 <p
                   className={`text-[10px] truncate ${
-                    mainTab === 'production' ? 'text-slate-300' : 'text-slate-400'
+                    mainTab === 'production' ? 'text-brand-text/75' : 'text-ink-muted'
                   }`}
                 >
                   Porsi produk &amp; bahan pembatas
@@ -716,7 +790,7 @@ export default function ForecastView() {
                 className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold font-mono ${
                   mainTab === 'production'
                     ? 'bg-amber-400 text-slate-950'
-                    : 'bg-slate-100 text-slate-700'
+                    : 'bg-surface-muted text-ink-secondary'
                 }`}
               >
                 {productionCapacity.summary.totalRealisticPortionsCurrent} porsi
@@ -729,8 +803,8 @@ export default function ForecastView() {
             onClick={() => setMainTab('po')}
             className={`flex items-center justify-between gap-2 rounded-xl px-3.5 py-2.5 text-left transition ${
               mainTab === 'po'
-                ? 'bg-slate-900 text-white shadow-xs'
-                : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900'
+                ? 'bg-brand text-white '
+                : 'text-ink-secondary hover:bg-surface-muted/60 hover:text-ink'
             }`}
           >
             <div className="flex items-center gap-2 min-w-0">
@@ -739,7 +813,7 @@ export default function ForecastView() {
                 <p className="text-xs font-bold truncate">Draft PO Pemasok</p>
                 <p
                   className={`text-[10px] truncate ${
-                    mainTab === 'po' ? 'text-slate-300' : 'text-slate-400'
+                    mainTab === 'po' ? 'text-brand-text/75' : 'text-ink-muted'
                   }`}
                 >
                   Alokasi belanja &amp; kirim WA PO
@@ -750,7 +824,7 @@ export default function ForecastView() {
               className={`shrink-0 rounded-full px-2 py-0.5 text-[10px] font-bold ${
                 mainTab === 'po'
                   ? 'bg-white/20 text-white'
-                  : 'bg-slate-100 text-slate-700'
+                  : 'bg-surface-muted text-ink-secondary'
               }`}
             >
               {suppliersNeedingOrderCount} pemasok
@@ -766,7 +840,7 @@ export default function ForecastView() {
         <div className="space-y-4">
           {/* 4 KPI Ringkas Stok */}
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-4 text-rose-950 shadow-xs">
+            <div className="rounded-lg border border-rose-200 bg-rose-50/70 p-4 text-rose-950 ">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-rose-700">
                   Pesan Darurat
@@ -779,7 +853,7 @@ export default function ForecastView() {
               </p>
             </div>
 
-            <div className="rounded-2xl border border-orange-200 bg-orange-50/70 p-4 text-orange-950 shadow-xs">
+            <div className="rounded-lg border border-orange-200 bg-orange-50/70 p-4 text-orange-950 ">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-orange-800">
                   Segera Masuk PO
@@ -792,7 +866,7 @@ export default function ForecastView() {
               </p>
             </div>
 
-            <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 text-amber-950 shadow-xs">
+            <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-4 text-amber-950 ">
               <div className="flex items-center justify-between">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-800">
                   Rutin / Aman
@@ -807,9 +881,9 @@ export default function ForecastView() {
               </p>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-slate-900 p-4 text-white shadow-xs">
+            <div className="rounded-lg border border-line bg-brand p-4 text-white ">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-brand-text/75">
                   Estimasi Belanja PO
                 </span>
                 <Truck className="h-4 w-4 text-amber-300" />
@@ -841,10 +915,10 @@ export default function ForecastView() {
           </div>
 
           {/* 1 Tabel Datar 10 Bahan (Diurutkan Criticality + Badge Kategori + Filter Pill) */}
-          <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-            <div className="p-3.5 border-b border-slate-100 bg-slate-50/80 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
+          <div className="rounded-lg border border-line bg-white  overflow-hidden">
+            <div className="p-3.5 border-b border-slate-100 bg-surface-muted/70 flex flex-col lg:flex-row lg:items-center justify-between gap-2.5">
               <div className="flex flex-wrap items-center gap-2">
-                <h3 className="text-xs font-bold text-slate-900">
+                <h3 className="text-xs font-bold text-ink">
                   Daftar Bahan Baku ({sortedFilteredForecasts.length})
                 </h3>
                 <button
@@ -852,8 +926,8 @@ export default function ForecastView() {
                   onClick={() => setOnlyNeedsOrder((v) => !v)}
                   className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
                     onlyNeedsOrder
-                      ? 'border-slate-900 bg-slate-900 text-white'
-                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
+                      ? 'border-slate-900 bg-brand text-white'
+                      : 'border-line bg-white text-ink-secondary hover:bg-surface-muted'
                   }`}
                 >
                   <Filter className="h-3 w-3" />
@@ -863,7 +937,7 @@ export default function ForecastView() {
                   <button
                     type="button"
                     onClick={() => setExpandedIds(new Set())}
-                    className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-500 hover:bg-slate-100 hover:text-slate-800"
+                    className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-2.5 py-1 text-[11px] font-medium text-ink-muted hover:bg-surface-muted hover:text-slate-800"
                   >
                     <ChevronUp className="h-3 w-3" />
                     <span>Tutup Detail ({expandedIds.size})</span>
@@ -877,8 +951,8 @@ export default function ForecastView() {
                   onClick={() => setSelectedCategory('all')}
                   className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
                     selectedCategory === 'all'
-                      ? 'bg-slate-900 text-white'
-                      : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
+                      ? 'bg-brand text-white'
+                      : 'bg-white border border-line text-ink-secondary hover:bg-surface-muted'
                   }`}
                 >
                   Semua ({forecasts.length})
@@ -891,8 +965,8 @@ export default function ForecastView() {
                       onClick={() => setSelectedCategory(cat)}
                       className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
                         selectedCategory === cat
-                          ? 'bg-slate-900 text-white'
-                          : 'bg-white border border-slate-200 text-slate-600 hover:bg-slate-100'
+                          ? 'bg-brand text-white'
+                          : 'bg-white border border-line text-ink-secondary hover:bg-surface-muted'
                       }`}
                     >
                       {CATEGORY_SHORT_LABELS[cat] ?? cat}
@@ -903,14 +977,14 @@ export default function ForecastView() {
             </div>
 
             {sortedFilteredForecasts.length === 0 ? (
-              <div className="p-8 text-center text-xs text-slate-500">
+              <div className="p-8 text-center text-xs text-ink-muted">
                 Tidak ada bahan baku yang sesuai dengan filter saat ini.
               </div>
             ) : (
               <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="bg-white border-b border-slate-100 text-slate-400 font-semibold uppercase tracking-wider text-[10px]">
+                    <tr className="bg-white border-b border-slate-100 text-ink-muted font-semibold uppercase tracking-wider text-[10px]">
                       <th className="py-2.5 px-4">Bahan Baku &amp; Kategori</th>
                       <th className="py-2.5 px-3">Stok Siap</th>
                       <th className="py-2.5 px-3">Estimasi Habis</th>
@@ -928,7 +1002,7 @@ export default function ForecastView() {
                         Math.max(4, (f.availableStock / ropTarget) * 100)
                       );
                       const willRunOutBeforeDelivery =
-                        f.daysUntilDepleted <= f.supplierLeadTimeDays;
+                        f.avgDailyUsage > 0 && f.daysUntilDepleted <= f.supplierLeadTimeDays;
 
                       return (
                         <React.Fragment key={f.ingredientId}>
@@ -939,16 +1013,16 @@ export default function ForecastView() {
                               isHighlighted
                                 ? 'bg-amber-50/90'
                                 : isExpanded
-                                ? 'bg-slate-50/90'
-                                : 'hover:bg-slate-50/70'
+                                ? 'bg-surface-muted/80'
+                                : 'hover:bg-surface-muted/60'
                             }`}
                           >
                             <td className="py-3 px-4">
                               <div className="flex flex-wrap items-center gap-1.5">
-                                <span className="font-semibold text-slate-900">
+                                <span className="font-semibold text-ink">
                                   {f.ingredientName}
                                 </span>
-                                <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
+                                <span className="rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-medium text-ink-secondary">
                                   {CATEGORY_SHORT_LABELS[f.category] ?? f.category}
                                 </span>
                                 {(f.shelfLifeCapped || f.overstockRiskNote) && (
@@ -967,7 +1041,7 @@ export default function ForecastView() {
                                 <span className="font-mono font-bold text-slate-800">
                                   {f.availableStock.toLocaleString('id-ID')} {f.unit}
                                 </span>
-                                <div className="mt-1 h-1.5 w-full rounded-full bg-slate-100 overflow-hidden">
+                                <div className="mt-1 h-1.5 w-full rounded-full bg-surface-muted overflow-hidden">
                                   <div
                                     className={`h-full rounded-full ${
                                       f.urgency === 'emergency'
@@ -997,7 +1071,11 @@ export default function ForecastView() {
                                       : 'text-emerald-700'
                                   }`}
                                 >
-                                  ~{f.daysUntilDepleted} Hari
+                                  {f.avgDailyUsage <= 0
+                                    ? 'Pemakaian 0'
+                                    : f.daysUntilDepleted >= 999
+                                      ? '> 365 Hari'
+                                      : `~${f.daysUntilDepleted} Hari`}
                                 </span>
                                 {willRunOutBeforeDelivery && (
                                   <span className="rounded bg-rose-50 border border-rose-200 px-1.5 py-0.5 text-[9px] font-semibold text-rose-700">
@@ -1010,15 +1088,15 @@ export default function ForecastView() {
                             <td className="py-3 px-3 font-mono">
                               {f.recommendedRestockQty > 0 ? (
                                 <div className="flex flex-wrap items-baseline gap-x-2">
-                                  <span className="font-bold text-slate-900">
+                                  <span className="font-bold text-ink">
                                     +{f.recommendedRestockQty.toLocaleString('id-ID')} {f.unit}
                                   </span>
-                                  <span className="text-[11px] text-slate-500">
+                                  <span className="text-[11px] text-ink-muted">
                                     {formatRp(f.estimatedPoCostRp)}
                                   </span>
                                 </div>
                               ) : (
-                                <span className="text-slate-400 font-normal">Cukup</span>
+                                <span className="text-ink-muted font-normal">Cukup</span>
                               )}
                             </td>
 
@@ -1034,8 +1112,8 @@ export default function ForecastView() {
                                   aria-expanded={isExpanded}
                                   className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-semibold transition ${
                                     isExpanded
-                                      ? 'border-slate-900 bg-slate-900 text-white'
-                                      : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
+                                      ? 'border-slate-900 bg-brand text-white'
+                                      : 'border-line bg-white text-ink-secondary hover:bg-surface-muted'
                                   }`}
                                 >
                                   <span>{isExpanded ? 'Tutup' : 'Detail'}</span>
@@ -1051,23 +1129,23 @@ export default function ForecastView() {
 
                           {/* PANEL DETAIL (1 KLIK EXPAND — ALASAN ORDER & SINYAL KALENDER, BEBAS DUPLIKASI PEMASOK) */}
                           {isExpanded && (
-                            <tr className="bg-slate-50/90">
+                            <tr className="bg-surface-muted/80">
                               <td colSpan={5} className="p-4 border-t border-slate-100 space-y-3">
                                 <div className="grid grid-cols-1 lg:grid-cols-2 gap-3.5">
                                   {/* KARTU 1: DEKOMPOSISI ALASAN JUMLAH ORDER */}
-                                  <div className="rounded-xl border border-slate-200 bg-white p-3.5 space-y-2">
+                                  <div className="rounded-xl border border-line bg-white p-3.5 space-y-2">
                                     <div className="flex items-center justify-between gap-2">
                                       <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-800 uppercase tracking-wide">
-                                        <Calculator className="h-3.5 w-3.5 text-slate-500" />
+                                        <Calculator className="h-3.5 w-3.5 text-ink-muted" />
                                         <span>Alasan Jumlah Order</span>
                                       </div>
-                                      <span className="text-[10px] font-mono text-slate-400">
+                                      <span className="text-[10px] font-mono text-ink-muted">
                                         Satuan: {f.unit}
                                       </span>
                                     </div>
                                     <div className="space-y-1.5 text-[11px]">
                                       <div className="flex justify-between">
-                                        <span className="text-slate-500">
+                                        <span className="text-ink-muted">
                                           Kebutuhan {f.supplierLeadTimeDays}h kirim (P50)
                                         </span>
                                         <span className="font-mono text-slate-800">
@@ -1076,7 +1154,7 @@ export default function ForecastView() {
                                         </span>
                                       </div>
                                       <div className="flex justify-between">
-                                        <span className="text-slate-500">
+                                        <span className="text-ink-muted">
                                           Kebutuhan siklus review ({f.reviewPeriodDays}h)
                                         </span>
                                         <span className="font-mono text-slate-800">
@@ -1085,7 +1163,7 @@ export default function ForecastView() {
                                         </span>
                                       </div>
                                       <div className="flex justify-between">
-                                        <span className="text-slate-500">
+                                        <span className="text-ink-muted">
                                           Cadangan lonjakan ramai (P90)
                                         </span>
                                         <span className="font-mono text-amber-700">
@@ -1094,7 +1172,7 @@ export default function ForecastView() {
                                         </span>
                                       </div>
                                       <div className="flex justify-between">
-                                        <span className="text-slate-500">
+                                        <span className="text-ink-muted">
                                           Dikurangi Stok Siap (Fisik{' '}
                                           {f.currentStock.toLocaleString('id-ID')} &minus; Terkunci{' '}
                                           {f.reservedStock.toLocaleString('id-ID')})
@@ -1106,12 +1184,12 @@ export default function ForecastView() {
                                         </span>
                                       </div>
                                       <div className="flex justify-between pt-1.5 border-t border-slate-100">
-                                        <span className="text-slate-500">
+                                        <span className="text-ink-muted">
                                           Kebutuhan bersih &rarr; Pembulatan MOQ (
                                           {f.moq.toLocaleString('id-ID')})
                                           {f.shelfLifeCapped ? ' & Cap Anti-Basi' : ''}
                                         </span>
-                                        <span className="font-mono font-bold text-slate-900">
+                                        <span className="font-mono font-bold text-ink">
                                           {f.recommendedRestockQty > 0
                                             ? `+${f.recommendedRestockQty.toLocaleString('id-ID')} ${f.unit}`
                                             : '0 (Cukup)'}
@@ -1121,17 +1199,17 @@ export default function ForecastView() {
                                   </div>
 
                                   {/* KARTU 2: SINYAL KALENDER & RISIKO PERIODE KIRIM */}
-                                  <div className="rounded-xl border border-slate-200 bg-white p-3.5 flex flex-col justify-between space-y-2.5">
+                                  <div className="rounded-xl border border-line bg-white p-3.5 flex flex-col justify-between space-y-2.5">
                                     <div className="space-y-2">
                                       <div className="flex items-center justify-between gap-2">
                                         <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-800 uppercase tracking-wide">
-                                          <CalendarClock className="h-3.5 w-3.5 text-slate-500" />
+                                          <CalendarClock className="h-3.5 w-3.5 text-ink-muted" />
                                           <span>Sinyal Kalender &amp; Risiko</span>
                                         </div>
                                         <button
                                           type="button"
                                           onClick={() => handleShowInHeroChart(f.ingredientId)}
-                                          className="inline-flex items-center gap-1 rounded-md bg-slate-100 px-2 py-0.5 text-[10px] font-semibold text-slate-700 hover:bg-slate-200 transition"
+                                          className="inline-flex items-center gap-1 rounded-md bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-ink-secondary hover:bg-slate-200 transition"
                                         >
                                           <Activity className="h-3 w-3 text-amber-600" />
                                           <span>Lihat di Grafik</span>
@@ -1139,8 +1217,8 @@ export default function ForecastView() {
                                       </div>
 
                                       <div className="grid grid-cols-2 gap-2 text-[11px]">
-                                        <div className="rounded-lg bg-slate-50 border border-slate-200/70 px-2.5 py-2">
-                                          <p className="text-[10px] text-slate-400">
+                                        <div className="rounded-lg bg-surface-muted/60 border border-line/70 px-2.5 py-2">
+                                          <p className="text-[10px] text-ink-muted">
                                             Periode Kirim ({f.supplierLeadTimeDays}h)
                                           </p>
                                           <p className="font-semibold text-slate-800 mt-0.5">
@@ -1149,8 +1227,8 @@ export default function ForecastView() {
                                               : 'Hari biasa normal'}
                                           </p>
                                         </div>
-                                        <div className="rounded-lg bg-slate-50 border border-slate-200/70 px-2.5 py-2">
-                                          <p className="text-[10px] text-slate-400">
+                                        <div className="rounded-lg bg-surface-muted/60 border border-line/70 px-2.5 py-2">
+                                          <p className="text-[10px] text-ink-muted">
                                             Prediksi Habis (Tanpa PO)
                                           </p>
                                           <p
@@ -1165,7 +1243,7 @@ export default function ForecastView() {
                                         </div>
                                       </div>
 
-                                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-600">
+                                      <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-secondary">
                                         <span>
                                           Batas Pesan Ulang:{' '}
                                           <strong className="font-mono text-amber-700">
@@ -1184,7 +1262,7 @@ export default function ForecastView() {
                                     </div>
 
                                     <div className="space-y-1.5">
-                                      <div className="rounded-lg bg-slate-100 px-2.5 py-1.5 text-[11px] font-medium text-slate-800">
+                                      <div className="rounded-lg bg-surface-muted px-2.5 py-1.5 text-[11px] font-medium text-slate-800">
                                         Tindakan: {f.poScheduleAction}
                                       </div>
                                       {f.overstockRiskNote && (
@@ -1197,7 +1275,7 @@ export default function ForecastView() {
                                 </div>
 
                                 {/* Footer 1 baris tipis pengganti kartu Pemasok duplikatif */}
-                                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white border border-slate-200/80 px-3 py-1.5 text-[11px] text-slate-500">
+                                <div className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-white border border-line/80 px-3 py-1.5 text-[11px] text-ink-muted">
                                   <span>
                                     Pemasok:{' '}
                                     <strong className="text-slate-800">{f.supplierName}</strong>{' '}
@@ -1227,26 +1305,26 @@ export default function ForecastView() {
           </div>
 
           {/* Panduan Pengadaan Stok (Collapsible, tertutup default) */}
-          <div className="rounded-2xl border border-slate-200 bg-slate-50/70 overflow-hidden text-xs text-slate-600">
+          <div className="rounded-lg border border-line bg-surface-muted/60 overflow-hidden text-xs text-ink-secondary">
             <button
               type="button"
               onClick={() => setIsGuideOpen((v) => !v)}
               aria-expanded={isGuideOpen}
-              className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-slate-100/60 transition"
+              className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-surface-muted/60 transition"
             >
               <div className="flex items-center gap-2 font-semibold text-slate-800">
-                <Info className="h-4 w-4 text-slate-500" />
+                <Info className="h-4 w-4 text-ink-muted" />
                 <span>Panduan Pengadaan Stok Outlet</span>
               </div>
               {isGuideOpen ? (
-                <ChevronUp className="h-4 w-4 text-slate-500" />
+                <ChevronUp className="h-4 w-4 text-ink-muted" />
               ) : (
-                <ChevronDown className="h-4 w-4 text-slate-500" />
+                <ChevronDown className="h-4 w-4 text-ink-muted" />
               )}
             </button>
 
             {isGuideOpen && (
-              <div className="px-4 pb-4 pt-1 border-t border-slate-200/70 leading-relaxed space-y-1">
+              <div className="px-4 pb-4 pt-1 border-t border-line/70 leading-relaxed space-y-1">
                 <p>
                   &bull; <strong>Stok Siap Pakai</strong> otomatis mengurangi stok yang sedang
                   terkunci untuk antrean pesanan kasir.
@@ -1288,8 +1366,8 @@ export default function ForecastView() {
         <div className="space-y-4">
           {/* 3 KPI Belanja Ringkas */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3.5">
-            <div className="rounded-2xl border border-slate-200 bg-slate-900 p-4 text-white shadow-xs">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-300">
+            <div className="rounded-lg border border-line bg-brand p-4 text-white ">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-brand-text/75">
                 Total Estimasi Belanja PO
               </span>
               <h3 className="text-2xl font-bold text-white mt-1.5">{formatRp(totalPoRp)}</h3>
@@ -1298,27 +1376,27 @@ export default function ForecastView() {
               </p>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="rounded-lg border border-line bg-white p-4 ">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                 Pemasok Perlu Dikirimi PO
               </span>
-              <h3 className="text-2xl font-bold text-slate-900 mt-1.5">
+              <h3 className="text-2xl font-bold text-ink mt-1.5">
                 {suppliersNeedingOrderCount} dari {allSupplierGroups.length} Pemasok
               </h3>
-              <p className="text-[11px] text-slate-500 mt-0.5">
+              <p className="text-[11px] text-ink-muted mt-0.5">
                 Diurutkan dari pemasok dengan item kritis terbanyak.
               </p>
             </div>
 
-            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs flex flex-col justify-between gap-2">
-              <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <div className="rounded-lg border border-line bg-white p-4  flex flex-col justify-between gap-2">
+              <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
                 Aksi Cepat Pengadaan
               </span>
               <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={handleCopyAllOrders}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-slate-900 px-3 py-2 text-xs font-semibold text-white hover:bg-slate-800 transition"
+                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand px-3 py-2 text-xs font-semibold text-white hover:bg-brand-hover transition"
                 >
                   {copiedKey === 'all' ? (
                     <>
@@ -1335,7 +1413,7 @@ export default function ForecastView() {
                 <button
                   type="button"
                   onClick={handleOpenSupplierModal}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-slate-50 px-3 py-2 text-xs font-semibold text-slate-700 hover:bg-slate-100 transition"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-muted/60 px-3 py-2 text-xs font-semibold text-ink-secondary hover:bg-surface-muted transition"
                 >
                   <Settings2 className="h-3.5 w-3.5" />
                   <span>Atur MOQ</span>
@@ -1358,23 +1436,23 @@ export default function ForecastView() {
               {allSupplierGroups.map((sup) => (
                 <div
                   key={sup.supplierId}
-                  className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden"
+                  className="rounded-lg border border-line bg-white  overflow-hidden"
                 >
-                  <div className="p-4 border-b border-slate-200 bg-slate-50 flex items-start justify-between gap-3">
+                  <div className="p-4 border-b border-line bg-surface-muted/60 flex items-start justify-between gap-3">
                     <div>
                       <div className="flex items-center gap-2">
-                        <span className="rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-mono font-bold text-amber-300">
+                        <span className="rounded bg-brand px-1.5 py-0.5 text-[10px] font-mono font-bold text-amber-300">
                           {sup.supplierId}
                         </span>
-                        <h3 className="font-bold text-sm text-slate-900">{sup.supplierName}</h3>
+                        <h3 className="font-bold text-sm text-ink">{sup.supplierName}</h3>
                       </div>
-                      <p className="text-[11px] text-slate-500 mt-1">{sup.deliverySchedule}</p>
+                      <p className="text-[11px] text-ink-muted mt-1">{sup.deliverySchedule}</p>
                     </div>
                     <div className="text-right shrink-0">
-                      <p className="text-[10px] uppercase text-slate-400 font-semibold">
+                      <p className="text-[10px] uppercase text-ink-muted font-semibold">
                         Estimasi PO
                       </p>
-                      <p className="text-sm font-mono font-bold text-slate-900">
+                      <p className="text-sm font-mono font-bold text-ink">
                         {formatRp(sup.totalEstimatedPoCostRp)}
                       </p>
                     </div>
@@ -1388,22 +1466,27 @@ export default function ForecastView() {
                       >
                         <div className="min-w-0">
                           <div className="flex items-center gap-1.5">
-                            <span className="font-semibold text-slate-900 truncate">
+                            <span className="font-semibold text-ink truncate">
                               {item.ingredientName}
                             </span>
-                            <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[9px] font-medium text-slate-600">
+                            <span className="rounded bg-surface-muted px-1.5 py-0.5 text-[9px] font-medium text-ink-secondary">
                               {CATEGORY_SHORT_LABELS[item.category] ?? item.category}
                             </span>
                           </div>
-                          <p className="text-[11px] text-slate-500 mt-0.5">
+                          <p className="text-[11px] text-ink-muted mt-0.5">
                             Stok siap: {item.availableStock.toLocaleString('id-ID')} {item.unit}{' '}
-                            &bull; Sisa ~{item.daysUntilDepleted} hari &bull; MOQ:{' '}
-                            {item.moq.toLocaleString('id-ID')}
+                            &bull;{' '}
+                            {item.avgDailyUsage <= 0
+                              ? 'Pemakaian 0'
+                              : item.daysUntilDepleted >= 999
+                                ? 'Sisa > 365 hari'
+                                : `Sisa ~${item.daysUntilDepleted} hari`}{' '}
+                            &bull; MOQ: {item.moq.toLocaleString('id-ID')}
                           </p>
                         </div>
                         <div className="text-right shrink-0 space-y-1">
                           <div>{renderUrgencyBadge(item.urgency)}</div>
-                          <p className="font-mono font-bold text-slate-900 text-xs">
+                          <p className="font-mono font-bold text-ink text-xs">
                             {item.recommendedRestockQty > 0
                               ? `+${item.recommendedRestockQty.toLocaleString('id-ID')} ${item.unit}`
                               : 'Cukup'}
@@ -1413,14 +1496,14 @@ export default function ForecastView() {
                     ))}
                   </div>
 
-                  <div className="px-4 py-3 border-t border-slate-100 bg-slate-50/70 flex items-center justify-between">
-                    <span className="text-[11px] text-slate-500">
+                  <div className="px-4 py-3 border-t border-slate-100 bg-surface-muted/60 flex items-center justify-between">
+                    <span className="text-[11px] text-ink-muted">
                       {sup.orderItemCount} dari {sup.ingredientCount} bahan perlu dipesan
                     </span>
                     <button
                       type="button"
-                      onClick={() => handleCopyText(sup.whatsappDraft, sup.supplierId)}
-                      className="flex items-center gap-1.5 rounded-lg bg-slate-900 px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-slate-800 transition"
+                      onClick={() => void handleCopyText(sup.whatsappDraft, sup.supplierId)}
+                      className="flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-brand-hover transition"
                     >
                       {copiedKey === sup.supplierId ? (
                         <>
@@ -1444,21 +1527,28 @@ export default function ForecastView() {
 
       {/* MODAL: KELOLA PEMASOK & MOQ */}
       {isSupplierModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-2xs">
-          <div className="w-full max-w-3xl rounded-2xl bg-white p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4 backdrop-blur-2xs"
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="supplier-modal-title"
+        >
+          <div className="w-full max-w-3xl rounded-lg bg-white p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div>
-                <h3 className="font-bold text-base text-slate-900">
+                <h3 id="supplier-modal-title" className="font-bold text-base text-ink">
                   Kelola Pemasok &amp; Minimum Order (MOQ)
                 </h3>
-                <p className="text-xs text-slate-500">
+                <p className="text-xs text-ink-muted">
                   Atur daftar pemasok, jadwal pengiriman, dan batas minimal order tiap bahan baku.
                 </p>
               </div>
               <button
                 type="button"
+                disabled={isSavingSupplier}
                 onClick={() => setIsSupplierModalOpen(false)}
-                className="rounded-lg p-1 text-slate-400 hover:bg-slate-100 hover:text-slate-700"
+                aria-label="Tutup modal pemasok"
+                className="rounded-lg p-1 text-ink-muted hover:bg-surface-muted hover:text-ink-secondary disabled:opacity-50"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -1470,34 +1560,39 @@ export default function ForecastView() {
               </div>
             )}
             {supplierError && (
-              <div className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-800">
+              <div
+                role="alert"
+                className="rounded-xl bg-rose-50 border border-rose-200 px-3 py-2 text-xs text-rose-800"
+              >
                 {supplierError}
               </div>
             )}
 
             <div className="space-y-2">
-              <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-500">
+              <h4 className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
                 Daftar Pemasok Aktif ({suppliers.length})
               </h4>
-              <div className="rounded-xl border border-slate-200 divide-y divide-slate-100 max-h-48 overflow-y-auto">
+              <div className="rounded-xl border border-line divide-y divide-slate-100 max-h-48 overflow-y-auto">
                 {suppliers.map((sup) => (
                   <div
                     key={sup.supplier_id}
                     className="p-2.5 flex items-center justify-between gap-2 text-xs"
                   >
                     <div className="min-w-0">
-                      <span className="font-mono font-bold text-slate-900 mr-2">
+                      <span className="font-mono font-bold text-ink mr-2">
                         {sup.supplier_id}
                       </span>
                       <span className="font-semibold text-slate-800">{sup.supplier_name}</span>
-                      <p className="text-[11px] text-slate-500 truncate">
+                      <p className="text-[11px] text-ink-muted truncate">
                         Waktu kirim: {sup.lead_time_days} hari &bull; {sup.delivery_schedule}
                       </p>
                     </div>
                     <button
                       type="button"
+                      disabled={isSavingSupplier}
                       onClick={() => void handleDeleteSupplier(sup.supplier_id)}
-                      className="rounded-lg p-1.5 text-slate-400 hover:bg-rose-50 hover:text-rose-600 transition"
+                      aria-label={`Hapus pemasok ${sup.supplier_name}`}
+                      className="rounded-lg p-1.5 text-ink-muted hover:bg-rose-50 hover:text-rose-600 disabled:opacity-50 disabled:cursor-not-allowed transition"
                       title="Hapus pemasok (jika tidak sedang dipakai bahan)"
                     >
                       <Trash2 className="h-3.5 w-3.5" />
@@ -1509,7 +1604,7 @@ export default function ForecastView() {
 
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-2 border-t border-slate-100">
               <form onSubmit={handleSaveSupplier} className="space-y-2.5 text-xs">
-                <h4 className="font-semibold text-slate-900 flex items-center gap-1.5">
+                <h4 className="font-semibold text-ink flex items-center gap-1.5">
                   <Plus className="h-3.5 w-3.5" />
                   Tambah / Perbarui Pemasok
                 </h4>
@@ -1522,7 +1617,7 @@ export default function ForecastView() {
                     onChange={(e) =>
                       setSupplierForm({ ...supplierForm, supplier_id: e.target.value })
                     }
-                    className="rounded-lg border border-slate-300 p-2 text-xs font-mono"
+                    className="rounded-lg border border-line-strong p-2 text-xs font-mono"
                   />
                   <input
                     type="number"
@@ -1537,7 +1632,7 @@ export default function ForecastView() {
                         lead_time_days: parseInt(e.target.value, 10) || 3,
                       })
                     }
-                    className="rounded-lg border border-slate-300 p-2 text-xs font-mono"
+                    className="rounded-lg border border-line-strong p-2 text-xs font-mono"
                   />
                 </div>
                 <input
@@ -1548,7 +1643,7 @@ export default function ForecastView() {
                   onChange={(e) =>
                     setSupplierForm({ ...supplierForm, supplier_name: e.target.value })
                   }
-                  className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                  className="w-full rounded-lg border border-line-strong p-2 text-xs"
                 />
                 <div className="grid grid-cols-2 gap-2">
                   <select
@@ -1559,7 +1654,7 @@ export default function ForecastView() {
                         category_focus: e.target.value as IngredientCategory,
                       })
                     }
-                    className="rounded-lg border border-slate-300 p-2 text-xs"
+                    className="rounded-lg border border-line-strong p-2 text-xs"
                   >
                     {VALID_CATEGORIES.map((c) => (
                       <option key={c} value={c}>
@@ -1574,7 +1669,7 @@ export default function ForecastView() {
                     onChange={(e) =>
                       setSupplierForm({ ...supplierForm, contact_phone: e.target.value })
                     }
-                    className="rounded-lg border border-slate-300 p-2 text-xs"
+                    className="rounded-lg border border-line-strong p-2 text-xs"
                   />
                 </div>
                 <input
@@ -1584,12 +1679,12 @@ export default function ForecastView() {
                   onChange={(e) =>
                     setSupplierForm({ ...supplierForm, delivery_schedule: e.target.value })
                   }
-                  className="w-full rounded-lg border border-slate-300 p-2 text-xs"
+                  className="w-full rounded-lg border border-line-strong p-2 text-xs"
                 />
                 <button
                   type="submit"
                   disabled={isSavingSupplier}
-                  className="w-full rounded-xl bg-slate-900 py-2 text-xs font-semibold text-white hover:bg-slate-800 disabled:opacity-60"
+                  className="w-full rounded-xl bg-brand py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
                 >
                   Simpan Pemasok
                 </button>
@@ -1597,14 +1692,14 @@ export default function ForecastView() {
 
               {ruleDraft && (
                 <form onSubmit={handleSaveProcurementRule} className="space-y-2.5 text-xs">
-                  <h4 className="font-semibold text-slate-900 flex items-center gap-1.5">
+                  <h4 className="font-semibold text-ink flex items-center gap-1.5">
                     <Settings2 className="h-3.5 w-3.5" />
                     Atur Pemasok &amp; MOQ per Bahan
                   </h4>
                   <select
                     value={activeRuleIngId}
                     onChange={(e) => handleSelectIngredientForRule(e.target.value)}
-                    className="w-full rounded-lg border border-slate-300 p-2 text-xs font-medium"
+                    className="w-full rounded-lg border border-line-strong p-2 text-xs font-medium"
                   >
                     {forecasts.map((f) => (
                       <option key={f.ingredientId} value={f.ingredientId}>
@@ -1621,7 +1716,7 @@ export default function ForecastView() {
                           category: e.target.value as IngredientCategory,
                         })
                       }
-                      className="rounded-lg border border-slate-300 p-2 text-xs"
+                      className="rounded-lg border border-line-strong p-2 text-xs"
                     >
                       {VALID_CATEGORIES.map((c) => (
                         <option key={c} value={c}>
@@ -1634,7 +1729,7 @@ export default function ForecastView() {
                       onChange={(e) =>
                         setRuleDraft({ ...ruleDraft, supplier_id: e.target.value })
                       }
-                      className="rounded-lg border border-slate-300 p-2 text-xs"
+                      className="rounded-lg border border-line-strong p-2 text-xs"
                     >
                       {suppliers.map((s) => (
                         <option key={s.supplier_id} value={s.supplier_id}>
@@ -1645,7 +1740,7 @@ export default function ForecastView() {
                   </div>
                   <div className="grid grid-cols-3 gap-2">
                     <div>
-                      <label className="text-[10px] text-slate-500">MOQ</label>
+                      <label className="text-[10px] text-ink-muted">MOQ</label>
                       <input
                         type="number"
                         min={1}
@@ -1654,11 +1749,11 @@ export default function ForecastView() {
                         onChange={(e) =>
                           setRuleDraft({ ...ruleDraft, moq: parseFloat(e.target.value) || 1 })
                         }
-                        className="w-full rounded-lg border border-slate-300 p-1.5 text-xs font-mono"
+                        className="w-full rounded-lg border border-line-strong p-1.5 text-xs font-mono"
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] text-slate-500">Kelipatan</label>
+                      <label className="text-[10px] text-ink-muted">Kelipatan</label>
                       <input
                         type="number"
                         min={1}
@@ -1670,11 +1765,11 @@ export default function ForecastView() {
                             order_step: parseFloat(e.target.value) || 1,
                           })
                         }
-                        className="w-full rounded-lg border border-slate-300 p-1.5 text-xs font-mono"
+                        className="w-full rounded-lg border border-line-strong p-1.5 text-xs font-mono"
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] text-slate-500">Siklus (Hari)</label>
+                      <label className="text-[10px] text-ink-muted">Siklus (Hari)</label>
                       <input
                         type="number"
                         min={1}
@@ -1687,14 +1782,14 @@ export default function ForecastView() {
                             review_period_days: parseInt(e.target.value, 10) || 4,
                           })
                         }
-                        className="w-full rounded-lg border border-slate-300 p-1.5 text-xs font-mono"
+                        className="w-full rounded-lg border border-line-strong p-1.5 text-xs font-mono"
                       />
                     </div>
                   </div>
                   <button
                     type="submit"
                     disabled={isSavingSupplier}
-                    className="w-full rounded-xl border border-slate-900 bg-white py-2 text-xs font-semibold text-slate-900 hover:bg-slate-50 disabled:opacity-60"
+                    className="w-full rounded-xl border border-slate-900 bg-white py-2 text-xs font-semibold text-ink hover:bg-surface-muted/60 disabled:opacity-60"
                   >
                     Update Pengaturan Bahan
                   </button>

@@ -37,7 +37,9 @@ ALTER TABLE "ingredients"
   ADD CONSTRAINT "chk_ingredients_reorder_point_nonneg"
     CHECK ("reorder_point" >= 0),
   ADD CONSTRAINT "chk_ingredients_lead_time_pos"
-    CHECK ("supplier_lead_time_days" > 0);
+    CHECK ("supplier_lead_time_days" > 0),
+  ADD CONSTRAINT "chk_ingredients_physical_gte_reserved"
+    CHECK ("physical_stock" >= "reserved_stock");
 
 -- 1.3 Recipes (BOM)
 ALTER TABLE "recipes"
@@ -145,14 +147,14 @@ SELECT
   i."shelf_life_days",
   i."physical_stock",
   i."reserved_stock",
-  (i."physical_stock" - i."reserved_stock") AS "available_stock",
+  GREATEST(0, i."physical_stock" - i."reserved_stock") AS "available_stock",
   i."reorder_point",
   ROUND(
-    (i."physical_stock" - i."reserved_stock") / NULLIF(i."reorder_point", 0),
+    GREATEST(0, i."physical_stock" - i."reserved_stock") / NULLIF(i."reorder_point", 0),
     4
   ) AS "stock_to_rop_ratio",
-  ((i."physical_stock" - i."reserved_stock") < i."reorder_point") AS "is_below_rop",
-  ((i."physical_stock" - i."reserved_stock") <= (i."reorder_point" * 0.65)) AS "is_emergency_restock",
+  (GREATEST(0, i."physical_stock" - i."reserved_stock") <= i."reorder_point") AS "is_below_rop",
+  (GREATEST(0, i."physical_stock" - i."reserved_stock") <= (i."reorder_point" * 0.65)) AS "is_emergency_restock",
   i."supplier_lead_time_days",
   i."last_restock_date",
   i."updated_at"
@@ -236,11 +238,11 @@ SELECT
   b."platform_commission",
   b."packaging_extra_cost",
   (b."net_revenue" - b."hpp_teoritis") AS "gross_margin",
-  ROUND((b."net_revenue" - b."hpp_teoritis") / NULLIF(b."gross_revenue", 0) * 100, 2) AS "gross_margin_pct",
+  ROUND((b."net_revenue" - b."hpp_teoritis") / NULLIF(b."net_revenue", 0) * 100, 2) AS "gross_margin_pct",
   (b."net_revenue" - b."hpp_teoritis" - b."platform_commission" - b."packaging_extra_cost") AS "net_margin",
   ROUND(
     (b."net_revenue" - b."hpp_teoritis" - b."platform_commission" - b."packaging_extra_cost")
-    / NULLIF(b."gross_revenue", 0) * 100,
+    / NULLIF(b."net_revenue", 0) * 100,
     2
   ) AS "net_margin_pct",
   b."created_wib"::DATE AS "order_date",
@@ -280,18 +282,6 @@ WITH order_totals AS (
   WHERE o."status" = 'COMPLETED'
   GROUP BY o."order_id", o."order_channel", o."discount_amount", o."created_at"
 ),
-item_hpp AS (
-  SELECT
-    oi."item_id",
-    SUM(oi."qty" * r."qty_required" * il."unit_cost_recorded") AS "item_hpp_teoritis"
-  FROM "order_items" oi
-  INNER JOIN "recipes" r ON r."menu_id" = oi."menu_id"
-  INNER JOIN "inventory_logs" il
-    ON il."reference_order_id" = oi."order_id"
-   AND il."ingredient_id" = r."ingredient_id"
-   AND il."mutation_type" = 'DEDUCT'
-  GROUP BY oi."item_id"
-),
 item_enriched AS (
   SELECT
     ot."year",
@@ -301,18 +291,21 @@ item_enriched AS (
     m."category",
     oi."qty",
     oi."subtotal",
-    COALESCE(ih."item_hpp_teoritis", 0) AS "item_hpp_teoritis",
     (
       oi."subtotal"
-      - COALESCE(ih."item_hpp_teoritis", 0)
-      - (ot."discount_amount" * (oi."subtotal" / NULLIF(ot."order_gross_revenue", 0)))
-      - (ot."packaging_extra_cost" * (oi."subtotal" / NULLIF(ot."order_gross_revenue", 0)))
+      - COALESCE(ot."discount_amount" * (oi."subtotal" / NULLIF(ot."order_gross_revenue", 0)), 0)
+    ) AS "item_net_revenue",
+    ROUND(oi."qty" * COALESCE(oi."hpp_per_unit", 0), 2) AS "item_hpp_teoritis",
+    (
+      oi."subtotal"
+      - ROUND(oi."qty" * COALESCE(oi."hpp_per_unit", 0), 2)
+      - COALESCE(ot."discount_amount" * (oi."subtotal" / NULLIF(ot."order_gross_revenue", 0)), 0)
+      - COALESCE(ot."packaging_extra_cost" * (oi."subtotal" / NULLIF(ot."order_gross_revenue", 0)), 0)
       - CASE WHEN ot."order_channel" = 'Online Delivery' THEN oi."subtotal" * 0.20 ELSE 0 END
     ) AS "item_net_margin"
   FROM "order_items" oi
   INNER JOIN order_totals ot ON ot."order_id" = oi."order_id"
   INNER JOIN "menus" m ON m."menu_id" = oi."menu_id"
-  LEFT JOIN item_hpp ih ON ih."item_id" = oi."item_id"
 )
 SELECT
   ie."year",
@@ -325,8 +318,8 @@ SELECT
   ROUND(SUM(ie."item_hpp_teoritis"), 2) AS "total_hpp_teoritis",
   ROUND(SUM(ie."item_net_margin"), 2) AS "total_net_margin",
   ROUND(SUM(ie."item_hpp_teoritis") / NULLIF(SUM(ie."qty"), 0), 2) AS "avg_hpp_per_unit",
-  ROUND((SUM(ie."subtotal") - SUM(ie."item_hpp_teoritis")) / NULLIF(SUM(ie."subtotal"), 0) * 100, 2) AS "gross_margin_pct",
-  ROUND(SUM(ie."item_net_margin") / NULLIF(SUM(ie."subtotal"), 0) * 100, 2) AS "net_margin_pct"
+  ROUND((SUM(ie."item_net_revenue") - SUM(ie."item_hpp_teoritis")) / NULLIF(SUM(ie."item_net_revenue"), 0) * 100, 2) AS "gross_margin_pct",
+  ROUND(SUM(ie."item_net_margin") / NULLIF(SUM(ie."item_net_revenue"), 0) * 100, 2) AS "net_margin_pct"
 FROM item_enriched ie
 GROUP BY ie."year", ie."menu_id", ie."menu_name", ie."category", ie."semester";
 
@@ -337,11 +330,14 @@ WITH (security_invoker = true) AS
 WITH log_costs AS (
   SELECT
     il."ingredient_id",
-    SUM(CASE WHEN il."mutation_type" = 'DEDUCT'      THEN ABS(il."qty_change") * il."unit_cost_recorded" ELSE 0 END) AS "total_deduct_cost",
-    SUM(CASE WHEN il."mutation_type" = 'OPNAME_DIFF' THEN (-il."qty_change") * il."unit_cost_recorded"    ELSE 0 END) AS "total_opname_cost",
-    SUM(CASE WHEN il."mutation_type" = 'WASTE'       THEN ABS(il."qty_change") * il."unit_cost_recorded" ELSE 0 END) AS "total_waste_cost"
+    SUM(CASE WHEN il."mutation_type" = 'DEDUCT' THEN ABS(il."qty_change") * il."unit_cost_recorded" ELSE 0 END) AS "total_deduct_cost",
+    SUM(CASE WHEN il."mutation_type" = 'OPNAME_DIFF' AND il."qty_change" < 0 THEN ABS(il."qty_change") * il."unit_cost_recorded" ELSE 0 END) AS "opname_deficit_cost",
+    SUM(CASE WHEN il."mutation_type" = 'OPNAME_DIFF' AND il."qty_change" > 0 THEN il."qty_change" * il."unit_cost_recorded" ELSE 0 END) AS "opname_surplus_cost",
+    SUM(CASE WHEN il."mutation_type" = 'WASTE' THEN ABS(il."qty_change") * il."unit_cost_recorded" ELSE 0 END) AS "total_waste_cost"
   FROM "inventory_logs" il
+  LEFT JOIN "orders" o ON o."order_id" = il."reference_order_id"
   WHERE il."mutation_type" IN ('DEDUCT', 'OPNAME_DIFF', 'WASTE')
+    AND (il."mutation_type" <> 'DEDUCT' OR o."order_id" IS NULL OR o."status" <> 'CANCELLED')
   GROUP BY il."ingredient_id"
 ),
 joined AS (
@@ -359,16 +355,35 @@ joined AS (
     s."available_stock",
     s."stock_to_rop_ratio",
     ROUND(COALESCE(lc."total_deduct_cost", 0), 2) AS "total_deduct_cost",
-    ROUND(COALESCE(lc."total_opname_cost", 0), 2) AS "total_opname_cost",
+    ROUND(COALESCE(lc."opname_deficit_cost", 0), 2) AS "total_opname_cost",
     ROUND(COALESCE(lc."total_waste_cost", 0), 2) AS "total_waste_cost",
-    ROUND(COALESCE(lc."total_waste_cost", 0) + COALESCE(lc."total_opname_cost", 0), 2) AS "total_shrinkage_cost"
+    ROUND(COALESCE(lc."total_waste_cost", 0) + COALESCE(lc."opname_deficit_cost", 0), 2) AS "total_shrinkage_cost",
+    ROUND(COALESCE(lc."opname_deficit_cost", 0), 2) AS "opname_deficit_cost",
+    ROUND(COALESCE(lc."opname_surplus_cost", 0), 2) AS "opname_surplus_cost"
   FROM "v_ingredient_stock_status" s
   LEFT JOIN log_costs lc ON lc."ingredient_id" = s."ingredient_id"
 )
 SELECT
-  j.*,
+  j."ingredient_id",
+  j."ingredient_name",
+  j."category",
+  j."unit",
+  j."unit_cost",
+  j."shelf_life_days",
+  j."physical_stock",
+  j."reserved_stock",
+  j."reorder_point",
+  j."supplier_lead_time_days",
+  j."available_stock",
+  j."stock_to_rop_ratio",
+  j."total_deduct_cost",
+  j."total_opname_cost",
+  j."total_waste_cost",
+  j."total_shrinkage_cost",
   ROUND(j."total_shrinkage_cost" / NULLIF(SUM(j."total_shrinkage_cost") OVER (), 0) * 100, 2) AS "shrinkage_share_pct",
-  ROUND(j."total_shrinkage_cost" / NULLIF(j."total_deduct_cost", 0) * 100, 2) AS "ingredient_shrinkage_rate_pct"
+  ROUND(j."total_shrinkage_cost" / NULLIF(j."total_deduct_cost", 0) * 100, 2) AS "ingredient_shrinkage_rate_pct",
+  j."opname_deficit_cost",
+  j."opname_surplus_cost"
 FROM joined j;
 
 
