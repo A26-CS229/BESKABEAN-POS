@@ -20,19 +20,28 @@ const LOGIN_ACCOUNT_RATE_LIMIT = {
   windowMs: 60_000,
 };
 
+const LOGIN_IP_RATE_LIMIT = {
+  maxRequests: 40,
+  windowMs: 60_000,
+};
+
 export const POST = withErrorHandler(
   "POST /api/auth/login",
   async (req: Request) => {
     const body = await parseBody(loginSchema, req);
+    const clientIp = getClientIp(req);
     const normalizedUsername = body.username.trim().toLowerCase();
-    const rateKey = `login:${getClientIp(req)}:${normalizedUsername}`;
+    const rateKey = `login:${clientIp}:${normalizedUsername}`;
     const accountRateKey = `login:account:${normalizedUsername}`;
+    const ipRateKey = `login:ip:${clientIp}`;
     const rateCheck = checkRateLimit(rateKey, LOGIN_RATE_LIMIT);
     const accountRateCheck = checkRateLimit(accountRateKey, LOGIN_ACCOUNT_RATE_LIMIT);
-    if (!rateCheck.allowed || !accountRateCheck.allowed) {
+    const ipRateCheck = checkRateLimit(ipRateKey, LOGIN_IP_RATE_LIMIT);
+    if (!rateCheck.allowed || !accountRateCheck.allowed || !ipRateCheck.allowed) {
       const retryAfter = Math.max(
         rateCheck.retryAfterSeconds,
-        accountRateCheck.retryAfterSeconds
+        accountRateCheck.retryAfterSeconds,
+        ipRateCheck.retryAfterSeconds
       );
       throw new AppError(
         "RATE_LIMITED",

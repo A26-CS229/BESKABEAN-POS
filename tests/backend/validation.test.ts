@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import { IngredientUnit } from "@/generated/prisma/enums";
+import { toPrismaIngredientUnit } from "@/lib/pos-baseline";
 import { AppError } from "@/lib/api/errors";
 import {
   cancelOrderSchema,
@@ -262,5 +264,20 @@ describe("Backend Zod Validation (Testing T1, T2, T3, T6)", () => {
     expect(
       cancelOrderSchema.safeParse({ reason: 12345 }).success
     ).toBe(false);
+  });
+
+  it("enforces >=0.001 restock/waste floor, bounds page <= 100000, and maps 'piece' to PCS", async () => {
+    const { restockSchema, wasteSchema, ingredientLogsQuerySchema } = await import(
+      "@/lib/validation"
+    );
+
+    expect(restockSchema.safeParse({ amount: 0.0001 }).success).toBe(false);
+    expect(restockSchema.safeParse({ amount: 0.001 }).success).toBe(true);
+    expect(wasteSchema.safeParse({ amount: 0.0001, reason: "Tumpah" }).success).toBe(false);
+    expect(wasteSchema.safeParse({ amount: 0.001, reason: "Tumpah" }).success).toBe(true);
+
+    expect(ingredientLogsQuerySchema.safeParse({ page: "100000000" }).success).toBe(false);
+    expect(listOrdersQuerySchema.safeParse({ page: "100000000" }).success).toBe(false);
+    expect(toPrismaIngredientUnit("piece")).toBe(IngredientUnit.PCS);
   });
 });

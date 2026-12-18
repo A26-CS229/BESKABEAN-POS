@@ -95,7 +95,7 @@ export const updateIngredientSchema = z
   });
 
 export const restockSchema = z.object({
-  amount: finiteNumber("Jumlah restock", { positive: true, max: 99_999_999_999 }),
+  amount: finiteNumber("Jumlah restock", { min: 0.001, max: 99_999_999_999 }),
   unitCost: finiteNumber("Harga beli baru per satuan", { min: 0, max: 999_999_999.99 }).optional(),
   performedBy: z
     .string({ error: "Nama petugas harus berupa teks." })
@@ -126,7 +126,7 @@ export const opnameSchema = z.object({
 });
 
 export const wasteSchema = z.object({
-  amount: finiteNumber("Jumlah waste", { positive: true, max: 99_999_999_999 }),
+  amount: finiteNumber("Jumlah waste", { min: 0.001, max: 99_999_999_999 }),
   reason: z
     .string({ error: "Alasan pencatatan waste wajib diisi." })
     .trim()
@@ -161,8 +161,8 @@ export const ingredientLogsQuerySchema = z
         return /^\d+$/.test(v.trim()) ? Number.parseInt(v.trim(), 10) : Number.NaN;
       })
       .refine(
-        (n) => Number.isInteger(n) && n >= 1,
-        "Parameter page harus bilangan bulat minimal 1."
+        (n) => Number.isInteger(n) && n >= 1 && n <= 100_000,
+        "Parameter page harus bilangan bulat 1 sampai 100000."
       ),
     limit: z
       .string()

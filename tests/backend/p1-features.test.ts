@@ -428,4 +428,49 @@ describe("Rate Limit Pruning & User-Scoped Chat Limiter Regression (BH-018)", ()
     expect(hugeBody.success).toBe(false);
     expect(hugeBody.error.code).toBe("VALIDATION_ERROR");
   });
+
+  it("POST /api/orders/import supports RFC-4180 quoted CSV, rejects truncated rows & malformed multipart with 400", async () => {
+    const { POST } = await import("@/app/api/orders/import/route");
+
+    const quotedCsv = [
+      '"date","menu_id","qty","channel","payment_method"',
+      "",
+      '"2026-12-10","MN01","2","Dine-in","qris"',
+      "2026-12-10,MN01,1",
+    ].join("\n");
+
+    const res = await POST(
+      new Request("http://localhost/api/orders/import", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ csv: quotedCsv }),
+      })
+    );
+    const body = (await res.json()) as {
+      success: boolean;
+      summary: { succeeded: number; failed: number };
+      results: Array<{ rowNumber: number; status: string }>;
+    };
+    expect(res.status).toBe(201);
+    expect(body.summary.succeeded).toBe(1);
+    expect(body.summary.failed).toBe(1);
+    // Line 3 is the valid quoted row (line 2 was blank), line 4 is the truncated row
+    expect(body.results[0]).toMatchObject({ rowNumber: 3, status: "success" });
+    expect(body.results[1]).toMatchObject({ rowNumber: 4, status: "failed" });
+
+    const badMultipartRes = await POST(
+      new Request("http://localhost/api/orders/import", {
+        method: "POST",
+        headers: { "content-type": "multipart/form-data" },
+        body: "not-a-valid-multipart-body",
+      })
+    );
+    const badMultipartBody = (await badMultipartRes.json()) as {
+      success: boolean;
+      error: { code: string };
+    };
+    expect(badMultipartRes.status).toBe(400);
+    expect(badMultipartBody.success).toBe(false);
+    expect(badMultipartBody.error.code).toBe("VALIDATION_ERROR");
+  });
 });

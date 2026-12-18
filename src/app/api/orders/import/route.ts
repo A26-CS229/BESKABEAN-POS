@@ -22,18 +22,49 @@ function normalizePaymentMethod(raw: string): "cash" | "qris" | "transfer" | nul
   return null;
 }
 
+function splitCsvLine(line: string, delimiter: string): string[] {
+  const fields: string[] = [];
+  let current = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (line[i + 1] === '"') {
+          current += '"';
+          i += 1;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        current += ch;
+      }
+    } else if (ch === '"' && current.length === 0) {
+      inQuotes = true;
+    } else if (ch === delimiter) {
+      fields.push(current.trim());
+      current = "";
+    } else {
+      current += ch;
+    }
+  }
+  fields.push(current.trim());
+  return fields;
+}
+
 function parseCsvLines(csvText: string): ParsedCsvRow[] {
-  const cleaned = csvText.replace(/^\uFEFF/, "").trim();
-  if (!cleaned) {
+  const cleaned = csvText.replace(/^\uFEFF/, "");
+  if (!cleaned.trim()) {
     throw new AppError("VALIDATION_ERROR", "File CSV kosong.", 400);
   }
 
-  const lines = cleaned
+  const indexedLines = cleaned
     .split(/\r?\n/)
-    .map((l) => l.trim())
-    .filter((l) => l.length > 0);
+    .map((raw, idx) => ({ lineNumber: idx + 1, text: raw.trim() }))
+    .filter((entry) => entry.text.length > 0);
 
-  if (lines.length < 2) {
+  if (indexedLines.length < 2) {
     throw new AppError(
       "VALIDATION_ERROR",
       "CSV harus memiliki baris header dan minimal 1 baris data penjualan.",
@@ -41,10 +72,9 @@ function parseCsvLines(csvText: string): ParsedCsvRow[] {
     );
   }
 
-  const delimiter = lines[0].includes(";") && !lines[0].includes(",") ? ";" : ",";
-  const headers = lines[0]
-    .split(delimiter)
-    .map((h) => h.trim().toLowerCase());
+  const headerLine = indexedLines[0].text;
+  const delimiter = headerLine.includes(";") && !headerLine.includes(",") ? ";" : ",";
+  const headers = splitCsvLine(headerLine, delimiter).map((h) => h.toLowerCase());
 
   const expected = ["date", "menu_id", "qty", "channel", "payment_method"];
   const missing = expected.filter((col) => !headers.includes(col));
@@ -63,15 +93,15 @@ function parseCsvLines(csvText: string): ParsedCsvRow[] {
   const idxPayment = headers.indexOf("payment_method");
 
   const rows: ParsedCsvRow[] = [];
-  for (let i = 1; i < lines.length; i++) {
-    const cols = lines[i].split(delimiter).map((c) => c.trim());
+  for (let i = 1; i < indexedLines.length; i++) {
+    const cols = splitCsvLine(indexedLines[i].text, delimiter);
     rows.push({
-      rowNumber: i + 1,
+      rowNumber: indexedLines[i].lineNumber,
       date: cols[idxDate] ?? "",
       menuId: cols[idxMenu] ?? "",
       qtyRaw: cols[idxQty] ?? "",
-      channel: cols[idxChannel] ?? "Dine-in",
-      paymentMethod: cols[idxPayment] ?? "cash",
+      channel: cols[idxChannel] ?? "",
+      paymentMethod: cols[idxPayment] ?? "",
     });
   }
 
@@ -109,7 +139,16 @@ async function extractCsvContent(req: Request): Promise<string> {
   const contentType = req.headers.get("content-type")?.toLowerCase() ?? "";
 
   if (contentType.includes("multipart/form-data")) {
-    const formData = await req.formData();
+    let formData: FormData;
+    try {
+      formData = await req.formData();
+    } catch {
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "Payload multipart/form-data tidak valid atau rusak.",
+        400
+      );
+    }
     const file = formData.get("file");
     if (!file || typeof file === "string") {
       throw new AppError(

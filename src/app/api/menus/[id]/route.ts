@@ -1,4 +1,5 @@
 import { connection } from "next/server";
+import { Prisma } from "@/generated/prisma/client";
 import { AppError } from "@/lib/api/errors";
 import { ok, withErrorHandler } from "@/lib/api/response";
 import { requireRole } from "@/lib/auth/guard";
@@ -78,7 +79,10 @@ export const PATCH = withErrorHandler(
       if (body.recipe !== undefined) {
         const ingredientIds = [
           ...new Set(body.recipe.map((r) => r.ingredientId)),
-        ];
+        ].sort();
+        if (ingredientIds.length > 0) {
+          await tx.$queryRaw`SELECT ingredient_id FROM ingredients WHERE ingredient_id IN (${Prisma.join(ingredientIds)}) ORDER BY ingredient_id ASC FOR SHARE`;
+        }
         const ingredients =
           ingredientIds.length > 0
             ? await tx.ingredient.findMany({

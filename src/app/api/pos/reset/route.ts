@@ -74,10 +74,20 @@ export const POST = withErrorHandler(
       const baselineMenuIds = BASELINE_MENUS.map((m) => m.id);
 
       await tx.inventoryLog.deleteMany({
-        where: { createdAt: { gte: DEMO_CUTOFF } },
+        where: {
+          OR: [
+            { createdAt: { gte: DEMO_CUTOFF } },
+            { ingredientId: { notIn: baselineIngIds } },
+          ],
+        },
       });
       await tx.order.deleteMany({
-        where: { createdAt: { gte: DEMO_CUTOFF } },
+        where: {
+          OR: [
+            { createdAt: { gte: DEMO_CUTOFF } },
+            { items: { some: { menuId: { notIn: baselineMenuIds } } } },
+          ],
+        },
       });
 
       await tx.recipe.deleteMany({

@@ -144,11 +144,24 @@ export function mapUnknownError(err: unknown): AppError {
           "Nilai numerik melebihi batas kapasitas penyimpanan.",
           400
         );
+      case "23514":
+        return new AppError(
+          "VALIDATION_ERROR",
+          "Nilai input melanggar batasan integritas data.",
+          400
+        );
       default:
         if (causeCode === "P2020" || causeCode === "22003") {
           return new AppError(
             "VALIDATION_ERROR",
             "Nilai numerik melebihi batas kapasitas penyimpanan.",
+            400
+          );
+        }
+        if (causeCode === "23514") {
+          return new AppError(
+            "VALIDATION_ERROR",
+            "Nilai input melanggar batasan integritas data.",
             400
           );
         }

@@ -105,8 +105,8 @@ export const listOrdersQuerySchema = z
         return /^\d+$/.test(v.trim()) ? Number.parseInt(v.trim(), 10) : Number.NaN;
       })
       .refine(
-        (n) => Number.isInteger(n) && n >= 1,
-        "Parameter page harus bilangan bulat minimal 1."
+        (n) => Number.isInteger(n) && n >= 1 && n <= 100_000,
+        "Parameter page harus bilangan bulat 1 sampai 100000."
       ),
     limit: z
       .string()

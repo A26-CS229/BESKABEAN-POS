@@ -1,5 +1,6 @@
 import { connection } from "next/server";
 import type { Prisma } from "@/generated/prisma/client";
+import { AppError } from "@/lib/api/errors";
 import { ok, withErrorHandler } from "@/lib/api/response";
 import { requireAuth, requireRole } from "@/lib/auth/guard";
 import { prisma } from "@/lib/prisma";
@@ -48,7 +49,7 @@ export const GET = withErrorHandler("GET /api/orders", async (req: Request) => {
     prisma.order.findMany({
       where,
       include: { items: true },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       skip,
       take: query.limit,
     }),
@@ -89,6 +90,13 @@ export const POST = withErrorHandler("POST /api/orders", async (req: Request) =>
   const user = await requireRole(["kasir", "developer"], "Kasir POS");
   const body = await parseBody(createOrderSchema, req);
   const idempotencyKey = req.headers.get("idempotency-key")?.trim() || undefined;
+  if (idempotencyKey && idempotencyKey.length > 128) {
+    throw new AppError(
+      "VALIDATION_ERROR",
+      "Header Idempotency-Key maksimal 128 karakter.",
+      400
+    );
+  }
 
   const result = await createOrderWithBomDeduction({
     items: body.items,

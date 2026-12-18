@@ -15,16 +15,26 @@ interface RateLimitBucket {
 }
 
 const buckets = new Map<string, RateLimitBucket>();
+const MAX_BUCKETS = 2_000;
+const PRUNE_INTERVAL_MS = 10_000;
+let lastPruneAt = 0;
 
 function pruneStaleBuckets(now: number): void {
-  if (buckets.size < 500) return;
-  for (const [key, bucket] of buckets.entries()) {
-    const active = bucket.timestamps.filter((t) => now - t < bucket.windowMs);
-    if (active.length === 0) {
-      buckets.delete(key);
-    } else {
-      buckets.set(key, { timestamps: active, windowMs: bucket.windowMs });
+  if (buckets.size >= 500 && now - lastPruneAt >= PRUNE_INTERVAL_MS) {
+    lastPruneAt = now;
+    for (const [key, bucket] of buckets.entries()) {
+      const active = bucket.timestamps.filter((t) => now - t < bucket.windowMs);
+      if (active.length === 0) {
+        buckets.delete(key);
+      } else {
+        buckets.set(key, { timestamps: active, windowMs: bucket.windowMs });
+      }
     }
+  }
+  while (buckets.size >= MAX_BUCKETS) {
+    const oldestKey = buckets.keys().next().value;
+    if (oldestKey === undefined) break;
+    buckets.delete(oldestKey);
   }
 }
 

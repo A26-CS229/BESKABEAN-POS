@@ -317,7 +317,13 @@ export function toPrismaIngredientUnit(unit: string): IngredientUnit {
   const lower = unit.trim().toLowerCase();
   if (lower === "gram" || lower === "gr" || lower === "g") return IngredientUnit.GRAM;
   if (lower === "ml" || lower === "mililiter") return IngredientUnit.ML;
-  if (lower === "pcs" || lower === "buah" || lower === "cup" || lower === "botol") {
+  if (
+    lower === "pcs" ||
+    lower === "piece" ||
+    lower === "buah" ||
+    lower === "cup" ||
+    lower === "botol"
+  ) {
     return IngredientUnit.PCS;
   }
   throw new Error(`Satuan bahan tidak didukung: "${unit}". Gunakan gr, ml, atau pcs.`);

@@ -3,11 +3,13 @@ import { z } from "zod";
 import { AppError } from "@/lib/api/errors";
 import { ok, withErrorHandler } from "@/lib/api/response";
 import { requireRole } from "@/lib/auth/guard";
+import { prisma } from "@/lib/prisma";
 import {
   readPolicyFile,
   readPolicyFileStrict,
   withPolicyWriteLock,
   writePolicyFile,
+  type ReplenishmentPolicyFile,
 } from "@/lib/replenishment-bridge";
 import { parseBody } from "@/lib/validation";
 import type { IngredientCategory } from "@/types";
@@ -104,10 +106,29 @@ async function loadPolicyForMutation() {
     return await readPolicyFileStrict();
   } catch {
     throw new AppError(
-      "INTERNAL_ERROR",
+      "AI_SERVICE_UNAVAILABLE",
       "File konfigurasi pemasok tidak dapat dibaca atau sedang dalam mode read-only.",
-      500
+      503
     );
+  }
+}
+
+async function savePolicyForMutation(policy: ReplenishmentPolicyFile) {
+  try {
+    return await writePolicyFile(policy);
+  } catch (err) {
+    const code =
+      typeof err === "object" && err !== null && "code" in err
+        ? String((err as { code?: unknown }).code)
+        : "";
+    if (code === "EROFS" || code === "EACCES" || code === "EPERM" || code === "ENOENT") {
+      throw new AppError(
+        "AI_SERVICE_UNAVAILABLE",
+        "Konfigurasi pemasok tidak dapat disimpan karena filesystem server bersifat read-only.",
+        503
+      );
+    }
+    throw err;
   }
 }
 
@@ -150,7 +171,7 @@ export const POST = withErrorHandler("POST /api/ai/suppliers", async (req: Reque
       policy.suppliers.push(entry);
     }
 
-    const nextPolicy = await writePolicyFile(policy);
+    const nextPolicy = await savePolicyForMutation(policy);
     return { saved: nextPolicy, existed: idx >= 0 };
   });
 
@@ -168,9 +189,33 @@ export const PATCH = withErrorHandler("PATCH /api/ai/suppliers", async (req: Req
     const policy = await loadPolicyForMutation();
 
     const targetIngId = body.ingredient_id;
-    const current = policy.ingredient_procurement[targetIngId] ?? {
+    const existingProcurement = policy.ingredient_procurement[targetIngId];
+    if (!existingProcurement) {
+      const dbIngredient = await prisma.ingredient?.findUnique?.({
+        where: { id: targetIngId },
+        select: { id: true },
+      });
+      if (!dbIngredient) {
+        throw new AppError(
+          "NOT_FOUND",
+          `Bahan baku ${targetIngId} tidak ditemukan.`,
+          404
+        );
+      }
+    }
+
+    const fallbackSupplierId = policy.suppliers[0]?.supplier_id;
+    if (!existingProcurement && !body.supplier_id && !fallbackSupplierId) {
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "Tambahkan minimal satu supplier terlebih dahulu sebelum mengatur pengadaan bahan.",
+        400
+      );
+    }
+
+    const current = existingProcurement ?? {
       category: "other" as IngredientCategory,
-      supplier_id: policy.suppliers[0]?.supplier_id ?? "SUP01",
+      supplier_id: fallbackSupplierId!,
       moq: 100,
       order_step: 50,
       review_period_days: 7,
@@ -198,7 +243,7 @@ export const PATCH = withErrorHandler("PATCH /api/ai/suppliers", async (req: Req
     };
 
     policy.ingredient_procurement[targetIngId] = nextRule;
-    const nextPolicy = await writePolicyFile(policy);
+    const nextPolicy = await savePolicyForMutation(policy);
     return { ingId: targetIngId, updated: nextRule, saved: nextPolicy };
   });
 
@@ -236,7 +281,7 @@ export const DELETE = withErrorHandler("DELETE /api/ai/suppliers", async (req: R
       throw new AppError("NOT_FOUND", "Supplier tidak ditemukan.", 404);
     }
 
-    return writePolicyFile(policy);
+    return savePolicyForMutation(policy);
   });
 
   return ok({ deleted: true, suppliers: saved.suppliers });

@@ -331,4 +331,25 @@ describe("Chat History Ordering, Timestamps & Session Ownership Regression (FND-
     expect(postBody.error.code).toBe("FORBIDDEN");
     expect(persisted.messages).toHaveLength(countAfterOwnerA);
   });
+
+  it("fails closed with 403 FORBIDDEN on legacy unowned chat sessions (userId null, no [uid:] tag)", async () => {
+    const legacySessionId = "33333333-3333-4333-8333-333333333333";
+    persisted.sessions.push({
+      id: legacySessionId,
+      userId: null,
+      userLabel: "PIC / Staf Cabang",
+    });
+
+    const { GET } = await import("@/app/api/ai/chat/history/route");
+    const histRes = await GET(
+      new Request(`http://localhost/api/ai/chat/history?sessionId=${legacySessionId}`)
+    );
+    const histBody = (await histRes.json()) as {
+      success: boolean;
+      error: { code: string };
+    };
+    expect(histRes.status).toBe(403);
+    expect(histBody.success).toBe(false);
+    expect(histBody.error.code).toBe("FORBIDDEN");
+  });
 });

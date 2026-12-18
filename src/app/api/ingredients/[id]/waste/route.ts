@@ -22,18 +22,19 @@ export const POST = withErrorHandler(
 
       const physicalStock = Number(existing.physicalStock);
       const reservedStock = Number(existing.reservedStock);
-      const availableStock = Math.max(0, physicalStock - reservedStock);
+      const availableStock = Number(Math.max(0, physicalStock - reservedStock).toFixed(3));
+      const requestedWaste = Number(body.amount.toFixed(3));
 
-      if (body.amount > availableStock) {
+      if (requestedWaste > availableStock) {
         throw new AppError(
           "INSUFFICIENT_STOCK",
-          `Jumlah waste (${body.amount} ${existing.unit}) melebihi stok tersedia "${existing.name}" (${availableStock} ${existing.unit}).`,
+          `Jumlah waste (${requestedWaste} ${existing.unit}) melebihi stok tersedia "${existing.name}" (${availableStock} ${existing.unit}).`,
           400
         );
       }
 
       const now = new Date();
-      const nextStock = Number(Math.max(0, physicalStock - body.amount).toFixed(3));
+      const nextStock = Number(Math.max(0, physicalStock - requestedWaste).toFixed(3));
       const unitCostRecorded = Number(existing.unitCost);
 
       const updated = await tx.ingredient.update({

@@ -408,7 +408,11 @@ export async function assertChatSessionOwnership(
     throw err;
   }
 
-  if (existing?.userId) {
+  if (!existing) {
+    return;
+  }
+
+  if (existing.userId) {
     if (existing.userId !== userId) {
       throw new AppError(
         "FORBIDDEN",
@@ -419,11 +423,9 @@ export async function assertChatSessionOwnership(
     return;
   }
 
-  const label = existing?.userLabel;
-  if (!label) return;
-
+  const label = existing.userLabel ?? "";
   const match = /\[uid:([^\]]+)\]/.exec(label);
-  if (match && match[1] !== userId) {
+  if (!match || match[1] !== userId) {
     throw new AppError(
       "FORBIDDEN",
       "Anda tidak memiliki akses ke sesi percakapan ini.",
@@ -442,7 +444,7 @@ async function persistChatExchange(params: {
   latencyMs: number;
 }): Promise<void> {
   try {
-    await prisma.chatSession.upsert({
+    const session = (await prisma.chatSession.upsert({
       where: { id: params.sessionId },
       update: {},
       create: {
@@ -454,7 +456,17 @@ async function persistChatExchange(params: {
             }
           : {}),
       },
-    });
+    })) as { userId?: string | null; userLabel?: string | null } | null;
+
+    // Re-verify ownership after upsert to prevent TOCTOU cross-user message injection
+    if (params.userId && session) {
+      const ownedByUserId = Boolean(session.userId && session.userId === params.userId);
+      const labelMatch = /\[uid:([^\]]+)\]/.exec(session.userLabel ?? "");
+      const ownedByLabel = !session.userId && Boolean(labelMatch && labelMatch[1] === params.userId);
+      if (!ownedByUserId && !ownedByLabel) {
+        return;
+      }
+    }
 
     const userTs = new Date();
     const assistantTs = new Date(userTs.getTime() + 1);
