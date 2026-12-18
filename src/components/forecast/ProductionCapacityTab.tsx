@@ -71,7 +71,7 @@ export default function ProductionCapacityTab({
 
   if (!capacity || capacity.menus.length === 0) {
     return (
-      <div className="rounded-2xl border border-slate-200 bg-white p-8 text-center text-xs text-slate-500">
+      <div className="rounded-lg border border-line bg-white p-8 text-center text-xs text-ink-muted">
         {isLoading
           ? 'Menghitung kapasitas produksi dari stok dan resep aktif...'
           : 'Data resep atau stok bahan belum tersedia untuk menghitung kapasitas produksi.'}
@@ -85,23 +85,23 @@ export default function ProductionCapacityTab({
     <div className="space-y-4">
       {/* 1. 4 KPI RINGKAS PRODUKSI */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+        <div className="rounded-lg border border-line bg-white p-4 ">
           <div className="flex items-center justify-between">
-            <span className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">
+            <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
               Kapasitas Realistis
             </span>
-            <Coffee className="h-4 w-4 text-slate-700" />
+            <Coffee className="h-4 w-4 text-ink-secondary" />
           </div>
-          <h3 className="text-2xl font-bold text-slate-900 mt-1.5">
+          <h3 className="text-2xl font-bold text-ink mt-1.5">
             {summary.totalRealisticPortionsCurrent.toLocaleString('id-ID')} Porsi
           </h3>
-          <p className="text-[11px] text-slate-500 mt-0.5 truncate">
+          <p className="text-[11px] text-ink-muted mt-0.5 truncate">
             Stok bersama sesuai pola laku (menu lengkap ~{summary.strictFullMenuPortionsCurrent}{' '}
             porsi).
           </p>
         </div>
 
-        <div className="rounded-2xl border border-rose-200 bg-rose-50/70 p-4 shadow-xs">
+        <div className="rounded-lg border border-rose-200 bg-rose-50/70 p-4 ">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-rose-700">
               Menu Paling Terbatas
@@ -116,7 +116,7 @@ export default function ProductionCapacityTab({
           </p>
         </div>
 
-        <div className="rounded-2xl border border-amber-200 bg-amber-50/70 p-4 shadow-xs">
+        <div className="rounded-lg border border-amber-200 bg-amber-50/70 p-4 ">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-amber-800">
               Modal Produksi Stok Ini
@@ -131,7 +131,7 @@ export default function ProductionCapacityTab({
           </p>
         </div>
 
-        <div className="rounded-2xl border border-emerald-200 bg-emerald-50/70 p-4 shadow-xs">
+        <div className="rounded-lg border border-emerald-200 bg-emerald-50/70 p-4 ">
           <div className="flex items-center justify-between">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-emerald-800">
               Setelah Saran Restock
@@ -163,13 +163,13 @@ export default function ProductionCapacityTab({
       </div>
 
       {/* 3. TABEL DATAR 10 MENU RINGKAS -> EXPAND KESIAPAN BAHAN */}
-      <div className="rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-        <div className="px-4 py-3 border-b border-slate-100 bg-slate-50/80 flex flex-wrap items-center justify-between gap-2">
+      <div className="rounded-lg border border-line bg-white  overflow-hidden">
+        <div className="px-4 py-3 border-b border-slate-100 bg-surface-muted/60/80 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h3 className="text-xs font-bold text-slate-900">
+            <h3 className="text-xs font-bold text-ink">
               Rincian Kapasitas per Menu ({menus.length} Menu Aktif)
             </h3>
-            <p className="text-[11px] text-slate-500">
+            <p className="text-[11px] text-ink-muted">
               Klik baris menu untuk mengecek kesiapan masing-masing bahan pembentuknya.
             </p>
           </div>
@@ -178,7 +178,7 @@ export default function ProductionCapacityTab({
               <button
                 type="button"
                 onClick={() => setExpandedMenuIds(new Set())}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-medium text-slate-600 hover:bg-slate-50"
+                className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-2.5 py-1 text-[11px] font-medium text-ink-secondary hover:bg-surface-muted/60"
               >
                 <ChevronUp className="h-3 w-3" />
                 <span>Tutup Detail ({expandedMenuIds.size})</span>
@@ -187,11 +187,11 @@ export default function ProductionCapacityTab({
             <button
               type="button"
               onClick={onOpenRecipes}
-              className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-50 transition"
+              className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-2.5 py-1 text-[11px] font-semibold text-ink-secondary hover:bg-surface-muted/60 transition"
             >
-              <ScrollText className="h-3 w-3 text-slate-500" />
+              <ScrollText className="h-3 w-3 text-ink-muted" />
               <span>Edit Resep &amp; HPP</span>
-              <ArrowUpRight className="h-3 w-3 text-slate-400" />
+              <ArrowUpRight className="h-3 w-3 text-ink-muted" />
             </button>
           </div>
         </div>
@@ -199,7 +199,7 @@ export default function ProductionCapacityTab({
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead>
-              <tr className="bg-white border-b border-slate-100 text-slate-400 font-semibold uppercase tracking-wider text-[10px]">
+              <tr className="bg-white border-b border-slate-100 text-ink-muted font-semibold uppercase tracking-wider text-[10px]">
                 <th className="py-2.5 px-4">Menu</th>
                 <th className="py-2.5 px-3">Est. Porsi (Realistis)</th>
                 <th className="py-2.5 px-3">Maks Independen</th>
@@ -222,21 +222,21 @@ export default function ProductionCapacityTab({
                         isHighlighted
                           ? 'bg-amber-50/90'
                           : isExpanded
-                          ? 'bg-slate-50/90'
-                          : 'hover:bg-slate-50/70'
+                          ? 'bg-surface-muted/60/90'
+                          : 'hover:bg-surface-muted/60/70'
                       }`}
                     >
                       <td className="py-3 px-4">
                         <div className="flex items-center gap-2">
-                          <span className="font-semibold text-slate-900">{m.menuName}</span>
-                          <span className="rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-mono text-slate-500">
+                          <span className="font-semibold text-ink">{m.menuName}</span>
+                          <span className="rounded bg-surface-muted px-1.5 py-0.5 text-[10px] font-mono text-ink-muted">
                             {m.salesMixPct.toFixed(1)}% laku
                           </span>
                         </div>
                       </td>
 
                       <td className="py-3 px-3 font-mono">
-                        <span className="font-bold text-slate-900">
+                        <span className="font-bold text-ink">
                           {m.realisticSharedPortions.toLocaleString('id-ID')} porsi
                         </span>
                         {m.postRestockSharedPortions > m.realisticSharedPortions && (
@@ -253,7 +253,7 @@ export default function ProductionCapacityTab({
                               ? 'text-rose-600'
                               : m.maxIndependentPortions <= 75
                               ? 'text-orange-700'
-                              : 'text-slate-700'
+                              : 'text-ink-secondary'
                           }`}
                         >
                           {m.maxIndependentPortions.toLocaleString('id-ID')} porsi
@@ -265,7 +265,7 @@ export default function ProductionCapacityTab({
                           className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[10px] font-semibold border ${
                             isTight
                               ? 'bg-rose-50 text-rose-700 border-rose-200'
-                              : 'bg-slate-100 text-slate-700 border-slate-200'
+                              : 'bg-surface-muted text-ink-secondary border-line'
                           }`}
                         >
                           {m.bottleneckIngredientName}
@@ -274,7 +274,7 @@ export default function ProductionCapacityTab({
 
                       <td className="py-3 px-4">
                         <div className="flex items-center justify-end gap-2.5">
-                          <span className="font-mono text-slate-700">
+                          <span className="font-mono text-ink-secondary">
                             {formatRp(m.hppPerUnit)}
                           </span>
                           <button
@@ -286,8 +286,8 @@ export default function ProductionCapacityTab({
                             aria-expanded={isExpanded}
                             className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-semibold transition ${
                               isExpanded
-                                ? 'border-slate-900 bg-slate-900 text-white'
-                                : 'border-slate-200 bg-white text-slate-600 hover:bg-slate-100'
+                                ? 'border-slate-900 bg-brand text-white'
+                                : 'border-line bg-white text-ink-secondary hover:bg-surface-muted'
                             }`}
                           >
                             <span>{isExpanded ? 'Tutup' : 'Bahan'}</span>
@@ -303,14 +303,14 @@ export default function ProductionCapacityTab({
 
                     {/* PANEL EXPAND: KESIAPAN BAHAN PEMBENTUK MENU (FOKUS BOTTLENECK, BUKAN DUPLIKASI EDITOR HPP) */}
                     {isExpanded && (
-                      <tr className="bg-slate-50/90">
+                      <tr className="bg-surface-muted/60/90">
                         <td colSpan={5} className="p-4 border-t border-slate-100">
                           <div className="space-y-3">
                             <div className="flex flex-wrap items-center justify-between gap-2 text-[11px]">
                               <span className="font-bold text-slate-800">
                                 Kesiapan Bahan Pembentuk {m.menuName}
                               </span>
-                              <span className="text-slate-500">
+                              <span className="text-ink-muted">
                                 Setelah restock PO: maks independen naik{' '}
                                 <strong className="font-mono text-emerald-700">
                                   {m.maxIndependentPortions.toLocaleString('id-ID')} &rarr;{' '}
@@ -326,11 +326,11 @@ export default function ProductionCapacityTab({
                                   className={`rounded-xl border p-3 text-[11px] ${
                                     comp.isBottleneck
                                       ? 'border-rose-200 bg-rose-50/60'
-                                      : 'border-slate-200 bg-white'
+                                      : 'border-line bg-white'
                                   }`}
                                 >
                                   <div className="flex items-center justify-between gap-1">
-                                    <span className="font-semibold text-slate-900 truncate">
+                                    <span className="font-semibold text-ink truncate">
                                       {comp.ingredientName}
                                     </span>
                                     {comp.isBottleneck && (
@@ -339,10 +339,10 @@ export default function ProductionCapacityTab({
                                       </span>
                                     )}
                                   </div>
-                                  <p className="mt-1.5 font-mono text-sm font-bold text-slate-900">
+                                  <p className="mt-1.5 font-mono text-sm font-bold text-ink">
                                     {comp.supportedPortions.toLocaleString('id-ID')} porsi
                                   </p>
-                                  <p className="text-[10px] text-slate-500 mt-0.5 font-mono">
+                                  <p className="text-[10px] text-ink-muted mt-0.5 font-mono">
                                     Stok {comp.availableStock.toLocaleString('id-ID')} {comp.unit} ÷{' '}
                                     {comp.qtyRequired} {comp.unit}/porsi
                                   </p>
@@ -350,7 +350,7 @@ export default function ProductionCapacityTab({
                               ))}
                             </div>
 
-                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-slate-500 pt-1">
+                            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] text-ink-muted pt-1">
                               <span>
                                 Modal bahan per porsi:{' '}
                                 <strong className="font-mono text-slate-800">
@@ -361,7 +361,7 @@ export default function ProductionCapacityTab({
                               <button
                                 type="button"
                                 onClick={onOpenRecipes}
-                                className="font-semibold text-slate-700 hover:text-slate-950 underline underline-offset-2"
+                                className="font-semibold text-ink-secondary hover:text-slate-950 underline underline-offset-2"
                               >
                                 Lihat kalkulator margin lengkap di Resep Menu &amp; HPP &rarr;
                               </button>

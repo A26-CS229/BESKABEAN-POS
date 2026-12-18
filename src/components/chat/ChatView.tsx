@@ -1,15 +1,16 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
+import { useApp } from "@/context/AppContext";
 import { ChatMessage } from "@/types";
 import {
-  Sparkles,
   Send,
-  Bot,
-  User,
   ShieldCheck,
   Copy,
   Check,
+  Loader2,
+  AlertCircle,
+  CheckCircle2,
 } from "lucide-react";
 
 function cleanDisplayText(text: string): string {
@@ -17,17 +18,21 @@ function cleanDisplayText(text: string): string {
 }
 
 export default function ChatView() {
+  const { pushToast } = useApp();
   const [sessionId, setSessionId] = useState<string | undefined>(undefined);
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: "msg-1",
       sender: "assistant",
-      text: "Halo Barista Anas & Tim BeskaBean! 👋\nSaya Asisten AI Stock Opname & Analisis HPP BeskaBean.\n\nSilakan tanyakan seputar sisa stok bahan baku, rekomendasi pengiriman pasokan dari roastery pusat Palembang, atau kalkulasi HPP dan margin menu.",
+      text: "Halo Tim BeskaBean.\nSaya Asisten Operasional untuk memantau sisa stok bahan baku, rekomendasi pengiriman pasokan dari roastery Palembang, serta evaluasi HPP dan margin menu.\n\nPilih salah satu pertanyaan cepat di bawah atau ketik pertanyaan Anda.",
       timestamp: "Baru saja",
+      status: "sent",
     },
   ]);
   const [inputText, setInputText] = useState("");
   const [isLoading, setIsLoading] = useState(false);
+  const [chatStatus, setChatStatus] = useState<"ready" | "processing" | "error">("ready");
+  const [inputError, setInputError] = useState<string | null>(null);
   const [copiedIndex, setCopiedIndex] = useState<number | null>(null);
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const nextMessageId = useRef(2);
@@ -42,47 +47,58 @@ export default function ChatView() {
 
   const quickPrompts = [
     {
-      label: "⚠️ Bahan Menipis?",
+      label: "Bahan kritis sekarang",
       text: "Bahan apa yang sedang menipis atau mau habis?",
     },
     {
-      label: "📦 Order Palembang?",
+      label: "Rekomendasi restock Palembang",
       text: "Berapa rekomendasi restock ke Palembang minggu ini?",
     },
     {
-      label: "💰 HPP Kopi Susu?",
+      label: "Rincian HPP Kopi Susu",
       text: "Berapa rincian HPP Kopi Susu Beska Creamy?",
     },
     {
-      label: "⚽ Uji Topik Luar (Evaluasi)",
+      label: "Uji filter F&B",
       text: "Siapa juara piala dunia sepak bola? (Tes pertanyaan di luar konteks F&B)",
     },
   ];
 
   const handleSendMessage = async (textToSend?: string) => {
-    const text = textToSend || inputText;
-    if (!text.trim() || isLoading) return;
+    const text = textToSend !== undefined ? textToSend : inputText;
+    if (isLoading) return;
+
+    if (!text.trim()) {
+      const msg = "Pesan pertanyaan tidak boleh kosong. Ketik pertanyaan seputar stok, HPP, atau restock.";
+      setInputError(msg);
+      pushToast({ status: "error", title: "Pesan Kosong Ditolak", message: msg });
+      return;
+    }
+
+    setInputError(null);
 
     const userMsg: ChatMessage = {
       id: `msg-${nextMessageId.current++}`,
       sender: "user",
-      text,
+      text: text.trim(),
       timestamp: new Date().toLocaleTimeString("id-ID", {
         hour: "2-digit",
         minute: "2-digit",
       }),
+      status: "sent",
     };
 
     setMessages((prev) => [...prev, userMsg]);
-    setInputText("");
+    if (textToSend === undefined) setInputText("");
     setIsLoading(true);
+    setChatStatus("processing");
 
     try {
       const res = await fetch("/api/ai/chat", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
-          message: text,
+          message: text.trim(),
           ...(sessionId ? { sessionId } : {}),
         }),
       });
@@ -97,6 +113,10 @@ export default function ChatView() {
           ? data.error
           : data.error?.message || data.message;
 
+      if (!res.ok) {
+        throw new Error(fallbackErr || "Gagal memproses respon AI.");
+      }
+
       const aiMsg: ChatMessage = {
         id: `msg-${nextMessageId.current++}`,
         sender: "assistant",
@@ -107,17 +127,23 @@ export default function ChatView() {
           hour: "2-digit",
           minute: "2-digit",
         }),
+        status: "sent",
       };
 
       setMessages((prev) => [...prev, aiMsg]);
-    } catch {
+      setChatStatus("ready");
+    } catch (err) {
+      setChatStatus("error");
+      const msg = err instanceof Error ? err.message : "Maaf, gagal menghubungi server asisten AI.";
+      pushToast({ status: "error", title: "Chatbot Gangguan", message: msg });
       setMessages((prev) => [
         ...prev,
         {
           id: `msg-${nextMessageId.current++}`,
           sender: "assistant",
-          text: "Maaf, gagal menghubungi server asisten AI. Silakan coba lagi.",
+          text: msg,
           timestamp: "Gagal",
+          status: "error",
         },
       ]);
     } finally {
@@ -126,93 +152,95 @@ export default function ChatView() {
   };
 
   const copyText = (text: string, idx: number) => {
-    navigator.clipboard.writeText(cleanDisplayText(text));
+    navigator.clipboard.writeText(text);
     setCopiedIndex(idx);
+    pushToast({ status: "success", title: "Jawaban Disalin" });
     setTimeout(() => setCopiedIndex(null), 2000);
   };
 
   return (
-    <div className="h-[calc(100vh-140px)] flex flex-col rounded-2xl border border-slate-200 bg-white shadow-xs overflow-hidden">
-      <div className="p-4 sm:p-4.5 border-b border-slate-200 bg-slate-50/70 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="h-9 w-9 rounded-xl bg-slate-900 text-white flex items-center justify-center shadow-xs">
-            <Sparkles className="h-4 w-4 text-amber-300" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h3 className="font-bold text-sm text-slate-900">
-                BeskaBean Smart AI Assistant
-              </h3>
-              <span className="rounded-full bg-emerald-50 px-2 py-0.5 text-[10px] font-medium text-emerald-700 border border-emerald-200">
-                Live Model
+    <div className="h-[calc(100dvh-168px)] md:h-[calc(100dvh-120px)] flex flex-col rounded-lg border border-line bg-surface overflow-hidden">
+      {/* Header */}
+      <header className="px-5 py-3.5 border-b border-line bg-surface-muted/40 flex items-center justify-between gap-3">
+        <div>
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <h2 className="font-display text-xl font-semibold text-ink">
+              Asisten Operasional
+            </h2>
+            {chatStatus === "processing" ? (
+              <span className="inline-flex items-center gap-1 rounded-sm bg-status-warning-bg px-2 py-0.5 text-[10px] font-semibold text-status-warning-text border border-status-warning-border">
+                <Loader2 className="h-3 w-3 animate-spin" />
+                Diproses
               </span>
-            </div>
-            <p className="text-xs text-slate-500">
-              Didukung Google Gemini & Model AI Capstone Tim A26-CS229
-            </p>
+            ) : chatStatus === "error" ? (
+              <span className="inline-flex items-center gap-1 rounded-sm bg-status-danger-bg px-2 py-0.5 text-[10px] font-semibold text-status-danger-text border border-status-danger-border">
+                <AlertCircle className="h-3 w-3" />
+                Gangguan
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1 rounded-sm bg-olive-soft px-2 py-0.5 text-[10px] font-semibold text-olive border border-olive-border">
+                <CheckCircle2 className="h-3 w-3" />
+                Siap
+              </span>
+            )}
           </div>
+          <p className="text-xs text-ink-muted mt-0.5">
+            Tanya status stok bahan, kalkulasi HPP, dan rekomendasi order Palembang
+          </p>
         </div>
 
-        <div className="hidden sm:flex items-center gap-1.5 text-xs text-slate-600 font-medium bg-white border border-slate-200 px-2.5 py-1 rounded-lg">
-          <ShieldCheck className="h-3.5 w-3.5 text-slate-500" />
-          <span>F&B Context Filter Aktif</span>
+        <div className="hidden sm:flex items-center gap-1.5 text-[11px] text-ink-secondary font-medium border border-line bg-surface px-2.5 py-1 rounded-md shrink-0">
+          <ShieldCheck className="h-3.5 w-3.5 text-olive" />
+          <span>Konteks F&amp;B Aktif</span>
         </div>
-      </div>
+      </header>
 
-      <div className="flex-1 overflow-y-auto p-4 sm:p-5 space-y-3.5">
+      {/* Editorial Message Stream */}
+      <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
         {messages.map((msg, idx) => {
           const isUser = msg.sender === "user";
-          const displayText = cleanDisplayText(msg.text);
-          return (
-            <div
-              key={msg.id}
-              className={`flex items-start gap-2.5 ${
-                isUser ? "flex-row-reverse" : "flex-row"
-              }`}
-            >
-              <div
-                className={`h-8 w-8 rounded-xl flex items-center justify-center shrink-0 text-xs ${
-                  isUser
-                    ? "bg-slate-900 text-white"
-                    : "bg-slate-100 text-slate-700 border border-slate-200"
-                }`}
-              >
-                {isUser ? (
-                  <User className="h-4 w-4" />
-                ) : (
-                  <Bot className="h-4 w-4" />
-                )}
+          const isError = msg.status === "error";
+
+          if (isUser) {
+            return (
+              <div key={msg.id} className="flex justify-end">
+                <div className="max-w-[85%] sm:max-w-[68%] rounded-md bg-brand px-4 py-3 text-xs sm:text-sm text-brand-text leading-relaxed whitespace-pre-wrap">
+                  {msg.text}
+                  <p className="mt-1.5 text-[10px] font-mono text-brand-text/70 text-right">
+                    {msg.timestamp}
+                  </p>
+                </div>
               </div>
+            );
+          }
 
+          return (
+            <div key={msg.id} className="group max-w-[92%] sm:max-w-[78%]">
               <div
-                className={`group relative max-w-[85%] sm:max-w-[70%] rounded-2xl p-3.5 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap ${
-                  isUser
-                    ? "bg-slate-900 text-white rounded-tr-none"
-                    : "bg-slate-50 text-slate-800 rounded-tl-none border border-slate-200"
+                className={`border-l-2 pl-4 py-1 text-xs sm:text-sm leading-relaxed whitespace-pre-wrap ${
+                  isError
+                    ? "border-status-danger-text text-status-danger-text"
+                    : "border-accent text-ink"
                 }`}
               >
-                {displayText}
-
-                <div
-                  className={`mt-1.5 flex items-center justify-between text-[10px] ${
-                    isUser ? "text-slate-300" : "text-slate-400"
-                  }`}
-                >
+                {msg.text}
+                <div className="mt-2 flex items-center gap-3 text-[10px] font-mono text-ink-muted">
                   <span>{msg.timestamp}</span>
-                  {!isUser && (
+                  {!isError && (
                     <button
-                      onClick={() => copyText(displayText, idx)}
-                      className="opacity-0 group-hover:opacity-100 transition text-slate-400 hover:text-slate-700 flex items-center gap-1"
+                      type="button"
+                      onClick={() => copyText(msg.text, idx)}
+                      className="inline-flex items-center gap-1 text-ink-muted hover:text-ink transition"
                     >
                       {copiedIndex === idx ? (
                         <>
-                          <Check className="h-3 w-3 text-emerald-600" />
-                          <span className="text-emerald-600">Tersalin</span>
+                          <Check className="h-3 w-3 text-olive" />
+                          <span className="text-olive font-sans font-semibold">Tersalin</span>
                         </>
                       ) : (
                         <>
                           <Copy className="h-3 w-3" />
-                          <span>Salin</span>
+                          <span className="font-sans">Salin</span>
                         </>
                       )}
                     </button>
@@ -224,60 +252,73 @@ export default function ChatView() {
         })}
 
         {isLoading && (
-          <div className="flex items-start gap-2.5">
-            <div className="h-8 w-8 rounded-xl bg-slate-100 text-slate-700 flex items-center justify-center shrink-0 border border-slate-200">
-              <Bot className="h-4 w-4" />
-            </div>
-            <div className="rounded-2xl rounded-tl-none bg-slate-50 p-3.5 border border-slate-200 text-xs text-slate-500 flex items-center gap-2">
-              <div className="h-2 w-2 rounded-full bg-slate-600 animate-bounce" />
-              <div className="h-2 w-2 rounded-full bg-slate-600 animate-bounce [animation-delay:0.2s]" />
-              <div className="h-2 w-2 rounded-full bg-slate-600 animate-bounce [animation-delay:0.4s]" />
-              <span className="ml-1 font-medium text-slate-600">
-                AI sedang menganalisis data stok & resep...
-              </span>
-            </div>
+          <div className="border-l-2 border-accent pl-4 py-1 text-xs text-ink-secondary flex items-center gap-2">
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-accent" />
+            <span>Menganalisis data stok dan resep BeskaBean...</span>
           </div>
         )}
 
         <div ref={messagesEndRef} />
       </div>
 
-      <div className="px-4 py-2 bg-slate-50 border-t border-slate-100 flex items-center gap-2 overflow-x-auto">
-        <span className="text-[11px] font-medium text-slate-400 shrink-0">
-          Contoh Prompt:
+      {/* Contextual Quick Prompts */}
+      <div className="px-5 py-2.5 bg-surface-muted/50 border-t border-line flex items-center gap-2 overflow-x-auto">
+        <span className="text-[11px] font-semibold text-ink-muted shrink-0">
+          Pertanyaan cepat:
         </span>
         {quickPrompts.map((p, idx) => (
           <button
             key={idx}
-            onClick={() => handleSendMessage(p.text)}
+            type="button"
+            onClick={() => void handleSendMessage(p.text)}
             disabled={isLoading}
-            className="rounded-lg bg-white border border-slate-200 px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-50 transition shrink-0"
+            className="rounded-md bg-surface border border-line-strong px-2.5 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink transition shrink-0"
           >
             {p.label}
           </button>
         ))}
       </div>
 
+      {inputError && (
+        <div
+          role="alert"
+          className="px-5 py-2 bg-status-danger-bg border-t border-status-danger-border text-[11px] text-status-danger-text flex items-center gap-1.5"
+        >
+          <AlertCircle className="h-3.5 w-3.5 shrink-0" />
+          <span>{inputError}</span>
+        </div>
+      )}
+
+      {/* Input Form */}
       <form
         onSubmit={(e) => {
           e.preventDefault();
-          handleSendMessage();
+          void handleSendMessage();
         }}
-        className="p-3 border-t border-slate-200 bg-white flex items-center gap-2"
+        className="p-3.5 border-t border-line bg-surface flex items-center gap-2"
       >
         <input
           type="text"
+          aria-label="Pertanyaan untuk asisten operasional BeskaBean"
           value={inputText}
-          onChange={(e) => setInputText(e.target.value)}
-          placeholder="Tanyakan status stok, HPP menu, atau saran order ke roastery Palembang..."
-          className="flex-1 rounded-xl border border-slate-200 bg-slate-50 px-3.5 py-2 text-xs sm:text-sm focus:bg-white focus:border-slate-800 focus:outline-none"
+          onChange={(e) => {
+            setInputText(e.target.value);
+            if (inputError) setInputError(null);
+          }}
+          placeholder="Tanyakan status stok, HPP menu, atau saran order ke Palembang..."
+          className="flex-1 h-11 rounded-md border border-line-strong bg-canvas/40 px-3.5 text-xs sm:text-sm text-ink placeholder:text-ink-muted focus:bg-surface focus:border-accent focus:outline-none"
         />
         <button
           type="submit"
-          disabled={!inputText.trim() || isLoading}
-          className="rounded-xl bg-slate-900 px-4 py-2 text-white hover:bg-slate-800 disabled:bg-slate-100 disabled:text-slate-400 transition font-medium flex items-center gap-1.5"
+          disabled={isLoading}
+          aria-label="Kirim pesan"
+          className="rounded-md bg-brand px-4 h-11 text-brand-text hover:bg-brand-hover disabled:opacity-50 transition font-semibold flex items-center gap-1.5 shrink-0"
         >
-          <Send className="h-3.5 w-3.5" />
+          {isLoading ? (
+            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+          ) : (
+            <Send className="h-3.5 w-3.5" />
+          )}
           <span className="hidden sm:inline text-xs">Kirim</span>
         </button>
       </form>

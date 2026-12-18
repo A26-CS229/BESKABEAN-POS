@@ -15,7 +15,6 @@ import {
   ChevronDown,
   ChevronUp,
   ClipboardCheck,
-  Coffee,
   Info,
   ReceiptText,
   RefreshCw,
@@ -801,21 +800,18 @@ export default function DashboardView() {
       {/* Outlet Header */}
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-1">
         <div className="flex items-center gap-3.5 min-w-0">
-          <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-xl bg-stone-900 text-amber-200">
-            <Coffee className="h-6 w-6" aria-hidden="true" />
-          </div>
           <div className="min-w-0">
-            <h1 className="text-2xl sm:text-3xl font-bold tracking-tight text-stone-900">
-              {isFullOwnerView
-                ? 'Ringkasan Outlet BeskaBean'
-                : 'Dashboard Operasional Kasir'}
-            </h1>
-            <p className="text-sm sm:text-base text-stone-600 mt-0.5">
+            <p className="font-mono text-[11px] uppercase tracking-widest text-accent font-semibold">
               Outlet UPN Jakarta &middot;{' '}
               {currentUser
                 ? `${currentUser.fullName} (${ROLE_LABELS[currentUser.role]})`
                 : 'Barista Anas'}
             </p>
+            <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-ink mt-0.5">
+              {isFullOwnerView
+                ? 'Ringkasan Outlet BeskaBean'
+                : 'Dashboard Operasional Kasir'}
+            </h1>
           </div>
         </div>
 
@@ -826,7 +822,7 @@ export default function DashboardView() {
             disabled={isRefreshing}
             aria-label="Muat ulang data terbaru"
             title="Muat ulang data terbaru"
-            className="inline-flex min-h-[44px] min-w-[44px] h-11 w-11 cursor-pointer items-center justify-center rounded-xl border border-stone-300 bg-white text-stone-700 hover:bg-stone-50 active:bg-stone-100 disabled:cursor-not-allowed disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+            className="inline-flex min-h-[44px] min-w-[44px] h-11 w-11 cursor-pointer items-center justify-center rounded-md border border-line-strong bg-surface text-ink-secondary hover:bg-surface-hover disabled:cursor-not-allowed disabled:opacity-50 transition motion-reduce:transition-none"
           >
             <RefreshCw
               className={`h-4 w-4 ${isRefreshing ? 'animate-spin motion-reduce:animate-none' : ''}`}
@@ -838,9 +834,9 @@ export default function DashboardView() {
             <button
               type="button"
               onClick={() => setActiveTab('inventory')}
-              className="min-h-[44px] cursor-pointer inline-flex items-center gap-2 rounded-xl border border-stone-300 bg-white px-4 py-2 text-sm font-semibold text-stone-900 hover:bg-stone-50 active:bg-stone-100 focus-visible:outline-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+              className="min-h-[44px] cursor-pointer inline-flex items-center gap-2 rounded-md border border-line-strong bg-surface px-4 py-2 text-sm font-semibold text-ink hover:bg-surface-hover transition motion-reduce:transition-none"
             >
-              <ClipboardCheck className="h-4 w-4 text-stone-700" aria-hidden="true" />
+              <ClipboardCheck className="h-4 w-4 text-ink-secondary" aria-hidden="true" />
               <span>Cek Stok Fisik</span>
             </button>
           )}
@@ -849,7 +845,7 @@ export default function DashboardView() {
             <button
               type="button"
               onClick={() => setActiveTab('pos')}
-              className="min-h-[44px] cursor-pointer inline-flex items-center gap-2 rounded-xl bg-stone-900 px-5 py-2 text-sm font-semibold text-white hover:bg-stone-800 active:bg-stone-950 focus-visible:outline-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+              className="min-h-[44px] cursor-pointer inline-flex items-center gap-2 rounded-md bg-brand px-5 py-2 text-sm font-semibold text-brand-text hover:bg-brand-hover transition motion-reduce:transition-none"
             >
               <ShoppingCart className="h-4 w-4" aria-hidden="true" />
               <span>Buka Kasir POS</span>

@@ -90,7 +90,7 @@ export const INITIAL_MENU_ITEMS: MenuItem[] = [
     category: 'Signature Coffee',
     price: 22000,
     description: 'Espresso bold dipadukan fresh milk creamy, krimer spesial, dan gula aren legit.',
-    imageUrl: 'https://images.unsplash.com/photo-1541167760496-1628856ab772?q=80&w=600&auto=format&fit=crop',
+    imageUrl: '/images/menu/cappuccino.jpg',
     available: true,
     recipe: [
       { ingredientId: 'ing-1', amount: 18 }, // 18 gr beans (~1 double shot espresso)
@@ -107,7 +107,7 @@ export const INITIAL_MENU_ITEMS: MenuItem[] = [
     category: 'Signature Coffee',
     price: 20000,
     description: 'Kopi susu klasik manis gurih dengan cita rasa gula aren khas BeskaBean.',
-    imageUrl: 'https://images.unsplash.com/photo-1572442388796-11668a67e53d?q=80&w=600&auto=format&fit=crop',
+    imageUrl: '/images/menu/kopi-susu-aren.jpg',
     available: true,
     recipe: [
       { ingredientId: 'ing-1', amount: 18 },
@@ -123,7 +123,7 @@ export const INITIAL_MENU_ITEMS: MenuItem[] = [
     category: 'Classic Coffee',
     price: 18000,
     description: 'Double shot espresso murni dari biji sangrai Palembang disajikan dingin segar.',
-    imageUrl: 'https://images.unsplash.com/photo-1517701550927-30cf4ba1dba5?q=80&w=600&auto=format&fit=crop',
+    imageUrl: '/images/menu/americano.jpg',
     available: true,
     recipe: [
       { ingredientId: 'ing-1', amount: 20 },
@@ -137,7 +137,7 @@ export const INITIAL_MENU_ITEMS: MenuItem[] = [
     category: 'Classic Coffee',
     price: 25000,
     description: 'Perpaduan espresso kaya rasa, susu segar, dan drizzle sirup karamel impor.',
-    imageUrl: 'https://images.unsplash.com/photo-1485808191679-5f86510681a2?q=80&w=600&auto=format&fit=crop',
+    imageUrl: '/images/menu/caramel-latte.jpg',
     available: true,
     recipe: [
       { ingredientId: 'ing-1', amount: 18 },
@@ -153,7 +153,7 @@ export const INITIAL_MENU_ITEMS: MenuItem[] = [
     category: 'Non-Coffee',
     price: 24000,
     description: 'Matcha kualitas tinggi berpadu dengan susu segar lembut dan krimer.',
-    imageUrl: 'https://images.unsplash.com/photo-1536256263959-770b48d82b0a?q=80&w=600&auto=format&fit=crop',
+    imageUrl: '/images/menu/matcha-latte.jpg',
     available: true,
     recipe: [
       { ingredientId: 'ing-6', amount: 15 },
