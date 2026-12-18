@@ -160,9 +160,9 @@ function formatChannelDeductionNote(channel: AnalyticsChannelBreakdown): string 
 
 function getStockStatusTone(row: StockHealthRow, mode: StockChartMode): StockTone {
   const tones = {
-    critical: { bar: '#4A2516', text: 'text-status-danger-text', badge: 'border-status-danger-border bg-status-danger-bg text-status-danger-text', tag: 'Kritis' },
-    low: { bar: '#8D5B42', text: 'text-coffee', badge: 'border-status-warning-border bg-status-warning-bg text-ink', tag: 'Menipis' },
-    warning: { bar: '#8D5B42', text: 'text-coffee', badge: 'border-status-warning-border bg-status-warning-bg text-ink', tag: 'Waspada' },
+    critical: { bar: '#C8102E', text: 'text-status-danger-text', badge: 'border-status-danger-border bg-status-danger-bg text-status-danger-text', tag: 'Kritis' },
+    low: { bar: '#B24727', text: 'text-status-warning-text', badge: 'border-status-warning-border bg-status-warning-bg text-status-warning-text', tag: 'Menipis' },
+    warning: { bar: '#B24727', text: 'text-status-warning-text', badge: 'border-status-warning-border bg-status-warning-bg text-status-warning-text', tag: 'Waspada' },
     safe: { bar: '#347653', text: 'text-status-success-text', badge: 'border-status-success-border bg-status-success-bg text-status-success-text', tag: 'Aman' },
     unknown: { bar: '#6B4D3E', text: 'text-ink-secondary', badge: 'border-line-strong bg-surface-muted text-ink-secondary', tag: 'Belum terukur' },
   };
@@ -1392,12 +1392,12 @@ function StockHealthCard({ stockSummary, onNavigate }: { stockSummary: StockHeal
     chartMode === 'rop'
       ? [
           { dot: 'bg-status-danger-text', text: 'text-status-danger-text', name: 'Kritis', count: stockSummary.emergencyCount },
-          { dot: 'bg-coffee', text: 'text-coffee', name: 'Menipis', count: stockSummary.warningOnlyLowCount },
+          { dot: 'bg-status-warning-text', text: 'text-status-warning-text', name: 'Menipis', count: stockSummary.warningOnlyLowCount },
           { dot: 'bg-brand', text: 'text-status-success-text', name: 'Aman', count: stockSummary.safeCount },
         ]
       : [
           { dot: 'bg-status-danger-text', text: 'text-status-danger-text', name: 'Kritis', count: daysStatusCounts.critical },
-          { dot: 'bg-coffee', text: 'text-coffee', name: 'Waspada', count: daysStatusCounts.warning },
+          { dot: 'bg-status-warning-text', text: 'text-status-warning-text', name: 'Waspada', count: daysStatusCounts.warning },
           { dot: 'bg-brand', text: 'text-status-success-text', name: 'Aman', count: daysStatusCounts.safe },
           ...(daysStatusCounts.unknown > 0
             ? [{ dot: 'bg-ink-muted', text: 'text-ink-secondary', name: 'Belum terukur', count: daysStatusCounts.unknown }]
@@ -1423,7 +1423,7 @@ function StockHealthCard({ stockSummary, onNavigate }: { stockSummary: StockHeal
           colLabel: 'Sisa Hari',
           ticks: [
             { left: '30%', val: '3 hr', tag: '(Ref. Kritis)', mobileTag: '(3 hr)', cls: 'text-status-danger-text' },
-            { left: '60%', val: '6 hr', tag: '(Ref. Waspada)', mobileTag: '(6 hr)', cls: 'text-coffee' },
+            { left: '60%', val: '6 hr', tag: '(Ref. Waspada)', mobileTag: '(6 hr)', cls: 'text-status-warning-text' },
           ],
           zones: ['30%', '30%', '40%'] as const,
           markers: ['30%', '60%'] as const,
@@ -2089,8 +2089,8 @@ function RestockAndPaymentBand({
     forecastSummary.criticalCount + forecastSummary.warningCount + forecastSummary.safeCount
   );
   const urgencyMeta = [
-    { id: 'critical', label: 'Kritis', count: forecastSummary.criticalCount, hex: '#E4DCCB', dot: 'bg-canvas', text: 'text-canvas' },
-    { id: 'warning', label: 'Waspada', count: forecastSummary.warningCount, hex: '#C9B5A4', dot: 'bg-status-warning-border', text: 'text-status-warning-border' },
+    { id: 'critical', label: 'Kritis', count: forecastSummary.criticalCount, hex: '#FFA8B3', dot: 'bg-[#FFA8B3]', text: 'text-[#FFA8B3]' },
+    { id: 'warning', label: 'Waspada', count: forecastSummary.warningCount, hex: '#F4B69C', dot: 'bg-[#F4B69C]', text: 'text-[#F4B69C]' },
     { id: 'safe', label: 'Aman', count: forecastSummary.safeCount, hex: '#A7C99B', dot: 'bg-highlight', text: 'text-highlight' },
   ];
 
@@ -2210,7 +2210,7 @@ function RestockAndPaymentBand({
                   <div key={item.ingredientId} className="space-y-1.5">
                     <div className="flex items-baseline justify-between gap-2 text-sm sm:text-base">
                       <div className="min-w-0 flex items-center gap-2">
-                        <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${isCritical ? 'bg-canvas' : 'bg-status-warning-border'}`} aria-hidden="true" />
+                        <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${isCritical ? 'bg-[#FFA8B3]' : 'bg-[#F4B69C]'}`} aria-hidden="true" />
                         <span className="font-semibold text-white truncate">{item.ingredientName}</span>
                       </div>
                       <span className="shrink-0 font-bold text-canvas tabular-nums text-sm">
@@ -2221,7 +2221,7 @@ function RestockAndPaymentBand({
                     </div>
 
                     <div className="flex items-center gap-2.5 sm:gap-3">
-                      <span className={`w-28 sm:w-32 text-xs font-medium tabular-nums shrink-0 ${isCritical ? 'text-canvas' : 'text-status-warning-border'}`}>
+                      <span className={`w-28 sm:w-32 text-xs font-medium tabular-nums shrink-0 ${isCritical ? 'text-[#FFA8B3]' : 'text-[#F4B69C]'}`}>
                         {isCritical ? 'Kritis' : 'Waspada'} &middot; {depletionLabel}
                       </span>
                       <HorizontalMetricBar
@@ -2230,7 +2230,7 @@ function RestockAndPaymentBand({
                             ? Math.min(100, Math.max(8, (item.estimatedRestockCost / maxRestockCost) * 100))
                             : 0
                         }
-                        barClassName={isCritical ? 'bg-highlight' : 'bg-status-warning-border'}
+                        barClassName={isCritical ? 'bg-[#FFA8B3]' : 'bg-[#F4B69C]'}
                         trackClassName="bg-coffee-hover"
                         heightClassName="h-2"
                         className="flex-1"

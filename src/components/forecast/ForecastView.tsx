@@ -615,7 +615,7 @@ export default function ForecastView() {
     }
     if (urgency === 'critical') {
       return (
-        <span className="inline-flex items-center gap-1 rounded-lg bg-status-warning-bg px-2.5 py-0.5 text-xs font-semibold text-status-warning-text border border-status-warning-border">
+        <span className="inline-flex items-center gap-1 rounded-lg bg-status-danger-bg px-2.5 py-0.5 text-xs font-semibold text-status-danger-text border border-status-danger-border">
           <AlertTriangle className="h-3.5 w-3.5" />
           Segera Pesan
         </span>
@@ -623,7 +623,7 @@ export default function ForecastView() {
     }
     if (urgency === 'warning') {
       return (
-        <span className="inline-flex items-center gap-1 rounded-lg bg-coffee-soft px-2.5 py-0.5 text-xs font-semibold text-coffee border border-line-strong">
+        <span className="inline-flex items-center gap-1 rounded-lg bg-status-warning-bg px-2.5 py-0.5 text-xs font-semibold text-status-warning-text border border-status-warning-border">
           Jadwal Rutin
         </span>
       );
@@ -847,30 +847,30 @@ export default function ForecastView() {
               </p>
             </div>
 
-            <div className="rounded-lg border border-status-warning-border bg-status-warning-bg/70 p-4 text-ink ">
+            <div className="rounded-lg border border-status-warning-border bg-status-warning-bg/70 p-4 text-status-warning-text ">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-coffee">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-status-warning-text">
                   Segera Masuk PO
                 </span>
-                <TrendingUp className="h-4 w-4 text-coffee" />
+                <TrendingUp className="h-4 w-4 text-status-warning-text" />
               </div>
-              <h3 className="text-2xl font-bold text-ink mt-1.5">{criticalCount} Bahan</h3>
-              <p className="text-[11px] text-coffee mt-0.5 truncate">
+              <h3 className="text-2xl font-bold text-status-warning-text mt-1.5">{criticalCount} Bahan</h3>
+              <p className="text-[11px] text-status-warning-text mt-0.5 truncate">
                 Wajib masuk jadwal Senin / Kamis 07:15.
               </p>
             </div>
 
-            <div className="rounded-lg border border-status-warning-border bg-status-warning-bg/70 p-4 text-ink ">
+            <div className="rounded-lg border border-status-success-border bg-status-success-bg/70 p-4 text-status-success-text ">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wider text-coffee">
+                <span className="text-[11px] font-semibold uppercase tracking-wider text-status-success-text">
                   Rutin / Aman
                 </span>
-                <CheckCircle2 className="h-4 w-4 text-coffee" />
+                <CheckCircle2 className="h-4 w-4 text-status-success-text" />
               </div>
-              <h3 className="text-2xl font-bold text-ink mt-1.5">
+              <h3 className="text-2xl font-bold text-status-success-text mt-1.5">
                 {warningCount} Rutin &bull; {safeCount} Aman
               </h3>
-              <p className="text-[11px] text-coffee mt-0.5 truncate">
+              <p className="text-[11px] text-status-success-text mt-0.5 truncate">
                 Terkendali &amp; aman dari kedaluwarsa.
               </p>
             </div>
@@ -1038,12 +1038,10 @@ export default function ForecastView() {
                                 <div className="mt-1 h-1.5 w-full rounded-full bg-surface-muted overflow-hidden">
                                   <div
                                     className={`h-full rounded-full ${
-                                      f.urgency === 'emergency'
+                                      f.urgency === 'emergency' || f.urgency === 'critical'
                                         ? 'bg-status-danger-text'
-                                        : f.urgency === 'critical'
-                                        ? 'bg-coffee'
                                         : f.urgency === 'warning'
-                                        ? 'bg-coffee'
+                                        ? 'bg-status-warning-text'
                                         : 'bg-brand'
                                     }`}
                                     style={{ width: `${stockBarPct}%` }}
@@ -1056,12 +1054,10 @@ export default function ForecastView() {
                               <div className="flex items-center gap-1.5">
                                 <span
                                   className={`font-mono font-bold ${
-                                    f.urgency === 'emergency'
+                                    f.urgency === 'emergency' || f.urgency === 'critical'
                                       ? 'text-status-danger-text'
-                                      : f.urgency === 'critical'
-                                      ? 'text-coffee'
                                       : f.urgency === 'warning'
-                                      ? 'text-coffee'
+                                      ? 'text-status-warning-text'
                                       : 'text-accent'
                                   }`}
                                 >

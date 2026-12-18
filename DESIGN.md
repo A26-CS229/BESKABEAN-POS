@@ -18,7 +18,7 @@ All pairings verified with `contrast-check.py` (WCAG AA PASS):
 | `--warm-cream` (`bg-canvas`) | `#F5F1E8` | Bright warm app canvas & subtle section separation | Base |
 | `--pure-white` (`bg-surface`) | `#FFFFFF` | Product cards, tables, modals, topbar, sidebar | Base |
 | `--text-primary` (`text-ink`) | `#3D2418` | High-contrast roasted espresso body & title ink | 12.73:1 on cream |
-| `--status-warning` / `--status-danger` | `#6B422F` / `#4A2516` | Menipis (`#F3EAE4` bg) & Kritis/Batal (`#EADAD1` bg) — strictly brown & green only | 7.24:1 / 9.86:1 |
+| `--status-warning` (Brick) / `--status-danger` (Candy Apple) | `#99391C` (`#B24727` bar) / `#B00E28` (`#C8102E` bar) | Warning/Menipis/Waspada (`#FBF0EA` bg, `#C87356` border) & Kritis/Batal (`#FDECEF` bg, `#D66878` border) | 6.34:1 (7.10:1 on white) / 6.27:1 (7.14:1 on white) |
 
 ---
 

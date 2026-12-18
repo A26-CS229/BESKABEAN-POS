@@ -39,7 +39,7 @@
   --brand-accent-border: var(--soft-green);
   --brand-highlight: var(--soft-green);
 
-  /* Semantic Status (Harmonized with Fresh Green & Coffee Brown) */
+  /* Semantic Status (Fresh Green success, Brick warning, Candy Apple critical) */
   --olive: var(--fresh-green);
   --olive-soft: #ebf3e8;
   --olive-border: var(--soft-green);
@@ -48,13 +48,15 @@
   --status-success-text: #26593e;
   --status-success-border: var(--soft-green);
 
-  --status-warning-bg: #f3eae4;
-  --status-warning-text: #6b422f;
-  --status-warning-border: #d4bca9;
+  --status-warning-bg: #fbf0ea;
+  --status-warning-text: #99391c;
+  --status-warning-border: #c87356;
+  --status-warning-hover: #7d2e16;
 
-  --status-danger-bg: #eadad1;
-  --status-danger-text: #4a2516;
-  --status-danger-border: #b68e7a;
+  --status-danger-bg: #fdecef;
+  --status-danger-text: #b00e28;
+  --status-danger-border: #d66878;
+  --status-danger-hover: #960b22;
 
   /* Radius & Elevation Scale (Friendly rounded, no pill fatigue) */
   --radius-sm: 8px;
@@ -105,10 +107,12 @@
   --color-status-warning-bg: var(--status-warning-bg);
   --color-status-warning-text: var(--status-warning-text);
   --color-status-warning-border: var(--status-warning-border);
+  --color-status-warning-hover: var(--status-warning-hover);
 
   --color-status-danger-bg: var(--status-danger-bg);
   --color-status-danger-text: var(--status-danger-text);
   --color-status-danger-border: var(--status-danger-border);
+  --color-status-danger-hover: var(--status-danger-hover);
 }
 
 body {

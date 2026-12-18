@@ -90,11 +90,10 @@ const URGENCY_RANK: Record<HybridForecastItem['urgency'], number> = {
 function urgencyBarColor(urgency: HybridForecastItem['urgency']): string {
   switch (urgency) {
     case 'emergency':
-      return 'bg-status-danger-text';
     case 'critical':
-      return 'bg-coffee';
+      return 'bg-status-danger-text';
     case 'warning':
-      return 'bg-coffee';
+      return 'bg-status-warning-text';
     default:
       return 'bg-brand';
   }
@@ -103,11 +102,10 @@ function urgencyBarColor(urgency: HybridForecastItem['urgency']): string {
 function urgencyTextColor(urgency: HybridForecastItem['urgency']): string {
   switch (urgency) {
     case 'emergency':
-      return 'text-status-danger-text';
     case 'critical':
-      return 'text-coffee';
+      return 'text-status-danger-text';
     case 'warning':
-      return 'text-coffee';
+      return 'text-status-warning-text';
     default:
       return 'text-accent';
   }
@@ -690,7 +688,7 @@ export function PredictiveTimeSeriesChart({
                 {/* Tanpa Order Curve */}
                 <polyline
                   fill="none"
-                  stroke="#4A2516"
+                  stroke="#C8102E"
                   strokeWidth="2"
                   strokeDasharray="4 3"
                   points={stockNoOrderPoly}
@@ -740,7 +738,7 @@ export function PredictiveTimeSeriesChart({
                       cx={xAt(stockoutIdx)}
                       cy={yStock(0)}
                       r="3.8"
-                      fill="#4A2516"
+                      fill="#C8102E"
                       stroke="#ffffff"
                       strokeWidth="1.5"
                     />
@@ -789,7 +787,7 @@ export function PredictiveTimeSeriesChart({
                       cx={xAt(safeHoverIdx)}
                       cy={yStock(hoveredStock.stockNoOrderP50)}
                       r="3.5"
-                      fill="#4A2516"
+                      fill="#C8102E"
                       stroke="#ffffff"
                       strokeWidth="1.5"
                     />
