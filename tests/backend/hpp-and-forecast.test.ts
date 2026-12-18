@@ -31,7 +31,23 @@ const forecastMockState = vi.hoisted(() => ({
   lastFindManyArgs: null as Record<string, unknown> | null,
   lastCreateManyArgs: null as Record<string, unknown> | null,
   queryRawRows: [] as Array<Record<string, unknown>>,
+  writeFileErrorCode: null as string | null,
 }));
+
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("node:fs/promises")>();
+  return {
+    ...actual,
+    writeFile: vi.fn(async (...args: Parameters<typeof actual.writeFile>) => {
+      if (forecastMockState.writeFileErrorCode) {
+        const err = new Error(`Simulated ${forecastMockState.writeFileErrorCode}`) as NodeJS.ErrnoException;
+        err.code = forecastMockState.writeFileErrorCode;
+        throw err;
+      }
+      return actual.writeFile(...args);
+    }),
+  };
+});
 
 vi.mock("@/lib/prisma", () => ({
   prisma: {
@@ -65,7 +81,11 @@ vi.mock("@/lib/auth/guard", async (importOriginal) => {
   };
 });
 
-import { buildHybridForecastResponse, type ReplenishmentPolicyFile } from "@/lib/replenishment-bridge";
+import {
+  buildHybridForecastResponse,
+  writePolicyFile,
+  type ReplenishmentPolicyFile,
+} from "@/lib/replenishment-bridge";
 import { getActiveAlerts } from "@/lib/services/alertService";
 import { getStockForecasts } from "@/lib/services/forecastService";
 import {
@@ -321,6 +341,7 @@ describe("Live Stock ML Cache Recalculation & Suppliers Validation Regression (B
     forecastMockState.lastFindManyArgs = null;
     forecastMockState.lastCreateManyArgs = null;
     forecastMockState.queryRawRows = [];
+    forecastMockState.writeFileErrorCode = null;
   });
 
   it("BH-006 & FND-006: getStockForecasts() queries distinct cached rows without take truncation and recalculates urgency/days/restock against live availableStock", async () => {
@@ -415,6 +436,7 @@ describe("Dashboard Restock & Alert Regression (ROP Floor, Empty Usage, Hybrid Z
     forecastMockState.lastFindManyArgs = null;
     forecastMockState.lastCreateManyArgs = null;
     forecastMockState.queryRawRows = [];
+    forecastMockState.writeFileErrorCode = null;
   });
 
   it("computeFallbackForecast() never returns 0 restock for critical items below ROP when avgDailyUsage is 0", () => {
@@ -745,5 +767,55 @@ describe("Dashboard Restock & Alert Regression (ROP Floor, Empty Usage, Hybrid Z
     expect(res.items[0].urgency).toBe("critical");
     expect(res.items[0].recommendedRestockQty).toBeGreaterThan(0);
     expect(res.summary.totalEstimatedPoCostRp).toBeGreaterThan(0);
+  });
+
+  it("maps read-only filesystem errors (EROFS / EACCES) in writePolicyFile and POST /api/ai/suppliers to 503 AI_SERVICE_UNAVAILABLE", async () => {
+    const policy: ReplenishmentPolicyFile = {
+      version: "1.0.0",
+      updated_at: "2026-12-18T00:00:00.000Z",
+      warehouse_rules: {
+        routine_po_days: ["Monday", "Thursday"],
+        routine_po_time_wib: "07:15",
+        emergency_rop_ratio_threshold: 0.65,
+        shrinkage_tolerance_pct: 2.5,
+        shrinkage_high_alert_pct: 3.5,
+        default_review_period_days: 4,
+        dry_goods_review_period_days: 7,
+        perishable_shelf_life_threshold_days: 30,
+        max_shelf_life_coverage_ratio: 0.7,
+        default_valuation_method: "moving_average",
+        quantile_safety_alpha: 0.9,
+      },
+      suppliers: [],
+      ingredient_procurement: {},
+    };
+
+    try {
+      forecastMockState.writeFileErrorCode = "EROFS";
+      await expect(writePolicyFile(policy)).rejects.toMatchObject({
+        code: "AI_SERVICE_UNAVAILABLE",
+        status: 503,
+      });
+
+      const { POST } = await import("@/app/api/ai/suppliers/route");
+      const req = new Request("http://localhost/api/ai/suppliers", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          supplier_id: "SUP99",
+          supplier_name: "Supplier Serverless Test",
+        }),
+      });
+      const res = await POST(req);
+      const body = (await res.json()) as {
+        success: boolean;
+        error: { code: string };
+      };
+      expect(res.status).toBe(503);
+      expect(body.success).toBe(false);
+      expect(body.error.code).toBe("AI_SERVICE_UNAVAILABLE");
+    } finally {
+      forecastMockState.writeFileErrorCode = null;
+    }
   });
 });

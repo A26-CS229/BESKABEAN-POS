@@ -36,7 +36,7 @@
             "header": [{ "key": "Content-Type", "value": "application/json" }],
             "body": {
               "mode": "raw",
-              "raw": "{\n  \"username\": \"developer\",\n  \"password\": \"dev123\"\n}"
+              "raw": "{\n  \"username\": \"developer\",\n  \"password\": \"developer123\"\n}"
             },
             "url": "{{baseUrl}}{{apiPrefix}}/auth/login"
           }

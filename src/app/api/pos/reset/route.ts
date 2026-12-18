@@ -78,6 +78,16 @@ export const POST = withErrorHandler(
           OR: [
             { createdAt: { gte: DEMO_CUTOFF } },
             { ingredientId: { notIn: baselineIngIds } },
+            {
+              referenceOrder: {
+                is: {
+                  OR: [
+                    { createdAt: { gte: DEMO_CUTOFF } },
+                    { items: { some: { menuId: { notIn: baselineMenuIds } } } },
+                  ],
+                },
+              },
+            },
           ],
         },
       });

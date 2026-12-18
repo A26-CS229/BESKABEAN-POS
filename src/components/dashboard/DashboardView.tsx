@@ -35,7 +35,12 @@ import {
   formatReceiptWhatsApp,
   printThermalReceipt,
 } from '@/lib/pos-receipt';
-import type { Order, OrderStatusValue, RestoredStockItem } from '@/types';
+import type {
+  DeductedStockItem,
+  Order,
+  OrderStatusValue,
+  RestoredStockItem,
+} from '@/types';
 import { DonutChart, InfoTooltip, type DonutSlice } from './ChartPrimitives';
 import {
   ANALYTICS_PERIOD_OPTIONS,
@@ -209,6 +214,20 @@ function CancelOrderModal({
 
   if (!order) return null;
 
+  const targetStatus: OrderStatusValue = order.status ?? 'COMPLETED';
+  const stockImpactDescription =
+    targetStatus === 'PENDING'
+      ? 'tanpa perubahan stok bahan baku karena pesanan ini belum memotong maupun mereservasi stok.'
+      : targetStatus === 'PAID_RESERVED'
+        ? 'dan reservasi stok bahan baku yang terkunci akan dilepas kembali menjadi stok tersedia.'
+        : 'dan stok bahan baku yang terpotong akan dikembalikan otomatis ke inventori.';
+  const confirmButtonLabel =
+    targetStatus === 'PENDING'
+      ? 'Ya, Batalkan Transaksi'
+      : targetStatus === 'PAID_RESERVED'
+        ? 'Ya, Batalkan & Lepas Reservasi'
+        : 'Ya, Batalkan & Kembalikan Stok';
+
   return (
     <div
       role="dialog"
@@ -260,7 +279,7 @@ function CancelOrderModal({
           <strong className="font-semibold text-status-danger-text">
             Dibatalkan (CANCELLED)
           </strong>{' '}
-          dan stok bahan baku yang terpotong akan dikembalikan otomatis ke inventori.
+          {stockImpactDescription}
         </p>
 
         <div className="rounded-lg border border-line bg-canvas p-3.5 space-y-2.5 text-xs tabular-nums">
@@ -354,7 +373,7 @@ function CancelOrderModal({
                 <span>Membatalkan...</span>
               </>
             ) : (
-              <span>Ya, Batalkan &amp; Kembalikan Stok</span>
+              <span>{confirmButtonLabel}</span>
             )}
           </button>
         </div>
@@ -380,6 +399,16 @@ interface RecentTransactionsTableProps {
     message: string;
     order?: Order;
     restoredItems?: RestoredStockItem[];
+    stockAction?: 'restored_physical' | 'released_reserve' | 'none';
+  }>;
+  onCompleteOrder: (
+    orderId: string
+  ) => Promise<{
+    success: boolean;
+    message: string;
+    order?: Order;
+    deductedItems?: DeductedStockItem[];
+    alreadyDeducted?: boolean;
   }>;
   onOrderCancelled: () => void;
   pushToast: (
@@ -403,6 +432,7 @@ function RecentTransactionsTable({
   canCancelOrders,
   showFinancialDetails,
   onCancelOrder,
+  onCompleteOrder,
   onOrderCancelled,
   pushToast,
   updateToast,
@@ -412,6 +442,7 @@ function RecentTransactionsTable({
   const [visibleLimit, setVisibleLimit] = useState<5 | 15 | 50>(5);
   const [expandedOrderId, setExpandedOrderId] = useState<string | null>(null);
   const [copiedOrderId, setCopiedOrderId] = useState<string | null>(null);
+  const [completingOrderId, setCompletingOrderId] = useState<string | null>(null);
 
   const [cancelTargetOrder, setCancelTargetOrder] = useState<Order | null>(null);
   const [cancelReason, setCancelReason] = useState('');
@@ -470,11 +501,11 @@ function RecentTransactionsTable({
         return;
       }
 
-      const restoredCount = result.restoredItems?.length ?? 0;
       const successMsg =
-        restoredCount > 0
-          ? `${targetOrder.id} dibatalkan. ${restoredCount} bahan baku dikembalikan otomatis ke inventori.`
-          : `${targetOrder.id} berhasil dibatalkan.`;
+        result.message ||
+        (result.restoredItems && result.restoredItems.length > 0
+          ? `${targetOrder.id} dibatalkan (${result.restoredItems.length} bahan baku diperbarui).`
+          : `${targetOrder.id} berhasil dibatalkan.`);
 
       updateToast(
         toastId,
@@ -510,9 +541,66 @@ function RecentTransactionsTable({
     }
   };
 
+  const handleCompleteOrder = async (order: Order) => {
+    if (completingOrderId) return;
+    setCompletingOrderId(order.id);
+
+    const toastId = pushToast(
+      {
+        status: 'processing',
+        title: 'Menyelesaikan pesanan...',
+        message: `Memperbarui status dan stok untuk ${order.id}`,
+      },
+      0
+    );
+
+    try {
+      const result = await onCompleteOrder(order.id);
+      if (!result.success) {
+        updateToast(
+          toastId,
+          {
+            status: 'error',
+            title: 'Penyelesaian pesanan gagal',
+            message: result.message || 'Gagal menyelesaikan pesanan. Silakan coba lagi.',
+          },
+          5000
+        );
+        return;
+      }
+
+      updateToast(
+        toastId,
+        {
+          status: 'success',
+          title: 'Pesanan selesai',
+          message: result.message || `${order.id} berhasil ditandai selesai.`,
+        },
+        5000
+      );
+      onOrderCancelled();
+    } catch (err) {
+      updateToast(
+        toastId,
+        {
+          status: 'error',
+          title: 'Penyelesaian pesanan gagal',
+          message:
+            err instanceof Error
+              ? err.message
+              : 'Terjadi kesalahan saat menyelesaikan pesanan.',
+        },
+        5000
+      );
+    } finally {
+      setCompletingOrderId(null);
+    }
+  };
+
   const handleReprintOrder = (order: Order) => {
     printThermalReceipt({
       order,
+      orderType: order.orderChannel,
       customerName: extractCustomerNameFromNotes(order.notes),
       isReprint: true,
     });
@@ -521,6 +609,7 @@ function RecentTransactionsTable({
   const handleCopyOrderReceipt = async (order: Order) => {
     const text = formatReceiptWhatsApp({
       order,
+      orderType: order.orderChannel,
       customerName: extractCustomerNameFromNotes(order.notes),
       isReprint: true,
     });
@@ -597,6 +686,11 @@ function RecentTransactionsTable({
               <span className="rounded-lg bg-amber-50 border border-amber-200 px-2.5 py-0.5 text-xs font-semibold text-amber-800 tabular-nums">
                 {orders.length} Transaksi Terakhir
               </span>
+              {inProgressCount > 0 && (
+                <span className="rounded-lg bg-status-warning-bg border border-status-warning-border px-2.5 py-0.5 text-xs font-semibold text-status-warning-text tabular-nums">
+                  {inProgressCount} Dalam Proses
+                </span>
+              )}
               {cancelledCount > 0 && (
                 <span className="rounded-lg bg-status-danger-bg border border-status-danger-border px-2.5 py-0.5 text-xs font-semibold text-status-danger-text tabular-nums">
                   {cancelledCount} Dibatalkan
@@ -642,8 +736,8 @@ function RecentTransactionsTable({
             label="Penjelasan daftar transaksi terbaru"
             content={
               canCancelOrders
-                ? 'Menampilkan maksimal 50 transaksi terbaru beserta status pesanan nyata (Selesai atau Dibatalkan). Kasir dan Developer dapat melakukan pembatalan (void) atomik untuk transaksi berstatus Selesai agar stok bahan baku dikembalikan otomatis ke inventori. Subtotal penjualan dan margin sampel hanya menghitung transaksi aktif.'
-                : 'Menampilkan maksimal 50 transaksi terbaru beserta status pesanan nyata (Selesai atau Dibatalkan) untuk pemantauan dan cetak ulang struk. Pembatalan transaksi (void) dibatasi khusus untuk peran Kasir dan Developer. Subtotal penjualan dan margin sampel hanya menghitung transaksi aktif.'
+                ? 'Menampilkan maksimal 50 transaksi terbaru beserta status pesanan nyata (Menunggu, Dibayar, Diproses, Selesai, atau Dibatalkan). Kasir dan Developer dapat menyelesaikan pesanan dalam antrean aktif atau membatalkan (void) transaksi secara atomik sesuai aturan stok. Subtotal penjualan dan margin sampel hanya menghitung transaksi berstatus Selesai.'
+                : 'Menampilkan maksimal 50 transaksi terbaru beserta status pesanan nyata untuk pemantauan dan cetak ulang struk. Penyelesaian dan pembatalan transaksi dibatasi khusus untuk peran Kasir dan Developer. Subtotal penjualan dan margin sampel hanya menghitung transaksi berstatus Selesai.'
             }
           />
         </div>
@@ -821,6 +915,11 @@ function RecentTransactionsTable({
                     ORDER_STATUS_META[orderStatus] ?? ORDER_STATUS_META.COMPLETED;
                   const isCancelled = orderStatus === 'CANCELLED';
                   const isCompleted = orderStatus === 'COMPLETED';
+                  const isInProgress =
+                    orderStatus === 'PENDING' ||
+                    orderStatus === 'PAID_RESERVED' ||
+                    orderStatus === 'PROCESSING';
+                  const isCompletingThis = completingOrderId === order.id;
                   const cancellationNote = isCancelled
                     ? parseCancellationNote(order.notes)
                     : null;
@@ -1028,11 +1127,35 @@ function RecentTransactionsTable({
                                       </>
                                     )}
                                   </button>
-                                  {canCancelOrders && orderStatus === 'COMPLETED' && (
+                                  {canCancelOrders && isInProgress && (
                                     <button
                                       type="button"
+                                      disabled={completingOrderId !== null}
+                                      onClick={() => void handleCompleteOrder(order)}
+                                      className="min-h-[36px] cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-status-success-border bg-status-success-bg px-2.5 py-1.5 text-xs font-semibold text-status-success-text hover:bg-emerald-100 active:bg-emerald-200/70 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+                                    >
+                                      {isCompletingThis ? (
+                                        <>
+                                          <Loader2
+                                            className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
+                                            aria-hidden="true"
+                                          />
+                                          <span>Menyelesaikan...</span>
+                                        </>
+                                      ) : (
+                                        <>
+                                          <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                                          <span>Selesaikan Pesanan</span>
+                                        </>
+                                      )}
+                                    </button>
+                                  )}
+                                  {canCancelOrders && (isCompleted || isInProgress) && (
+                                    <button
+                                      type="button"
+                                      disabled={isCompletingThis}
                                       onClick={() => openCancelModal(order)}
-                                      className="min-h-[36px] cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-status-danger-border bg-status-danger-bg px-2.5 py-1.5 text-xs font-semibold text-status-danger-text hover:bg-rose-100 active:bg-rose-200/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+                                      className="min-h-[36px] cursor-pointer inline-flex items-center gap-1.5 rounded-lg border border-status-danger-border bg-status-danger-bg px-2.5 py-1.5 text-xs font-semibold text-status-danger-text hover:bg-rose-100 active:bg-rose-200/70 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
                                     >
                                       <Ban className="h-3.5 w-3.5" aria-hidden="true" />
                                       <span>Batalkan Transaksi</span>
@@ -1121,6 +1244,11 @@ function RecentTransactionsTable({
                 ORDER_STATUS_META[orderStatus] ?? ORDER_STATUS_META.COMPLETED;
               const isCancelled = orderStatus === 'CANCELLED';
               const isCompleted = orderStatus === 'COMPLETED';
+              const isInProgress =
+                orderStatus === 'PENDING' ||
+                orderStatus === 'PAID_RESERVED' ||
+                orderStatus === 'PROCESSING';
+              const isCompletingThis = completingOrderId === order.id;
               const cancellationNote = isCancelled
                 ? parseCancellationNote(order.notes)
                 : null;
@@ -1267,7 +1395,40 @@ function RecentTransactionsTable({
                         </button>
                       </div>
 
-                      {canCancelOrders && orderStatus === 'COMPLETED' ? (
+                      {canCancelOrders && isInProgress ? (
+                        <div className="flex flex-col sm:flex-row gap-2">
+                          <button
+                            type="button"
+                            disabled={completingOrderId !== null}
+                            onClick={() => void handleCompleteOrder(order)}
+                            className="min-h-[44px] flex-1 cursor-pointer inline-flex items-center justify-center gap-1.5 rounded-lg border border-status-success-border bg-status-success-bg px-3 py-2 text-xs font-semibold text-status-success-text hover:bg-emerald-100 active:bg-emerald-200/70 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+                          >
+                            {isCompletingThis ? (
+                              <>
+                                <Loader2
+                                  className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
+                                  aria-hidden="true"
+                                />
+                                <span>Menyelesaikan...</span>
+                              </>
+                            ) : (
+                              <>
+                                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                                <span>Selesaikan Pesanan</span>
+                              </>
+                            )}
+                          </button>
+                          <button
+                            type="button"
+                            disabled={isCompletingThis}
+                            onClick={() => openCancelModal(order)}
+                            className="min-h-[44px] flex-1 cursor-pointer inline-flex items-center justify-center gap-1.5 rounded-lg border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs font-semibold text-status-danger-text hover:bg-rose-100 active:bg-rose-200/70 disabled:cursor-not-allowed disabled:opacity-60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
+                          >
+                            <Ban className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Batalkan Transaksi</span>
+                          </button>
+                        </div>
+                      ) : canCancelOrders && orderStatus === 'COMPLETED' ? (
                         <button
                           type="button"
                           onClick={() => openCancelModal(order)}
@@ -1424,6 +1585,7 @@ export default function DashboardView() {
     refreshPosData,
     refreshForecasts,
     cancelOrder,
+    completeOrder,
     pushToast,
     updateToast,
   } = useApp();
@@ -1533,13 +1695,13 @@ export default function DashboardView() {
   );
 
   const ingSignature = ingredients
-    .map((i) => `${i.id}:${i.stock}:${i.costPerUnit}`)
+    .map((i) => `${i.id}:${i.stock}:${i.reservedStock ?? 0}:${i.costPerUnit}`)
     .join('|');
   const menuSignature = menuItems
     .map((m) => `${m.id}:${m.price}:${m.recipe.length}`)
     .join('|');
 
-  const dataSyncSignature = `${dashboardStats.totalOrdersCount}:${dashboardStats.completedOrdersCount}:${dashboardStats.totalRevenue}:${orders[0]?.id ?? ''}:${cancelledRecentCount}:${opnameRecords.length}:${opnameRecords[0]?.id ?? ''}:${ingSignature}:${menuSignature}`;
+  const dataSyncSignature = `${dashboardStats.totalOrdersCount}:${dashboardStats.completedOrdersCount}:${dashboardStats.totalRevenue}:${orders[0]?.id ?? ''}:${cancelledRecentCount}:${inProgressRecentCount}:${opnameRecords.length}:${opnameRecords[0]?.id ?? ''}:${ingSignature}:${menuSignature}`;
   const prevDataSyncRef = useRef(dataSyncSignature);
 
   useEffect(() => {
@@ -2253,6 +2415,7 @@ export default function DashboardView() {
         canCancelOrders={canVoidOrders}
         showFinancialDetails={isFullOwnerView}
         onCancelOrder={cancelOrder}
+        onCompleteOrder={completeOrder}
         onOrderCancelled={handleOrderCancelled}
         pushToast={pushToast}
         updateToast={updateToast}

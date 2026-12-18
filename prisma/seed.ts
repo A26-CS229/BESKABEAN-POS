@@ -15,8 +15,7 @@ import {
   toPrismaIngredientUnit,
 } from "../src/lib/pos-baseline";
 
-const DEFAULT_DATASET_DIR =
-  "C:\\Users\\Asus\\Downloads\\drive-download-20261202T040630Z-1-001";
+const DEFAULT_DATASET_DIR = path.join(process.cwd(), "data", "processed");
 
 function parseCsvLine(line: string): string[] {
   const result: string[] = [];

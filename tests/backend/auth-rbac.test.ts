@@ -17,6 +17,9 @@ const authMockState = vi.hoisted(() => ({
   orders: [] as Array<Record<string, unknown>>,
   orderServiceResult: null as Record<string, unknown> | null,
   cancelOrderServiceResult: null as Record<string, unknown> | null,
+  completeOrderServiceResult: null as Record<string, unknown> | null,
+  resetCallOrder: [] as string[],
+  resetInventoryLogDeleteArgs: null as Record<string, unknown> | null,
 }));
 
 vi.mock("next/server", async (importOriginal) => {
@@ -66,7 +69,37 @@ vi.mock("@/lib/prisma", () => ({
       count: vi.fn(async () => authMockState.orders.length),
       findMany: vi.fn(async () => authMockState.orders),
     },
-    $transaction: vi.fn(async () => undefined),
+    $transaction: vi.fn(async (fn?: (tx: Record<string, unknown>) => Promise<unknown>) => {
+      if (typeof fn !== "function") return undefined;
+      const tx = {
+        inventoryLog: {
+          deleteMany: vi.fn(async (args: Record<string, unknown>) => {
+            authMockState.resetCallOrder.push("inventoryLog.deleteMany");
+            authMockState.resetInventoryLogDeleteArgs = args;
+            return { count: 0 };
+          }),
+        },
+        order: {
+          deleteMany: vi.fn(async () => {
+            authMockState.resetCallOrder.push("order.deleteMany");
+            return { count: 0 };
+          }),
+        },
+        recipe: {
+          deleteMany: vi.fn(async () => ({ count: 0 })),
+          upsert: vi.fn(async () => ({})),
+        },
+        menu: {
+          deleteMany: vi.fn(async () => ({ count: 0 })),
+          upsert: vi.fn(async () => ({})),
+        },
+        ingredient: {
+          deleteMany: vi.fn(async () => ({ count: 0 })),
+          upsert: vi.fn(async () => ({})),
+        },
+      };
+      return fn(tx);
+    }),
   },
 }));
 
@@ -76,6 +109,7 @@ vi.mock("@/lib/services/orderService", async (importOriginal) => {
     ...actual,
     createOrderWithBomDeduction: vi.fn(async () => authMockState.orderServiceResult),
     cancelOrderWithStockRestore: vi.fn(async () => authMockState.cancelOrderServiceResult),
+    completeOrderInProgress: vi.fn(async () => authMockState.completeOrderServiceResult),
   };
 });
 import { hashPassword, verifyPassword } from "@/lib/auth/password";
@@ -287,6 +321,9 @@ describe("Production Hardening & Financial Redaction Regression (BH-008 / BH-002
     authMockState.orders = [];
     authMockState.orderServiceResult = null;
     authMockState.cancelOrderServiceResult = null;
+    authMockState.completeOrderServiceResult = null;
+    authMockState.resetCallOrder = [];
+    authMockState.resetInventoryLogDeleteArgs = null;
   });
 
   it("BH-008: blocks POST /api/pos/reset with 403 FORBIDDEN for developer in production when ENABLE_DEMO_RESET is unset", async () => {
@@ -622,5 +659,156 @@ describe("Production Hardening & Financial Redaction Regression (BH-008 / BH-002
     expect(blockedBody.success).toBe(false);
     expect(blockedBody.error.code).toBe("RATE_LIMITED");
     resetRateLimitBuckets();
+  });
+
+  it("enforces server-side RBAC and financial redaction on POST /api/orders/[id]/complete", async () => {
+    authMockState.completeOrderServiceResult = {
+      order: {
+        id: "ORD-QUEUE-01",
+        status: "COMPLETED",
+        orderChannel: "Takeaway",
+        discountAmount: 0,
+        timestamp: "2026-12-18 10:00:00",
+        items: [
+          {
+            menuItemId: "MN01",
+            menuItemName: "Kopi Susu Beska",
+            quantity: 1,
+            unitPrice: 24000,
+            subtotal: 24000,
+            hppPerUnit: 7127.6,
+          },
+        ],
+        totalAmount: 24000,
+        totalHPP: 7127.6,
+        paymentMethod: "qris",
+        cashierName: "Staf Kasir",
+      },
+      ingredients: [
+        {
+          id: "ING01",
+          name: "Espresso Blend Beska",
+          category: "coffee",
+          stock: 982,
+          reservedStock: 0,
+          availableStock: 982,
+          status: "AMAN",
+          unit: "gr",
+          minStock: 900,
+          costPerUnit: 233.2,
+          supplierLeadTimeDays: 3,
+          lastRestockDate: "2026-12-18",
+        },
+      ],
+      lowStockAlerts: [],
+      deductedItems: [
+        {
+          ingredientId: "ING01",
+          ingredientName: "Espresso Blend Beska",
+          deductedQty: 18,
+          unit: "gr",
+        },
+      ],
+      alreadyDeducted: false,
+    };
+
+    const { POST } = await import("@/app/api/orders/[id]/complete/route");
+    const makeCompleteReq = () =>
+      POST(
+        new Request("http://localhost/api/orders/ORD-QUEUE-01/complete", {
+          method: "POST",
+        }),
+        { params: Promise.resolve({ id: "ORD-QUEUE-01" }) }
+      );
+
+    // 1. Unauthenticated -> 401
+    authMockState.sessionUser = null;
+    expect((await makeCompleteReq()).status).toBe(401);
+
+    // 2. Owner -> 403 FORBIDDEN
+    authMockState.sessionUser = {
+      id: "USR-OWNER-01",
+      username: "owner",
+      fullName: "Owner BeskaBean",
+      role: "owner",
+    };
+    const ownerRes = await makeCompleteReq();
+    expect(ownerRes.status).toBe(403);
+
+    // 3. Kasir -> 200 OK with redacted HPP & costPerUnit
+    authMockState.sessionUser = {
+      id: "USR-KASIR-01",
+      username: "kasir",
+      fullName: "Staf Kasir",
+      role: "kasir",
+    };
+    const kasirRes = await makeCompleteReq();
+    const kasirBody = (await kasirRes.json()) as {
+      success: boolean;
+      order: { status: string; totalHPP: number; items: Array<{ hppPerUnit: number }> };
+      ingredients: Array<{ costPerUnit: number }>;
+    };
+    expect(kasirRes.status).toBe(200);
+    expect(kasirBody.success).toBe(true);
+    expect(kasirBody.order.status).toBe("COMPLETED");
+    expect(kasirBody.order.totalHPP).toBe(0);
+    expect(kasirBody.order.items[0].hppPerUnit).toBe(0);
+    expect(kasirBody.ingredients[0].costPerUnit).toBe(0);
+
+    // 4. Developer -> 200 OK with full financials
+    authMockState.sessionUser = {
+      id: "USR-DEV-01",
+      username: "developer",
+      fullName: "Developer Tim",
+      role: "developer",
+    };
+    const devRes = await makeCompleteReq();
+    const devBody = (await devRes.json()) as {
+      success: boolean;
+      order: { totalHPP: number; items: Array<{ hppPerUnit: number }> };
+      ingredients: Array<{ costPerUnit: number }>;
+    };
+    expect(devRes.status).toBe(200);
+    expect(devBody.order.totalHPP).toBe(7127.6);
+    expect(devBody.order.items[0].hppPerUnit).toBe(7127.6);
+    expect(devBody.ingredients[0].costPerUnit).toBe(233.2);
+  });
+
+  it("POST /api/pos/reset deletes inventory_logs linked to non-baseline orders BEFORE deleting orders (ON DELETE RESTRICT safety)", async () => {
+    const prevEnv = process.env.NODE_ENV;
+    try {
+      (process.env as Record<string, string | undefined>).NODE_ENV = "test";
+      authMockState.sessionUser = {
+        id: "USR-DEV-01",
+        username: "developer",
+        fullName: "Developer Tim",
+        role: "developer",
+      };
+
+      const { POST } = await import("@/app/api/pos/reset/route");
+      const res = await POST(
+        new Request("http://localhost/api/pos/reset", { method: "POST" })
+      );
+      expect(res.status).toBe(200);
+      expect(authMockState.resetCallOrder).toEqual([
+        "inventoryLog.deleteMany",
+        "order.deleteMany",
+      ]);
+
+      const where = (authMockState.resetInventoryLogDeleteArgs as {
+        where?: { OR?: Array<Record<string, unknown>> };
+      })?.where;
+      const hasReferenceOrderCleanup = Boolean(
+        where?.OR?.some(
+          (clause) =>
+            typeof clause === "object" &&
+            clause !== null &&
+            "referenceOrder" in clause
+        )
+      );
+      expect(hasReferenceOrderCleanup).toBe(true);
+    } finally {
+      (process.env as Record<string, string | undefined>).NODE_ENV = prevEnv;
+    }
   });
 });
