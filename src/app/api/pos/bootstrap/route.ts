@@ -14,6 +14,13 @@ import {
 import { calculateMenuHppWithMargin } from "@/lib/services/hppService";
 import { getDailyUsageMap } from "@/lib/services/usageService";
 
+const round2 = (v: unknown): number => {
+  const n = Number(v);
+  if (!Number.isFinite(n)) return 0;
+  const rounded = Math.round(n * 100) / 100;
+  return Object.is(rounded, -0) ? 0 : rounded;
+};
+
 export const GET = withErrorHandler("GET /api/pos/bootstrap", async () => {
   await connection();
   const user = await requireAuth();
@@ -35,22 +42,29 @@ export const GET = withErrorHandler("GET /api/pos/bootstrap", async () => {
     }),
     prisma.order.findMany({
       include: { items: true },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "desc" }],
       take: 50,
     }),
     canSeeFinancials
       ? prisma.inventoryLog.findMany({
           where: { mutationType: StockMutationType.OPNAME_DIFF },
           include: { ingredient: true },
-          orderBy: { createdAt: "desc" },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
           take: 120,
         })
       : Promise.resolve([]),
-    prisma.order.aggregate({
-      where: { status: OrderStatus.COMPLETED },
-      _sum: { totalAmount: true, totalHpp: true },
-      _count: { _all: true },
-    }),
+    canSeeFinancials
+      ? prisma.order.aggregate({
+          where: { status: OrderStatus.COMPLETED },
+          _sum: { totalAmount: true, totalHpp: true },
+          _count: { _all: true },
+        })
+      : prisma.order
+          .count({ where: { status: OrderStatus.COMPLETED } })
+          .then((count) => ({
+            _sum: { totalAmount: null, totalHpp: null },
+            _count: { _all: count },
+          })),
     prisma.order.count(),
     canSeeFinancials ? getDailyUsageMap() : Promise.resolve({}),
   ]);
@@ -115,9 +129,9 @@ export const GET = withErrorHandler("GET /api/pos/bootstrap", async () => {
     opnameRecords: opnameLogsRaw.map(serializeOpnameRecord),
     stats: {
       totalRevenue: canSeeFinancials
-        ? Number(completedAgg._sum.totalAmount ?? 0)
+        ? round2(completedAgg._sum.totalAmount ?? 0)
         : 0,
-      totalHPP: canSeeFinancials ? Number(completedAgg._sum.totalHpp ?? 0) : 0,
+      totalHPP: canSeeFinancials ? round2(completedAgg._sum.totalHpp ?? 0) : 0,
       completedOrdersCount: completedAgg._count._all,
       totalOrdersCount,
     },

@@ -49,6 +49,7 @@ export default function InventoryView() {
   // Restock modal states
   const [restockTarget, setRestockTarget] = useState<Ingredient | null>(null);
   const [restockAmount, setRestockAmount] = useState<string>('');
+  const [restockUnitCost, setRestockUnitCost] = useState<string>('');
   const [restockError, setRestockError] = useState<string | null>(null);
   const [isRestockSaving, setIsRestockSaving] = useState(false);
 
@@ -196,6 +197,25 @@ export default function InventoryView() {
       return;
     }
 
+    const trimmedCost = restockUnitCost.trim();
+    let parsedUnitCost: number | undefined;
+    if (trimmedCost.length > 0) {
+      if (!/^\d+(\.\d+)?$/.test(trimmedCost)) {
+        const msg = 'Harga beli baru harus berupa angka valid (>= 0).';
+        setRestockError(msg);
+        pushToast({ status: 'error', title: 'Restock Gagal', message: msg });
+        return;
+      }
+      const val = Number(trimmedCost);
+      if (!Number.isFinite(val) || val < 0) {
+        const msg = 'Harga beli baru tidak boleh negatif.';
+        setRestockError(msg);
+        pushToast({ status: 'error', title: 'Restock Gagal', message: msg });
+        return;
+      }
+      parsedUnitCost = val;
+    }
+
     setIsRestockSaving(true);
     const toastId = pushToast({
       status: 'processing',
@@ -204,7 +224,7 @@ export default function InventoryView() {
     });
 
     try {
-      await restockIngredient(restockTarget.id, amount);
+      await restockIngredient(restockTarget.id, amount, parsedUnitCost);
       updateToast(toastId, {
         status: 'success',
         title: 'Stok Masuk Berhasil',
@@ -212,6 +232,7 @@ export default function InventoryView() {
       });
       setRestockTarget(null);
       setRestockAmount('');
+      setRestockUnitCost('');
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Gagal menambah stok bahan.';
       setRestockError(msg);
@@ -601,6 +622,7 @@ export default function InventoryView() {
                                   onClick={() => {
                                     setRestockTarget(ing);
                                     setRestockAmount('');
+                                    setRestockUnitCost('');
                                     setRestockError(null);
                                   }}
                                   className="rounded-md bg-surface border border-line-strong px-2.5 py-1.5 text-[11px] font-medium text-ink-secondary hover:bg-surface-hover transition flex items-center gap-1"
@@ -699,6 +721,7 @@ export default function InventoryView() {
                           onClick={() => {
                             setRestockTarget(ing);
                             setRestockAmount('');
+                            setRestockUnitCost('');
                             setRestockError(null);
                           }}
                           className="flex-1 min-h-[44px] rounded-xl bg-brand text-xs font-semibold text-brand-text flex items-center justify-center gap-1"
@@ -1043,6 +1066,27 @@ export default function InventoryView() {
                   placeholder={`Contoh: 2000 ${restockTarget.unit}`}
                   className="w-full rounded-xl border border-line-strong bg-surface p-2.5 text-sm font-mono font-bold text-ink focus:border-accent focus:outline-none"
                 />
+              </div>
+
+              <div className="space-y-1.5">
+                <label htmlFor="restock-unit-cost" className="text-xs font-semibold text-ink">
+                  Harga Beli Baru per {restockTarget.unit} (Opsional):
+                </label>
+                <input
+                  id="restock-unit-cost"
+                  type="text"
+                  inputMode="decimal"
+                  value={restockUnitCost}
+                  onChange={(e) => {
+                    setRestockUnitCost(e.target.value);
+                    setRestockError(null);
+                  }}
+                  placeholder={`Saat ini Rp ${restockTarget.costPerUnit.toLocaleString('id-ID')}`}
+                  className="w-full rounded-xl border border-line-strong bg-surface p-2.5 text-sm font-mono font-bold text-ink focus:border-accent focus:outline-none"
+                />
+                <p className="text-[11px] text-ink-muted">
+                  Jika diisi, harga modal diperbarui otomatis dengan rata-rata tertimbang (WMA). Kosongkan untuk memakai harga saat ini.
+                </p>
               </div>
 
               <div className="flex items-center gap-2 pt-2">

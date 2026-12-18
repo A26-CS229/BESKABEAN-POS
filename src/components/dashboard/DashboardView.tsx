@@ -137,7 +137,7 @@ const ORDER_STATUS_META: Record<
   },
 };
 
-type TransactionStatusFilter = 'all' | 'COMPLETED' | 'CANCELLED';
+type TransactionStatusFilter = 'all' | 'COMPLETED' | 'IN_PROGRESS' | 'CANCELLED';
 
 const STATUS_FILTER_OPTIONS: readonly {
   value: TransactionStatusFilter;
@@ -145,6 +145,7 @@ const STATUS_FILTER_OPTIONS: readonly {
 }[] = [
   { value: 'all', label: 'Semua' },
   { value: 'COMPLETED', label: 'Selesai' },
+  { value: 'IN_PROGRESS', label: 'Proses' },
   { value: 'CANCELLED', label: 'Dibatalkan' },
 ] as const;
 
@@ -530,19 +531,33 @@ function RecentTransactionsTable({
         setCopiedOrderId((prev) => (prev === order.id ? null : prev));
       }, 2500);
     } catch {
-      // Clipboard unavailable
+      pushToast(
+        {
+          status: 'error',
+          title: 'Gagal menyalin struk',
+          message: 'Akses clipboard tidak tersedia di browser ini.',
+        },
+        4000
+      );
     }
   };
 
   const cancelledCount = orders.filter(
     (order) => (order.status ?? 'COMPLETED') === 'CANCELLED'
   ).length;
-  const activeCount = orders.length - cancelledCount;
+  const activeCount = orders.filter(
+    (order) => (order.status ?? 'COMPLETED') === 'COMPLETED'
+  ).length;
+  const inProgressCount = Math.max(0, orders.length - activeCount - cancelledCount);
 
   const normalizedQuery = searchQuery.trim().toLowerCase();
   const filteredOrders = orders.filter((order) => {
     const orderStatus: OrderStatusValue = order.status ?? 'COMPLETED';
-    const matchStatus = statusFilter === 'all' || orderStatus === statusFilter;
+    const matchStatus =
+      statusFilter === 'all' ||
+      (statusFilter === 'IN_PROGRESS'
+        ? orderStatus !== 'COMPLETED' && orderStatus !== 'CANCELLED'
+        : orderStatus === statusFilter);
     if (!matchStatus) return false;
 
     const matchPayment =
@@ -593,7 +608,9 @@ function RecentTransactionsTable({
                 ? canCancelOrders
                   ? 'Klik nomor transaksi untuk melihat rincian menu, modal per cup, untung kotor, atau membatalkan transaksi.'
                   : 'Klik nomor transaksi untuk melihat rincian menu, modal per cup, untung kotor, atau mencetak ulang struk.'
-                : 'Klik nomor transaksi untuk melihat rincian menu, nama kasir, cetak ulang struk, atau membatalkan transaksi.'}
+                : canCancelOrders
+                  ? 'Klik nomor transaksi untuk melihat rincian menu, nama kasir, cetak ulang struk, atau membatalkan transaksi.'
+                  : 'Klik nomor transaksi untuk melihat rincian menu, nama kasir, atau mencetak ulang struk.'}
             </p>
             {orders.length > 0 && showFinancialDetails && (
               <p className="text-xs text-stone-600 mt-1.5 tabular-nums">
@@ -606,11 +623,17 @@ function RecentTransactionsTable({
                   {formatRupiah(summary.sampleTotalAmount)}
                 </strong>{' '}
                 &middot; Margin kotor{' '}
-                <strong className="font-semibold text-emerald-700">
+                <strong
+                  className={`font-semibold ${
+                    summary.sampleGrossMarginPct < 0
+                      ? 'text-rose-700'
+                      : 'text-emerald-700'
+                  }`}
+                >
                   {formatPercent(summary.sampleGrossMarginPct)}
                 </strong>
-                {cancelledCount > 0
-                  ? ' (transaksi dibatalkan tidak dihitung).'
+                {cancelledCount > 0 || inProgressCount > 0
+                  ? ' (hanya transaksi berstatus Selesai).'
                   : '.'}
               </p>
             )}
@@ -713,7 +736,10 @@ function RecentTransactionsTable({
               className="min-h-[44px] cursor-pointer inline-flex items-center gap-1.5 rounded-xl bg-stone-100 border border-stone-300 px-3.5 py-2 text-sm font-semibold text-stone-900 hover:bg-stone-200 active:bg-stone-300/70 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-stone-900 transition motion-reduce:transition-none"
             >
               <span>
-                Status: {ORDER_STATUS_META[statusFilter].label}
+                Status:{' '}
+                {statusFilter === 'IN_PROGRESS'
+                  ? 'Dalam Proses'
+                  : ORDER_STATUS_META[statusFilter].label}
               </span>
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -794,14 +820,15 @@ function RecentTransactionsTable({
                   const statusMeta =
                     ORDER_STATUS_META[orderStatus] ?? ORDER_STATUS_META.COMPLETED;
                   const isCancelled = orderStatus === 'CANCELLED';
+                  const isCompleted = orderStatus === 'COMPLETED';
                   const cancellationNote = isCancelled
                     ? parseCancellationNote(order.notes)
                     : null;
-                  const orderMargin = isCancelled
-                    ? 0
-                    : order.totalAmount - order.totalHPP;
+                  const orderMargin = isCompleted
+                    ? order.totalAmount - order.totalHPP
+                    : 0;
                   const orderMarginPct =
-                    !isCancelled && order.totalAmount > 0
+                    isCompleted && order.totalAmount > 0
                       ? (orderMargin / order.totalAmount) * 100
                       : 0;
                   const isTight = orderMarginPct < 65;
@@ -883,12 +910,20 @@ function RecentTransactionsTable({
                                 <span className="text-xs font-semibold text-stone-600">
                                   Rp 0
                                 </span>
+                              ) : !isCompleted ? (
+                                <span className="text-xs font-semibold text-stone-600">
+                                  -
+                                </span>
                               ) : (
                                 <div className="inline-flex items-center gap-2">
                                   <div className="w-14 h-2 rounded-full bg-stone-200 overflow-hidden hidden 2xl:block">
                                     <div
                                       className={`h-full rounded-full ${
-                                        isTight ? 'bg-amber-700' : 'bg-emerald-700'
+                                        orderMarginPct < 0
+                                          ? 'bg-rose-700'
+                                          : isTight
+                                            ? 'bg-amber-700'
+                                            : 'bg-emerald-700'
                                       }`}
                                       style={{
                                         width: `${Math.min(100, Math.max(0, orderMarginPct))}%`,
@@ -897,7 +932,11 @@ function RecentTransactionsTable({
                                   </div>
                                   <span
                                     className={`font-bold ${
-                                      isTight ? 'text-amber-800' : 'text-emerald-700'
+                                      orderMarginPct < 0
+                                        ? 'text-rose-700'
+                                        : isTight
+                                          ? 'text-amber-800'
+                                          : 'text-emerald-700'
                                     }`}
                                   >
                                     {formatPercent(orderMarginPct)}
@@ -909,6 +948,10 @@ function RecentTransactionsTable({
                               {isCancelled ? (
                                 <span className="inline-flex rounded-lg bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-700 border border-stone-200">
                                   Dikembalikan
+                                </span>
+                              ) : !isCompleted ? (
+                                <span className="inline-flex rounded-lg bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-700 border border-stone-200">
+                                  Proses
                                 </span>
                               ) : order.totalHPP > 0 ? (
                                 <span className="inline-flex rounded-lg bg-stone-100 px-2 py-1 text-xs font-semibold text-stone-700 border border-stone-200">
@@ -944,14 +987,18 @@ function RecentTransactionsTable({
                                   </span>
                                 </div>
                                 <div className="flex flex-wrap items-center gap-2">
-                                  {showFinancialDetails && !isCancelled && (
+                                  {showFinancialDetails && isCompleted && (
                                     <span className="mr-1">
                                       Modal bahan{' '}
                                       <strong className="text-amber-800">
                                         {formatRupiah(order.totalHPP)}
                                       </strong>{' '}
                                       &middot; Untung kotor{' '}
-                                      <strong className="text-emerald-700">
+                                      <strong
+                                        className={
+                                          orderMargin < 0 ? 'text-rose-700' : 'text-emerald-700'
+                                        }
+                                      >
                                         {formatRupiah(orderMargin)} ({formatPercent(orderMarginPct)})
                                       </strong>
                                     </span>
@@ -1024,11 +1071,17 @@ function RecentTransactionsTable({
                                         </p>
                                         <p className="text-xs text-stone-600">
                                           Harga {formatRupiah(item.unitPrice)}
-                                          {showFinancialDetails && !isCancelled && (
+                                          {showFinancialDetails && isCompleted && (
                                             <>
                                               {' '}&middot; Modal/cup {formatRupiah(item.hppPerUnit)}{' '}
                                               &middot; Untung kotor{' '}
-                                              <strong className="text-emerald-700">
+                                              <strong
+                                                className={
+                                                  itemGrossProfit < 0
+                                                    ? 'text-rose-700'
+                                                    : 'text-emerald-700'
+                                                }
+                                              >
                                                 {formatRupiah(itemGrossProfit)}
                                               </strong>
                                             </>
@@ -1067,14 +1120,15 @@ function RecentTransactionsTable({
               const statusMeta =
                 ORDER_STATUS_META[orderStatus] ?? ORDER_STATUS_META.COMPLETED;
               const isCancelled = orderStatus === 'CANCELLED';
+              const isCompleted = orderStatus === 'COMPLETED';
               const cancellationNote = isCancelled
                 ? parseCancellationNote(order.notes)
                 : null;
-              const orderMargin = isCancelled
-                ? 0
-                : order.totalAmount - order.totalHPP;
+              const orderMargin = isCompleted
+                ? order.totalAmount - order.totalHPP
+                : 0;
               const orderMarginPct =
-                !isCancelled && order.totalAmount > 0
+                isCompleted && order.totalAmount > 0
                   ? (orderMargin / order.totalAmount) * 100
                   : 0;
               const isTight = orderMarginPct < 65;
@@ -1149,11 +1203,19 @@ function RecentTransactionsTable({
                             <span className="rounded-md bg-stone-200/80 px-2 py-0.5 text-xs font-semibold text-stone-700">
                               Stok Dikembalikan
                             </span>
+                          ) : !isCompleted ? (
+                            <span className="rounded-md bg-stone-200/80 px-2 py-0.5 text-xs font-semibold text-stone-700">
+                              Menunggu selesai
+                            </span>
                           ) : (
                             <>
                               <span
                                 className={`font-bold ${
-                                  isTight ? 'text-amber-800' : 'text-emerald-700'
+                                  orderMarginPct < 0
+                                    ? 'text-rose-700'
+                                    : isTight
+                                      ? 'text-amber-800'
+                                      : 'text-emerald-700'
                                 }`}
                               >
                                 Untung kotor {formatPercent(orderMarginPct)}
@@ -1229,12 +1291,16 @@ function RecentTransactionsTable({
                         </div>
                       ) : null}
 
-                      {showFinancialDetails && !isCancelled && (
+                      {showFinancialDetails && isCompleted && (
                         <p className="text-xs text-stone-700 tabular-nums">
                           Modal bahan{' '}
                           <strong className="text-amber-800">{formatRupiah(order.totalHPP)}</strong>{' '}
                           &middot; Untung kotor{' '}
-                          <strong className="text-emerald-700">{formatRupiah(orderMargin)}</strong>
+                          <strong
+                            className={orderMargin < 0 ? 'text-rose-700' : 'text-emerald-700'}
+                          >
+                            {formatRupiah(orderMargin)}
+                          </strong>
                         </p>
                       )}
                       {order.items.map((item, idx) => {
@@ -1261,11 +1327,17 @@ function RecentTransactionsTable({
                             </div>
                             <p className="text-stone-600 leading-relaxed">
                               Harga {formatRupiah(item.unitPrice)}
-                              {showFinancialDetails && !isCancelled && (
+                              {showFinancialDetails && isCompleted && (
                                 <>
                                   {' '}&middot; Modal/cup {formatRupiah(item.hppPerUnit)}{' '}
                                   &middot; Untung kotor{' '}
-                                  <strong className="text-emerald-700">
+                                  <strong
+                                    className={
+                                      itemGrossProfit < 0
+                                        ? 'text-rose-700'
+                                        : 'text-emerald-700'
+                                    }
+                                  >
                                     {formatRupiah(itemGrossProfit)}
                                   </strong>
                                 </>
@@ -1329,7 +1401,7 @@ async function requestOwnerAnalytics(
         errorMessage = errBody.message;
       }
     } catch {
-      // Gunakan pesan bawaan jika respons error bukan JSON
+      // Fallback to default message when error response is non-JSON
     }
     throw new Error(errorMessage);
   }
@@ -1343,12 +1415,14 @@ export default function DashboardView() {
     ingredients,
     menuItems,
     orders,
+    opnameRecords,
     dashboardStats,
     lowStockAlerts,
     calculateMenuHPP,
     getAIForecasts,
     setActiveTab,
     refreshPosData,
+    refreshForecasts,
     cancelOrder,
     pushToast,
     updateToast,
@@ -1370,7 +1444,7 @@ export default function DashboardView() {
   const [showDetailedAnalytics, setShowDetailedAnalytics] = useState(false);
   const [showAuditNotes, setShowAuditNotes] = useState(false);
 
-  const [analyticsPeriod, setAnalyticsPeriod] = useState<AnalyticsPeriod>('all');
+  const [analyticsPeriod, setAnalyticsPeriod] = useState<AnalyticsPeriod>('30d');
   const [analytics, setAnalytics] = useState<OwnerDashboardAnalytics | null>(null);
   const [isAnalyticsLoading, setIsAnalyticsLoading] = useState(false);
   const [analyticsError, setAnalyticsError] = useState<string | null>(null);
@@ -1448,25 +1522,37 @@ export default function DashboardView() {
   }, [analyticsPeriod, fetchAnalytics]);
 
   const activeRecentOrders = orders.filter(
-    (order) => (order.status ?? 'COMPLETED') !== 'CANCELLED'
+    (order) => (order.status ?? 'COMPLETED') === 'COMPLETED'
   );
-  const cancelledRecentCount = orders.length - activeRecentOrders.length;
+  const cancelledRecentCount = orders.filter(
+    (order) => (order.status ?? 'COMPLETED') === 'CANCELLED'
+  ).length;
+  const inProgressRecentCount = Math.max(
+    0,
+    orders.length - activeRecentOrders.length - cancelledRecentCount
+  );
 
-  // Invalidate cached analytics when POS data changes via CRUD, and re-fetch if panel is open
-  const dataSyncSignature = `${dashboardStats.totalOrdersCount}:${dashboardStats.completedOrdersCount}:${dashboardStats.totalRevenue}:${orders[0]?.id ?? ''}:${cancelledRecentCount}:${ingredients.length}:${menuItems.length}`;
+  const ingSignature = ingredients
+    .map((i) => `${i.id}:${i.stock}:${i.costPerUnit}`)
+    .join('|');
+  const menuSignature = menuItems
+    .map((m) => `${m.id}:${m.price}:${m.recipe.length}`)
+    .join('|');
+
+  const dataSyncSignature = `${dashboardStats.totalOrdersCount}:${dashboardStats.completedOrdersCount}:${dashboardStats.totalRevenue}:${orders[0]?.id ?? ''}:${cancelledRecentCount}:${opnameRecords.length}:${opnameRecords[0]?.id ?? ''}:${ingSignature}:${menuSignature}`;
   const prevDataSyncRef = useRef(dataSyncSignature);
 
   useEffect(() => {
     if (prevDataSyncRef.current === dataSyncSignature) return;
     prevDataSyncRef.current = dataSyncSignature;
     loadedPeriodRef.current = null;
-    if (!showDetailedAnalytics) return;
+    if (!isFullOwnerView || !showDetailedAnalytics) return;
 
     const timer = setTimeout(() => {
       void fetchAnalytics(analyticsPeriod);
     }, 0);
     return () => clearTimeout(timer);
-  }, [dataSyncSignature, showDetailedAnalytics, analyticsPeriod, fetchAnalytics]);
+  }, [dataSyncSignature, isFullOwnerView, showDetailedAnalytics, analyticsPeriod, fetchAnalytics]);
 
   const handleOrderCancelled = useCallback(() => {
     loadedPeriodRef.current = null;
@@ -1477,7 +1563,7 @@ export default function DashboardView() {
 
   const forecasts = isFullOwnerView ? getAIForecasts() : [];
 
-  const financial = computeFinancialSummary(dashboardStats, activeRecentOrders);
+  const financial = computeFinancialSummary(dashboardStats, orders);
   const stockSummary = computeStockHealthSummary(ingredients, forecasts);
   const forecastSummary = isFullOwnerView
     ? computeForecastSummary(forecasts, ingredients)
@@ -1486,6 +1572,7 @@ export default function DashboardView() {
         warningCount: 0,
         safeCount: 0,
         actionableCount: 0,
+        unquantifiedActionableCount: 0,
         totalEstimatedRestockCost: 0,
         rows: [],
       };
@@ -1504,13 +1591,16 @@ export default function DashboardView() {
   const handleRefresh = async () => {
     setIsRefreshing(true);
     try {
-      const shouldRefreshAnalytics =
-        showDetailedAnalytics || hasRequestedAnalyticsRef.current;
-      if (shouldRefreshAnalytics) {
-        await Promise.all([refreshPosData(), fetchAnalytics(analyticsPeriod)]);
-      } else {
-        await refreshPosData();
+      const tasks: Promise<unknown>[] = [refreshPosData()];
+      if (isFullOwnerView) {
+        tasks.push(refreshForecasts(false));
       }
+      const shouldRefreshAnalytics =
+        isFullOwnerView && (showDetailedAnalytics || hasRequestedAnalyticsRef.current);
+      if (shouldRefreshAnalytics) {
+        tasks.push(fetchAnalytics(analyticsPeriod));
+      }
+      await Promise.all(tasks);
     } finally {
       setIsRefreshing(false);
     }
@@ -1520,7 +1610,7 @@ export default function DashboardView() {
     analytics?.availablePeriods?.find((opt) => opt.value === analyticsPeriod)?.label ??
     ANALYTICS_PERIOD_OPTIONS.find((opt) => opt.value === analyticsPeriod)?.label ??
     analytics?.periodLabel ??
-    'Semua Data';
+    '30 Hari';
 
   const finSlices: DonutSlice[] = [
     {
@@ -1552,7 +1642,7 @@ export default function DashboardView() {
     .filter((r) => r.severity === 'emergency' || r.severity === 'low')
     .map((r) => r.ingredient.name);
   const alertPreview = prioritizedLowNames.slice(0, 3);
-  const remainingLowCount = Math.max(0, lowStockAlerts.length - alertPreview.length);
+  const remainingLowCount = Math.max(0, prioritizedLowNames.length - alertPreview.length);
 
   const stockTotal = Math.max(1, stockSummary.totalCount);
   const emergencyPct = (stockSummary.emergencyCount / stockTotal) * 100;
@@ -1583,10 +1673,10 @@ export default function DashboardView() {
         <div className="flex items-center gap-3.5 min-w-0">
           <div className="min-w-0">
             <p className="font-mono text-[11px] uppercase tracking-widest text-accent font-semibold">
-              Outlet UPN Jakarta &middot;{' '}
+              Outlet UPN Jakarta
               {currentUser
-                ? `${currentUser.fullName} (${ROLE_LABELS[currentUser.role]})`
-                : 'Barista Anas'}
+                ? ` · ${currentUser.fullName} (${ROLE_LABELS[currentUser.role]})`
+                : ''}
             </p>
             <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-ink mt-0.5">
               {isFullOwnerView
@@ -1676,14 +1766,13 @@ export default function DashboardView() {
         </section>
       )}
 
-      {/* Cashier Operational Overview (shown only for kasir role) */}
       {!isFullOwnerView && (
         <section
           aria-label="Ringkasan Operasional Shift Kasir"
           className="grid grid-cols-1 sm:grid-cols-3 gap-4"
         >
           <article className="rounded-2xl border border-stone-200 bg-white p-5 space-y-1">
-            <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+            <p className="text-xs font-semibold uppercase tracking-wider text-stone-600">
               Pesanan Selesai
             </p>
             <p className="text-3xl font-bold text-stone-900 tabular-nums">
@@ -1696,7 +1785,7 @@ export default function DashboardView() {
           </article>
 
           <article className="rounded-2xl border border-stone-200 bg-white p-5 space-y-1">
-            <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">
+            <p className="text-xs font-semibold uppercase tracking-wider text-stone-600">
               Menu Aktif Siap Jual
             </p>
             <p className="text-3xl font-bold text-stone-900 tabular-nums">
@@ -1708,22 +1797,27 @@ export default function DashboardView() {
           </article>
 
           <article className="rounded-2xl border border-stone-200 bg-white p-5 space-y-1">
-            <p className="text-xs font-semibold uppercase tracking-wider text-stone-500">
-              Transaksi Sampel Terbaru
+            <p className="text-xs font-semibold uppercase tracking-wider text-stone-600">
+              Transaksi Aktif Terbaru
             </p>
             <p className="text-3xl font-bold text-stone-900 tabular-nums">
               {activeRecentOrders.length}
             </p>
-            <p className="text-xs text-stone-600">
+            <p className="text-xs text-stone-600 tabular-nums">
               Rata-rata struk aktif{' '}
               {activeRecentOrders.length > 0
                 ? formatRupiah(
-                    activeRecentOrders.reduce((s, o) => s + o.totalAmount, 0) /
+                    recentOrdersSummary.sampleTotalAmount /
                       activeRecentOrders.length
                   )
                 : 'Rp 0'}
-              {cancelledRecentCount > 0
-                ? ` (${cancelledRecentCount} dibatalkan)`
+              {cancelledRecentCount > 0 || inProgressRecentCount > 0
+                ? ` (${[
+                    cancelledRecentCount > 0 ? `${cancelledRecentCount} dibatalkan` : null,
+                    inProgressRecentCount > 0 ? `${inProgressRecentCount} proses` : null,
+                  ]
+                    .filter(Boolean)
+                    .join(', ')})`
                 : ''}
             </p>
           </article>
@@ -1768,10 +1862,18 @@ export default function DashboardView() {
                 <p className="text-sm font-semibold text-stone-700 self-end leading-snug">
                   Laba Kotor
                 </p>
-                <p className="mt-1 text-xl xl:text-2xl font-bold text-emerald-700 tabular-nums leading-tight whitespace-nowrap">
+                <p
+                  className={`mt-1 text-xl xl:text-2xl font-bold tabular-nums leading-tight whitespace-nowrap ${
+                    financial.grossProfit < 0 ? 'text-rose-700' : 'text-emerald-700'
+                  }`}
+                >
                   {formatCompactRupiah(financial.grossProfit)}
                 </p>
-                <p className="text-sm font-semibold text-emerald-800 tabular-nums mt-1 whitespace-nowrap">
+                <p
+                  className={`text-sm font-semibold tabular-nums mt-1 whitespace-nowrap ${
+                    financial.grossMarginPct < 0 ? 'text-rose-700' : 'text-emerald-800'
+                  }`}
+                >
                   Porsi {formatPercent(financial.grossMarginPct)}
                 </p>
                 <p className="text-xs text-stone-600 leading-snug mt-1">
@@ -1813,32 +1915,43 @@ export default function DashboardView() {
               </div>
             </div>
 
-            {/* Completion Rate Bar */}
             <div className="space-y-2 pt-2">
               <div className="flex flex-wrap items-center justify-between gap-2 text-sm tabular-nums">
                 <span className="font-semibold text-stone-700">Pesanan Berhasil Diselesaikan</span>
                 <span className="font-bold text-stone-900">
                   {formatPercent(financial.completionRatePct)}{' '}
                   <span className="font-normal text-stone-600">
-                    ({financial.completedOrdersCount.toLocaleString('id-ID')} dari{' '}
-                    {financial.totalOrdersCount.toLocaleString('id-ID')} pesanan,{' '}
-                    {financial.nonCompletedOrdersCount.toLocaleString('id-ID')} batal atau masih antre)
+                    {financial.totalOrdersCount === 0
+                      ? '(belum ada pesanan tercatat)'
+                      : `(${financial.completedOrdersCount.toLocaleString('id-ID')} dari ${financial.totalOrdersCount.toLocaleString('id-ID')} pesanan${
+                          financial.nonCompletedOrdersCount > 0
+                            ? `, ${financial.nonCompletedOrdersCount.toLocaleString('id-ID')} batal/proses`
+                            : ', semua selesai'
+                        })`}
                   </span>
                 </span>
               </div>
               <div
                 className="h-3.5 w-full rounded-full bg-stone-100 overflow-hidden flex border border-stone-200"
                 role="img"
-                aria-label={`${formatPercent(financial.completionRatePct)} pesanan berhasil diselesaikan`}
+                aria-label={
+                  financial.totalOrdersCount === 0
+                    ? 'Belum ada pesanan tercatat'
+                    : `${formatPercent(financial.completionRatePct)} pesanan berhasil diselesaikan`
+                }
               >
-                <div
-                  className="h-full bg-stone-900"
-                  style={{ width: `${Math.min(100, financial.completionRatePct)}%` }}
-                />
-                <div
-                  className="h-full bg-rose-600"
-                  style={{ width: `${Math.max(0, 100 - financial.completionRatePct)}%` }}
-                />
+                {financial.totalOrdersCount > 0 && financial.completedOrdersCount > 0 && (
+                  <div
+                    className="h-full bg-stone-900"
+                    style={{ width: `${Math.min(100, financial.completionRatePct)}%` }}
+                  />
+                )}
+                {financial.totalOrdersCount > 0 && financial.nonCompletedOrdersCount > 0 && (
+                  <div
+                    className="h-full bg-rose-600"
+                    style={{ width: `${Math.max(0, 100 - financial.completionRatePct)}%` }}
+                  />
+                )}
               </div>
               <p className="text-xs text-stone-600 leading-relaxed pt-1">
                 Catatan: Laba Kotor belum memotong komisi Online Delivery 20%, biaya kemasan tambahan, dan selisih susut bahan (waste atau opname).
@@ -1893,7 +2006,7 @@ export default function DashboardView() {
                       <span>{slice.label}</span>
                     </span>
                     <span className="tabular-nums text-right shrink-0 leading-tight">
-                      <strong className="block text-stone-900">{formatRupiah(slice.value)}</strong>
+                      <strong className="block text-stone-900">{slice.formattedValue}</strong>
                       <span className="block text-xs font-semibold text-stone-600 mt-0.5">
                         {formatPercent(slice.sharePct)} dari penjualan
                       </span>
@@ -1934,12 +2047,18 @@ export default function DashboardView() {
             </p>
             <span
               className={`text-sm font-bold ${
-                stockSummary.lowCount > 0 ? 'text-rose-700' : 'text-emerald-700'
+                stockSummary.totalCount === 0
+                  ? 'text-stone-600'
+                  : stockSummary.lowCount > 0
+                    ? 'text-rose-700'
+                    : 'text-emerald-700'
               }`}
             >
-              {stockSummary.lowCount > 0
-                ? `${stockSummary.lowCount} perlu dipesan`
-                : 'Semua stok aman'}
+              {stockSummary.totalCount === 0
+                ? 'Belum ada data bahan'
+                : stockSummary.lowCount > 0
+                  ? `${stockSummary.lowCount} perlu dipesan`
+                  : 'Semua stok aman'}
             </span>
           </div>
 
@@ -1985,7 +2104,7 @@ export default function DashboardView() {
             </div>
             <InfoTooltip
               label="Penjelasan perkiraan otomatis belanja stok"
-              content="Perkiraan otomatis ini dihitung dari rata-rata pemakaian bahan per hari, bukan kecerdasan buatan (AI/ML). Bahan ditandai Kritis jika diperkirakan habis dalam 2,5 hari atau kurang, atau stok fisiknya sudah menyentuh Batas Aman Stok (ROP)."
+              content="Perkiraan belanja stok menggunakan model prediksi permintaan (atau fallback safety-stock berbasis rata-rata pemakaian harian dan lead time supplier). Bahan ditandai Kritis jika perkiraan habis menyentuh lead time supplier atau stok tersedia menyentuh Batas Aman Stok (ROP)."
             />
           </div>
 
@@ -1994,14 +2113,30 @@ export default function DashboardView() {
               {forecastSummary.criticalCount}{' '}
               <span
                 className={`text-base font-semibold ${
-                  forecastSummary.criticalCount > 0 ? 'text-rose-700' : 'text-emerald-700'
+                  forecastSummary.rows.length === 0
+                    ? 'text-stone-600'
+                    : forecastSummary.criticalCount > 0
+                      ? 'text-rose-700'
+                      : 'text-emerald-700'
                 }`}
               >
                 Bahan Kritis
               </span>
             </p>
-            <span className="text-sm font-bold text-stone-800">
-              Perkiraan {formatCompactRupiah(forecastSummary.totalEstimatedRestockCost)}
+            <span
+              className={`text-sm font-bold ${
+                forecastSummary.actionableCount > 0 &&
+                forecastSummary.totalEstimatedRestockCost <= 0
+                  ? 'text-amber-800'
+                  : 'text-stone-800'
+              }`}
+            >
+              {forecastSummary.rows.length === 0
+                ? 'Belum ada data prediksi'
+                : forecastSummary.actionableCount > 0 &&
+                    forecastSummary.totalEstimatedRestockCost <= 0
+                  ? 'Perlu cek qty belanja'
+                  : `Perkiraan ${formatCompactRupiah(forecastSummary.totalEstimatedRestockCost)}`}
             </span>
           </div>
 
@@ -2023,7 +2158,8 @@ export default function DashboardView() {
 
           <div className="flex flex-wrap items-center justify-between gap-2 text-sm tabular-nums">
             <span className="text-stone-700">
-              {forecastSummary.warningCount} waspada &middot; {forecastSummary.safeCount} aman
+              <strong className="text-amber-800">{forecastSummary.warningCount}</strong> waspada &middot;{' '}
+              <strong className="text-emerald-700">{forecastSummary.safeCount}</strong> aman
             </span>
             <button
               type="button"
@@ -2151,7 +2287,7 @@ export default function DashboardView() {
             <div>
               <p className="font-bold text-stone-900 mb-1.5">2. Kondisi Stok &amp; Perkiraan Belanja</p>
               <p>
-                Status stok membandingkan stok siap pakai (stok fisik dikurangi stok cadangan/terpesan dari server) terhadap Batas Aman Stok (ROP). Perkiraan belanja dihitung otomatis memakai rata-rata pemakaian harian (perhitungan rutin berbasis data pakai, bukan model AI/ML).
+                Status stok membandingkan stok siap pakai (stok fisik dikurangi stok cadangan/terpesan dari server) terhadap Batas Aman Stok (ROP). Perkiraan belanja dihitung oleh layanan prediksi permintaan (ML) dengan fallback rumus safety-stock berbasis rata-rata pemakaian harian, lead time supplier, dan Batas Aman Stok (ROP) saat layanan ML tidak tersedia.
               </p>
             </div>
             <div>

@@ -388,4 +388,44 @@ describe("Rate Limit Pruning & User-Scoped Chat Limiter Regression (BH-018)", ()
     expect(blockedBody.success).toBe(false);
     expect(blockedBody.error.code).toBe("RATE_LIMITED");
   });
+
+  it("POST /api/orders/import rejects unknown channel strings and payloads larger than 1 MB", async () => {
+    const { POST } = await import("@/app/api/orders/import/route");
+
+    const badChannelCsv = [
+      "date,menu_id,qty,channel,payment_method",
+      "2026-12-10,MN01,1,GrabFood,cash",
+    ].join("\n");
+
+    const badChannelRes = await POST(
+      new Request("http://localhost/api/orders/import", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ csv: badChannelCsv }),
+      })
+    );
+    const badChannelBody = (await badChannelRes.json()) as {
+      success: boolean;
+      error: { code: string; details?: Array<{ message: string }> };
+    };
+    expect(badChannelRes.status).toBe(400);
+    expect(badChannelBody.success).toBe(false);
+    expect(badChannelBody.error.code).toBe("VALIDATION_ERROR");
+
+    const hugeCsv = `date,menu_id,qty,channel,payment_method\n${"2026-12-10,MN01,1,Dine-in,cash\n".repeat(40_000)}`;
+    const hugeRes = await POST(
+      new Request("http://localhost/api/orders/import", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ csv: hugeCsv }),
+      })
+    );
+    const hugeBody = (await hugeRes.json()) as {
+      success: boolean;
+      error: { code: string };
+    };
+    expect(hugeRes.status).toBe(400);
+    expect(hugeBody.success).toBe(false);
+    expect(hugeBody.error.code).toBe("VALIDATION_ERROR");
+  });
 });

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse, connection } from "next/server";
 import { Prisma } from "@/generated/prisma/client";
+import { AppError } from "@/lib/api/errors";
 import { withErrorHandler } from "@/lib/api/response";
 import { requireRole } from "@/lib/auth/guard";
 import { prisma } from "@/lib/prisma";
@@ -54,20 +55,23 @@ const addDaysToDateStr = (dateStr: string, deltaDays: number): string => {
 const daysInMonth = (year: number, month1to12: number): number =>
   new Date(Date.UTC(year, month1to12, 0)).getUTCDate();
 
+const pad4 = (year: number): string => String(year).padStart(4, "0");
+
 const buildMonthWindow = (year: number, month1to12: number): DateWindow => {
+  const yyyy = pad4(year);
   const mm = String(month1to12).padStart(2, "0");
   const lastDay = String(daysInMonth(year, month1to12)).padStart(2, "0");
   const nextYear = month1to12 === 12 ? year + 1 : year;
   const nextMonth = month1to12 === 12 ? 1 : month1to12 + 1;
   return win(
-    `${year}-${mm}-01`,
-    `${year}-${mm}-${lastDay}`,
-    `${nextYear}-${String(nextMonth).padStart(2, "0")}-01`
+    `${yyyy}-${mm}-01`,
+    `${yyyy}-${mm}-${lastDay}`,
+    `${pad4(nextYear)}-${String(nextMonth).padStart(2, "0")}-01`
   );
 };
 
 const buildYearWindow = (year: number): DateWindow =>
-  win(`${year}-01-01`, `${year}-12-31`, `${year + 1}-01-01`);
+  win(`${pad4(year)}-01-01`, `${pad4(year)}-12-31`, `${pad4(year + 1)}-01-01`);
 
 const resolveCustomRangeConfig = (fromDate: string, toDate: string): PeriodConfig => {
   const startMs = Date.parse(`${fromDate}T00:00:00Z`);
@@ -145,6 +149,13 @@ const resolvePeriodConfig = (
   const yearMatch = /^year-(\d{4})$/.exec(key);
   if (yearMatch) {
     const year = Number.parseInt(yearMatch[1], 10);
+    if (year < 2000 || year > 2100) {
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "Rentang tahun periode harus antara 2000 dan 2100.",
+        400
+      );
+    }
     return {
       period: key,
       periodLabel: `Tahun ${year}`,
@@ -160,6 +171,13 @@ const resolvePeriodConfig = (
   const monthMatch = /^month-(\d{4})-(0[1-9]|1[0-2])$/.exec(key);
   if (monthMatch) {
     const year = Number.parseInt(monthMatch[1], 10);
+    if (year < 2000 || year > 2100) {
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "Rentang tahun periode harus antara 2000 dan 2100.",
+        400
+      );
+    }
     const month = Number.parseInt(monthMatch[2], 10);
     const prevYear = month === 1 ? year - 1 : year;
     const prevMonth = month === 1 ? 12 : month - 1;
@@ -183,7 +201,11 @@ const CHANNELS_ORDER: readonly AnalyticsOrderChannel[] = ["Dine-in", "Takeaway",
 
 const toWibStartDate = (dateStr: string): Date => new Date(`${dateStr}T00:00:00+07:00`);
 const toNum = (v: unknown): number => (Number.isFinite(Number(v)) ? Number(v) : 0);
-const round2 = (v: number): number => Math.round(v * 100) / 100;
+const round2 = (v: number): number => {
+  if (!Number.isFinite(v)) return 0;
+  const rounded = Math.round(v * 100) / 100;
+  return Object.is(rounded, -0) ? 0 : rounded;
+};
 const rNum = (v: unknown): number => round2(toNum(v));
 const pct = (num: number, den: number): number => (den > 0 ? round2((num / den) * 100) : 0);
 const pad2 = (n: number): string => String(n).padStart(2, "0");
@@ -248,14 +270,22 @@ function computePeakHourRangeLabel(peakHours: AnalyticsPeakHourPoint[]): string 
     }
   }
 
+  const formatHour = (h: number) => `${pad2(h === 24 ? 24 : h % 24)}:00`;
+
+  if (bestWindowOrders <= topHourPoint.ordersCount) {
+    return `${formatHour(topHourPoint.hour)} - ${formatHour(topHourPoint.hour + 1)} WIB`;
+  }
   if (topHourPoint.hour === bestWindowStart || topHourPoint.hour === bestWindowStart + 1) {
-    return `${pad2(bestWindowStart)}:00 - ${pad2(bestWindowStart + 2)}:00 WIB`;
+    return `${formatHour(bestWindowStart)} - ${formatHour(bestWindowStart + 2)} WIB`;
   }
   const windows = [
     { start: topHourPoint.hour, end: topHourPoint.hour + 1 },
     { start: bestWindowStart, end: bestWindowStart + 2 },
   ].sort((a, b) => a.start - b.start);
-  return `${pad2(windows[0].start)}:00 - ${pad2(windows[0].end)}:00 & ${pad2(windows[1].start)}:00 - ${pad2(windows[1].end)}:00 WIB`;
+  if (windows[0].end >= windows[1].start) {
+    return `${formatHour(windows[0].start)} - ${formatHour(Math.max(windows[0].end, windows[1].end))} WIB`;
+  }
+  return `${formatHour(windows[0].start)} - ${formatHour(windows[0].end)} & ${formatHour(windows[1].start)} - ${formatHour(windows[1].end)} WIB`;
 }
 
 interface OrderAnalyticsPayloadRow {
@@ -274,6 +304,8 @@ interface OrderAnalyticsPayloadRow {
   day_types: {
     weekday_avg_orders: number; weekend_avg_orders: number;
     normal_day_avg_orders: number; payday_avg_orders: number;
+    weekday_days: number; weekend_days: number;
+    normal_days: number; payday_days: number;
   } | null;
   channels: Array<{
     channel: string; orders_count: number; gross_revenue: number; discount_total: number;
@@ -387,7 +419,11 @@ function queryOrderAnalytics(orderDateFilter: Prisma.Sql, bucketFormat: string) 
       SELECT COALESCE(AVG(orders_count) FILTER (WHERE NOT is_weekend), 0)::FLOAT AS weekday_avg_orders,
              COALESCE(AVG(orders_count) FILTER (WHERE is_weekend), 0)::FLOAT AS weekend_avg_orders,
              COALESCE(AVG(orders_count) FILTER (WHERE NOT is_payday), 0)::FLOAT AS normal_day_avg_orders,
-             COALESCE(AVG(orders_count) FILTER (WHERE is_payday), 0)::FLOAT AS payday_avg_orders
+             COALESCE(AVG(orders_count) FILTER (WHERE is_payday), 0)::FLOAT AS payday_avg_orders,
+             COUNT(*) FILTER (WHERE NOT is_weekend)::INT AS weekday_days,
+             COUNT(*) FILTER (WHERE is_weekend)::INT AS weekend_days,
+             COUNT(*) FILTER (WHERE NOT is_payday)::INT AS normal_days,
+             COUNT(*) FILTER (WHERE is_payday)::INT AS payday_days
       FROM daily_orders
     ),
     channel_agg AS (
@@ -549,6 +585,10 @@ function buildDayPatterns(
   const weekendAvgOrders = rNum(rawDayTypes?.weekend_avg_orders);
   const normalDayAvgOrders = rNum(rawDayTypes?.normal_day_avg_orders);
   const paydayAvgOrders = rNum(rawDayTypes?.payday_avg_orders);
+  const weekdayDays = toNum(rawDayTypes?.weekday_days);
+  const weekendDays = toNum(rawDayTypes?.weekend_days);
+  const normalDays = toNum(rawDayTypes?.normal_days);
+  const paydayDays = toNum(rawDayTypes?.payday_days);
   return {
     byDayOfWeek: DOW_LABELS_ID.map((label, dow) => {
       const row = rawDowMap.get(dow);
@@ -560,9 +600,15 @@ function buildDayPatterns(
       };
     }),
     weekdayAvgOrders, weekendAvgOrders,
-    weekendLiftPct: pct(weekendAvgOrders - weekdayAvgOrders, weekdayAvgOrders),
+    weekendLiftPct:
+      weekdayDays > 0 && weekendDays > 0
+        ? pct(weekendAvgOrders - weekdayAvgOrders, weekdayAvgOrders)
+        : 0,
     normalDayAvgOrders, paydayAvgOrders,
-    paydayLiftPct: pct(paydayAvgOrders - normalDayAvgOrders, normalDayAvgOrders),
+    paydayLiftPct:
+      normalDays > 0 && paydayDays > 0
+        ? pct(paydayAvgOrders - normalDayAvgOrders, normalDayAvgOrders)
+        : 0,
     peakHourRangeLabel: computePeakHourRangeLabel(peakHours),
   };
 }
@@ -630,7 +676,12 @@ function buildShrinkage(payload: ShrinkagePayloadRow | undefined): AnalyticsShri
   const totalWasteCost = round2(totals.waste);
   const totalOpnameDeficitCost = round2(totals.deficit);
   const totalShrinkageCost = round2(totalWasteCost + totalOpnameDeficitCost);
-  const shrinkageRatePct = pct(totalShrinkageCost, totalDeductCost);
+  const shrinkageRatePct =
+    totalDeductCost > 0
+      ? pct(totalShrinkageCost, totalDeductCost)
+      : totalShrinkageCost > 0
+        ? 100
+        : 0;
 
   return {
     totalDeductCost, totalWasteCost, totalOpnameDeficitCost,
@@ -646,7 +697,12 @@ function buildShrinkage(payload: ShrinkagePayloadRow | undefined): AnalyticsShri
       .map(({ deductCost, ...ing }) => ({
         ...ing,
         sharePct: pct(ing.totalShrinkageCost, totalShrinkageCost),
-        shrinkageRatePct: pct(ing.totalShrinkageCost, deductCost),
+        shrinkageRatePct:
+          deductCost > 0
+            ? pct(ing.totalShrinkageCost, deductCost)
+            : ing.totalShrinkageCost > 0
+              ? 100
+              : 0,
       })),
   };
 }
@@ -722,14 +778,19 @@ export const GET = withErrorHandler(
     );
 
     const availablePeriods: AnalyticsPeriodOption[] = [
-      { value: "all", label: "Semua Data" },
       { value: "30d", label: "30 Hari" },
       { value: "this_month", label: "Bulan Ini" },
       { value: "this_year", label: `Tahun ${currentYearStr}` },
     ];
     for (const row of availableYearRows) {
-      if (row.year_str && row.year_str !== currentYearStr && availablePeriods.length < 6) {
+      if (row.year_str && row.year_str !== currentYearStr && availablePeriods.length < 10) {
         availablePeriods.push({ value: `year-${row.year_str}`, label: `Tahun ${row.year_str}` });
+      }
+    }
+    if (config.period === `year-${currentYearStr}`) {
+      const thisYearIdx = availablePeriods.findIndex((p) => p.value === "this_year");
+      if (thisYearIdx >= 0) {
+        availablePeriods[thisYearIdx] = { value: config.period, label: config.periodLabel };
       }
     }
     if (!availablePeriods.some((p) => p.value === config.period)) {

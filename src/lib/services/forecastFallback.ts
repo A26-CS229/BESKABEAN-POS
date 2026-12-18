@@ -41,7 +41,8 @@ function roundUpToMoqAndStep(
 ): number {
   if (!Number.isFinite(rawQty) || rawQty <= 0) return 0;
   if (orderStep !== undefined && Number.isFinite(orderStep) && orderStep > 0) {
-    const baseMoq = moq && moq > 0 ? Math.max(moq, orderStep) : orderStep;
+    const validMoq = moq !== undefined && Number.isFinite(moq) && moq > 0 ? moq : 0;
+    const baseMoq = validMoq > 0 ? Math.max(validMoq, orderStep) : orderStep;
     if (rawQty <= baseMoq) return baseMoq;
     return Math.ceil(rawQty / orderStep) * orderStep;
   }
@@ -50,7 +51,7 @@ function roundUpToMoqAndStep(
 
 export function roundUpToMoq(rawQty: number, moq?: number): number {
   if (!Number.isFinite(rawQty) || rawQty <= 0) return 0;
-  if (!moq || moq <= 0) return Math.ceil(rawQty);
+  if (moq === undefined || !Number.isFinite(moq) || moq <= 0) return Math.ceil(rawQty);
   return Math.ceil(rawQty / moq) * moq;
 }
 
@@ -74,10 +75,21 @@ function addDaysIso(baseDate: Date, days: number): string | null {
 export function computeFallbackForecast(
   input: FallbackForecastInput
 ): AIForecastItem {
-  const available = Math.max(0, input.availableStock);
-  const leadTime = Math.max(1, input.supplierLeadTimeDays);
-  const avgDaily = Math.max(0, input.avgDailyUsage);
-  const stdDev = Math.max(0, input.stdDevDailyUsage);
+  const available = Number.isFinite(input.availableStock)
+    ? Math.max(0, input.availableStock)
+    : 0;
+  const reorderPoint = Number.isFinite(input.reorderPoint)
+    ? Math.max(0, input.reorderPoint)
+    : 0;
+  const leadTime = Number.isFinite(input.supplierLeadTimeDays)
+    ? Math.max(1, input.supplierLeadTimeDays)
+    : 1;
+  const avgDaily = Number.isFinite(input.avgDailyUsage)
+    ? Math.max(0, input.avgDailyUsage)
+    : 0;
+  const stdDev = Number.isFinite(input.stdDevDailyUsage)
+    ? Math.max(0, input.stdDevDailyUsage)
+    : 0;
   const moq = input.moq ?? SUPPLIER_MOQ_BY_INGREDIENT[input.ingredientId];
   const now = input.asOfDate ?? new Date();
 
@@ -90,7 +102,7 @@ export function computeFallbackForecast(
   let urgency: "safe" | "warning" | "critical" = "safe";
   if (
     available <= 0 ||
-    available <= input.reorderPoint ||
+    available <= reorderPoint ||
     (daysUntilDepleted !== null && daysUntilDepleted <= leadTime)
   ) {
     urgency = "critical";
@@ -99,9 +111,20 @@ export function computeFallbackForecast(
   }
 
   const safetyStock = SAFETY_STOCK_Z_95 * stdDev * Math.sqrt(leadTime);
-  const targetStock =
+  const usageTargetStock =
     avgDaily * (leadTime + DEFAULT_ORDER_CYCLE_DAYS) + safetyStock;
-  const rawDeficit = Math.max(0, targetStock - available);
+  const ropTargetStock =
+    reorderPoint > 0 ? Math.max(reorderPoint * 1.5, reorderPoint + 1) : 0;
+  const targetStock =
+    urgency === "safe"
+      ? usageTargetStock
+      : Math.max(usageTargetStock, ropTargetStock);
+
+  let rawDeficit = Math.max(0, targetStock - available);
+  if (urgency !== "safe" && rawDeficit <= 0) {
+    rawDeficit = 1;
+  }
+
   const recommendedRestockQty =
     urgency === "safe" || rawDeficit <= 0
       ? 0

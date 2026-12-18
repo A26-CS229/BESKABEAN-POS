@@ -122,14 +122,21 @@ export const GET = withErrorHandler("GET /api/ai/forecast", async () => {
       );
       if (upstream.ok) {
         const upstreamJson = await upstream.json();
-        const payload = buildHybridForecastResponse(
-          liveIngredients,
-          upstreamJson,
-          policy,
-          liveIngResult.fromDb ? "ai_service_http" : "fallback_baseline",
-          liveMenus
-        );
-        return NextResponse.json(payload);
+        if (
+          upstreamJson &&
+          typeof upstreamJson === "object" &&
+          Array.isArray((upstreamJson as { items?: unknown }).items) &&
+          (upstreamJson as { items: unknown[] }).items.length > 0
+        ) {
+          const payload = buildHybridForecastResponse(
+            liveIngredients,
+            upstreamJson,
+            policy,
+            liveIngResult.fromDb ? "ai_service_http" : "fallback_baseline",
+            liveMenus
+          );
+          return NextResponse.json(payload);
+        }
       }
     } catch (err) {
       console.warn("AI_SERVICE_URL unreachable, falling back to local hybrid artifact:", err);

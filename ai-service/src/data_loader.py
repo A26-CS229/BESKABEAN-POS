@@ -6,6 +6,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
+from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
 
 import pandas as pd
 from dotenv import load_dotenv
@@ -33,8 +34,14 @@ def _try_build_sqlalchemy_engine() -> tuple[Any | None, str]:
     if not db_url:
         return None, "Env DATABASE_URL tidak tersedia"
 
-    # Strip PgBouncer query param if present for SQLAlchemy direct driver compatibility
-    clean_url = db_url.split("?")[0]
+    # Strip only PgBouncer-specific query params while preserving sslmode and libpq params
+    parsed = urlsplit(db_url)
+    filtered_query = [
+        (k, v)
+        for k, v in parse_qsl(parsed.query, keep_blank_values=True)
+        if k.lower() not in {"pgbouncer", "connection_limit", "pool_timeout"}
+    ]
+    clean_url = urlunsplit(parsed._replace(query=urlencode(filtered_query)))
     try:
         from sqlalchemy import create_engine, text
     except ImportError:

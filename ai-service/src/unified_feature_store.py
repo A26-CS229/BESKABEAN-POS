@@ -91,6 +91,13 @@ def _assign_temporal_split(dates: pd.Series) -> pd.Series:
     )
 
 
+def _to_wib_naive_date(series: pd.Series) -> pd.Series:
+    parsed = pd.to_datetime(series)
+    if getattr(parsed.dt, "tz", None) is not None:
+        parsed = parsed.dt.tz_convert("Asia/Jakarta").dt.tz_localize(None)
+    return parsed.dt.floor("D")
+
+
 def build_unified_training_table(
     dataset: OperationalDataset | None = None,
     export_path: Path | None = UNIFIED_TABLE_PATH,
@@ -111,9 +118,9 @@ def build_unified_training_table(
     logs = ds.inventory_logs.copy()
 
     orders["created_at"] = pd.to_datetime(orders["created_at"])
-    orders["date"] = orders["created_at"].dt.floor("D")
+    orders["date"] = _to_wib_naive_date(orders["created_at"])
     logs["timestamp"] = pd.to_datetime(logs["timestamp"])
-    logs["date"] = logs["timestamp"].dt.floor("D")
+    logs["date"] = _to_wib_naive_date(logs["timestamp"])
 
     min_date = min(orders["date"].min(), logs["date"].min())
     max_date = max(orders["date"].max(), logs["date"].max())
@@ -279,8 +286,8 @@ def build_unified_training_table(
         g = grp.sort_values("date").copy()
         lead_time = int(g["supplier_lead_time_days"].iloc[0])
 
-        # Causal active unit cost: last known cost strictly <= t-1 (day 1 uses earliest observed/master cost)
-        observed_ffill = g["day_observed_unit_cost"].ffill().bfill().fillna(g["latest_master_unit_cost"])
+        # Causal active unit cost: last known cost strictly <= t-1 (day 1 falls back to master cost without future bfill)
+        observed_ffill = g["day_observed_unit_cost"].ffill().fillna(g["latest_master_unit_cost"])
         g["unit_cost_active"] = observed_ffill.shift(1).fillna(observed_ffill.iloc[0])
 
         # Causal lags & shifted rolling windows [t-w .. t-1]

@@ -6,6 +6,7 @@ export type ApiErrorCode =
   | "CONFLICT"
   | "FORBIDDEN"
   | "AI_SERVICE_UNAVAILABLE"
+  | "DATABASE_UNAVAILABLE"
   | "RATE_LIMITED"
   | "INTERNAL_ERROR";
 
@@ -67,6 +68,28 @@ function getErrorCodes(err: unknown): {
   return { code, causeCode, meta: candidate.meta };
 }
 
+const TRANSIENT_DB_ERROR_CODES = new Set([
+  "P1001",
+  "P1002",
+  "P1008",
+  "P1017",
+  "P2024",
+  "P2028",
+  "57P01",
+  "57P02",
+  "57P03",
+  "53300",
+  "08000",
+  "08003",
+  "08006",
+  "ETIMEDOUT",
+  "ECONNREFUSED",
+  "ECONNRESET",
+]);
+
+const TRANSIENT_DB_MESSAGE_PATTERN =
+  /timeout exceeded when trying to connect|connection terminated|socket hang up|cant reach database server|can't reach database server/i;
+
 export function mapUnknownError(err: unknown): AppError {
   if (err instanceof AppError) {
     return err;
@@ -74,6 +97,18 @@ export function mapUnknownError(err: unknown): AppError {
 
   const { code, causeCode, meta } = getErrorCodes(err);
   const effectiveCode = code ?? causeCode;
+
+  if (
+    (effectiveCode && TRANSIENT_DB_ERROR_CODES.has(effectiveCode)) ||
+    (causeCode && TRANSIENT_DB_ERROR_CODES.has(causeCode)) ||
+    (err instanceof Error && TRANSIENT_DB_MESSAGE_PATTERN.test(err.message))
+  ) {
+    return new AppError(
+      "DATABASE_UNAVAILABLE",
+      "Koneksi database sedang sibuk atau tidak tersedia. Silakan coba beberapa saat lagi.",
+      503
+    );
+  }
 
   if (effectiveCode) {
     switch (effectiveCode) {

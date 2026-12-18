@@ -164,7 +164,7 @@ export default function Navbar() {
                           <div className="min-w-0">
                             <p className="font-medium text-ink truncate">{ing.name}</p>
                             <p className="text-[11px] text-ink-muted font-mono tabular-nums">
-                              Sisa {ing.stock.toLocaleString('id-ID')} {ing.unit} / min {ing.minStock}
+                              Sisa {(ing.availableStock ?? ing.stock).toLocaleString('id-ID')} {ing.unit} / min {ing.minStock}
                             </p>
                           </div>
                           <span className="rounded bg-status-warning-bg px-1.5 py-0.5 text-[10px] font-semibold text-status-warning-text shrink-0">

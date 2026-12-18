@@ -10,19 +10,23 @@ export interface DailyUsageStats {
 }
 
 const DEFAULT_WINDOW_DAYS = 28;
+const MIN_DENSE_ACTIVE_DAYS = 7;
 
 /**
- * Computes daily usage mean and sample/population standard deviation over a
+ * Computes daily usage mean and population standard deviation over a
  * 28-calendar-day window using ONLY `DEDUCT` and `WASTE` mutations (negative qty_change),
  * excluding `OPNAME_DIFF` so opname surplus never biases usage downward.
  *
- * The 28-day window is anchored to the latest DEDUCT/WASTE log date in PostgreSQL
- * so it remains accurate both for seeded historical data (2025) and live orders.
+ * Anchored to the latest DEDUCT/WASTE log date in PostgreSQL. If the latest calendar window
+ * has sparse activity (< 7 active days, e.g. a few live test orders after a >28-day gap from
+ * seeded historical data), falls back to the latest `windowDays` distinct active operational
+ * dates so daily demand does not collapse toward zero.
  */
 export async function getIngredientDailyUsageStats(
   windowDays = DEFAULT_WINDOW_DAYS
 ): Promise<Map<string, DailyUsageStats>> {
   const safeWindowDays = Math.max(1, Math.floor(windowDays));
+  const minDenseDays = Math.min(MIN_DENSE_ACTIVE_DAYS, safeWindowDays);
 
   const rows = await prisma.$queryRaw<
     Array<{
@@ -34,52 +38,78 @@ export async function getIngredientDailyUsageStats(
       active_days: number;
     }>
   >`
-    WITH anchor AS (
-      SELECT MAX((il.timestamp AT TIME ZONE 'Asia/Jakarta')::DATE) AS max_date
+    WITH valid_logs AS (
+      SELECT
+        il.ingredient_id,
+        (il.timestamp AT TIME ZONE 'Asia/Jakarta')::DATE AS log_date,
+        GREATEST(-il.qty_change, 0)::NUMERIC AS used_qty
       FROM inventory_logs il
       LEFT JOIN orders o ON o.order_id = il.reference_order_id
       WHERE il.mutation_type IN ('DEDUCT', 'WASTE')
+        AND il.qty_change < 0
         AND (il.mutation_type <> 'DEDUCT' OR o.order_id IS NULL OR o.status <> 'CANCELLED')
     ),
-    bounds AS (
+    daily_all AS (
+      SELECT
+        ingredient_id,
+        log_date,
+        SUM(used_qty)::NUMERIC AS daily_qty
+      FROM valid_logs
+      GROUP BY ingredient_id, log_date
+    ),
+    anchor AS (
+      SELECT MAX(log_date) AS max_date
+      FROM daily_all
+    ),
+    recent_bounds AS (
       SELECT
         (max_date - (${safeWindowDays - 1}::INT))::DATE AS start_date,
         max_date AS end_date
       FROM anchor
       WHERE max_date IS NOT NULL
     ),
-    calendar_days AS (
-      SELECT generate_series(b.start_date, b.end_date, INTERVAL '1 day')::DATE AS log_date
-      FROM bounds b
+    recent_activity AS (
+      SELECT COUNT(DISTINCT da.log_date)::INT AS recent_active_days
+      FROM daily_all da
+      CROSS JOIN recent_bounds rb
+      WHERE da.log_date >= rb.start_date
+        AND da.log_date <= rb.end_date
     ),
-    daily_raw AS (
-      SELECT
-        il.ingredient_id,
-        (il.timestamp AT TIME ZONE 'Asia/Jakarta')::DATE AS log_date,
-        SUM(GREATEST(-il.qty_change, 0))::NUMERIC AS daily_qty
-      FROM inventory_logs il
-      LEFT JOIN orders o ON o.order_id = il.reference_order_id
-      CROSS JOIN bounds b
-      WHERE il.mutation_type IN ('DEDUCT', 'WASTE')
-        AND (il.mutation_type <> 'DEDUCT' OR o.order_id IS NULL OR o.status <> 'CANCELLED')
-        AND (il.timestamp AT TIME ZONE 'Asia/Jakarta')::DATE >= b.start_date
-        AND (il.timestamp AT TIME ZONE 'Asia/Jakarta')::DATE <= b.end_date
-      GROUP BY il.ingredient_id, (il.timestamp AT TIME ZONE 'Asia/Jakarta')::DATE
+    calendar_days AS (
+      SELECT generate_series(rb.start_date, rb.end_date, INTERVAL '1 day')::DATE AS log_date
+      FROM recent_bounds rb
+    ),
+    recent_active_dates AS (
+      SELECT DISTINCT log_date
+      FROM daily_all
+      ORDER BY log_date DESC
+      LIMIT ${safeWindowDays}
+    ),
+    selected_days AS (
+      SELECT c.log_date
+      FROM calendar_days c
+      CROSS JOIN recent_activity ra
+      WHERE ra.recent_active_days >= ${minDenseDays}
+      UNION ALL
+      SELECT rad.log_date
+      FROM recent_active_dates rad
+      CROSS JOIN recent_activity ra
+      WHERE ra.recent_active_days < ${minDenseDays}
     ),
     outlet_activity AS (
-      SELECT COUNT(DISTINCT log_date)::INT AS active_days
-      FROM daily_raw
+      SELECT COUNT(*)::INT AS selected_day_count
+      FROM selected_days
     ),
     grid AS (
       SELECT
         i.ingredient_id,
-        c.log_date,
-        COALESCE(dr.daily_qty, 0)::FLOAT AS daily_qty
+        sd.log_date,
+        COALESCE(da.daily_qty, 0)::FLOAT AS daily_qty
       FROM ingredients i
-      CROSS JOIN calendar_days c
-      LEFT JOIN daily_raw dr
-        ON dr.ingredient_id = i.ingredient_id
-       AND dr.log_date = c.log_date
+      CROSS JOIN selected_days sd
+      LEFT JOIN daily_all da
+        ON da.ingredient_id = i.ingredient_id
+       AND da.log_date = sd.log_date
     )
     SELECT
       g.ingredient_id,
@@ -87,7 +117,7 @@ export async function getIngredientDailyUsageStats(
       COALESCE(STDDEV_POP(g.daily_qty), 0)::FLOAT AS stddev_daily,
       COALESCE(SUM(g.daily_qty), 0)::FLOAT AS total_usage,
       COUNT(*)::INT AS window_days,
-      COALESCE(MAX(oa.active_days), 0)::INT AS active_days
+      COALESCE(MAX(oa.selected_day_count), 0)::INT AS active_days
     FROM grid g
     CROSS JOIN outlet_activity oa
     GROUP BY g.ingredient_id
@@ -99,8 +129,8 @@ export async function getIngredientDailyUsageStats(
     const std = Number(row.stddev_daily);
     const total = Number(row.total_usage);
     const activeDays = Number(row.active_days ?? 0);
-    // Avoid ~96% collapse when a single live order follows a >28-day gap after seeded data:
-    // if fewer than 3 distinct active days exist in the 28-day window, blend/fallback to baseline.
+    // For brand-new databases with fewer than 3 total operational days, blend with baseline
+    // so untouched baseline ingredients do not show zero demand.
     let avg = Number.isFinite(rawAvg) && rawAvg >= 0 ? rawAvg : 0;
     if (activeDays > 0 && activeDays < 3) {
       const baseline = BASELINE_DAILY_USAGE_BY_INGREDIENT[row.ingredient_id];
@@ -126,8 +156,11 @@ export async function getDailyUsageMap(): Promise<Record<string, number>> {
   const stats = await getIngredientDailyUsageStats();
   const map: Record<string, number> = { ...BASELINE_DAILY_USAGE_BY_INGREDIENT };
   for (const [ingredientId, stat] of stats.entries()) {
-    if (stat.totalUsageInWindow > 0) {
-      map[ingredientId] = Number(stat.avgDailyUsage.toFixed(1));
+    if (stat.avgDailyUsage > 0) {
+      map[ingredientId] =
+        stat.avgDailyUsage >= 1
+          ? Number(stat.avgDailyUsage.toFixed(1))
+          : Number(stat.avgDailyUsage.toFixed(3));
     }
   }
   return map;

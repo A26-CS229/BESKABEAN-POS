@@ -1162,4 +1162,86 @@ describe("Measurable Drink Modifiers (BOM-Accurate Checkout & Void)", () => {
       mockState.createdOrders.find((o) => o.id === "ORD-RESERVED-01")?.status
     ).toBe(OrderStatus.PAID_RESERVED);
   });
+
+  it("scales bottled 500ml extra_shot surcharge to +Rp 10.000 (positive incremental margin) and avoids treating non-sweet flavor as sweetener", () => {
+    const ingMap = new Map<string, ModifierIngredientMeta>([
+      ["ING01", { id: "ING01", name: "Espresso Blend Beska", category: "coffee", unit: "gr" }],
+      ["ING02", { id: "ING02", name: "Susu UHT", category: "dairy", unit: "ml" }],
+      ["ING05", { id: "ING05", name: "SKM", category: "dairy", unit: "ml" }],
+      ["ING06", { id: "ING06", name: "Sirup Bolu Kojo", category: "flavor", unit: "ml" }],
+      ["ING10", { id: "ING10", name: "Botol 500ml", category: "packaging", unit: "pcs" }],
+      ["ING90", { id: "ING90", name: "Bubuk Kayu Manis", category: "flavor", unit: "gr" }],
+    ]);
+
+    const bottleMenu = {
+      name: "Kopi Susu Beska 500ml",
+      category: "Signature Coffee",
+      recipe: [
+        { ingredientId: "ING01", amount: 45 },
+        { ingredientId: "ING02", amount: 300 },
+        { ingredientId: "ING05", amount: 40 },
+        { ingredientId: "ING10", amount: 1 },
+      ],
+    };
+
+    const extraShotDelta = computeModifierPriceDelta(bottleMenu, ingMap, {
+      coffee: "extra_shot",
+    });
+    expect(extraShotDelta).toBe(10000);
+    // Incremental HPP = 22.5gr * 233.2 = 5247 -> gross profit delta = +4753, Online Delivery net delta = +2753
+    expect(extraShotDelta - 5247).toBeGreaterThan(0);
+    expect(extraShotDelta * 0.8 - 5247).toBeGreaterThan(0);
+
+    // Sirup Bolu Kojo (flavor + "Sirup" in name) still scales with sweetness, while non-sweet flavor powder does not
+    const spicedLatte = {
+      name: "Cinnamon Latte",
+      category: "Signature Coffee",
+      recipe: [
+        { ingredientId: "ING01", amount: 18 },
+        { ingredientId: "ING06", amount: 15 },
+        { ingredientId: "ING90", amount: 3 },
+      ],
+    };
+    expect(computeModifiedRecipe(spicedLatte, ingMap, { sweetness: "none" })).toEqual([
+      { ingredientId: "ING01", amount: 18 },
+      { ingredientId: "ING90", amount: 3 },
+    ]);
+  });
+
+  it("maps transient Supabase/Prisma connection and pool timeout errors to 503 DATABASE_UNAVAILABLE", () => {
+    for (const code of ["P1001", "P2024", "P2028"]) {
+      const mapped = mapUnknownError({ code });
+      expect(mapped.code).toBe("DATABASE_UNAVAILABLE");
+      expect(mapped.status).toBe(503);
+    }
+
+    const poolTimeout = mapUnknownError(
+      new Error("timeout exceeded when trying to connect")
+    );
+    expect(poolTimeout.code).toBe("DATABASE_UNAVAILABLE");
+    expect(poolTimeout.status).toBe(503);
+  });
+
+  it("does not collide two distinct 128-char Idempotency-Key values sharing a 100-char prefix", async () => {
+    const prefix = "k".repeat(105);
+    const keyA = `${prefix}-A`;
+    const keyB = `${prefix}-B`;
+
+    const first = await createOrderWithBomDeduction({
+      items: [{ menuItemId: "MN01", quantity: 1 }],
+      paymentMethod: "qris",
+      discountAmount: 0,
+      idempotencyKey: keyA,
+    });
+    const second = await createOrderWithBomDeduction({
+      items: [{ menuItemId: "MN01", quantity: 1 }],
+      paymentMethod: "qris",
+      discountAmount: 0,
+      idempotencyKey: keyB,
+    });
+
+    expect(first.idempotentReplay).toBe(false);
+    expect(second.idempotentReplay).toBe(false);
+    expect(second.order.id).not.toBe(first.order.id);
+  });
 });

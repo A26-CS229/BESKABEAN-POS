@@ -82,10 +82,12 @@ export const POST = withErrorHandler(
 
       await tx.recipe.deleteMany({
         where: {
-          OR: [
-            { menuId: { notIn: baselineMenuIds } },
-            { ingredientId: { notIn: baselineIngIds } },
-          ],
+          NOT: {
+            OR: BASELINE_RECIPES.map((r) => ({
+              menuId: r.menuId,
+              ingredientId: r.ingredientId,
+            })),
+          },
         },
       });
       await tx.menu.deleteMany({
@@ -170,7 +172,7 @@ export const POST = withErrorHandler(
           },
         });
       }
-    });
+    }, { maxWait: 10_000, timeout: 30_000 });
 
     return ok({ message: "Data simulasi berhasil direset ke baseline." });
   }

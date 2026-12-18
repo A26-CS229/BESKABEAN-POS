@@ -106,7 +106,6 @@ export function classifyModifierIngredientRole(
   if (!ingredient) return 'other';
   if (
     ingredient.category === 'sweetener' ||
-    ingredient.category === 'flavor' ||
     SWEETENER_NAME_PATTERN.test(ingredient.name)
   ) {
     return 'sweetener';
@@ -137,7 +136,8 @@ function buildRoleGroupSpec(
   key: 'sweetness' | 'coffee' | 'milk',
   label: string,
   options: readonly ModifierOptionDefinition[],
-  matchedItems: Array<{ amount: number; meta: ModifierIngredientMeta }>
+  matchedItems: Array<{ amount: number; meta: ModifierIngredientMeta }>,
+  priceScale = 1
 ): ModifierGroupSpec {
   const uniqueUnits = new Set(matchedItems.map((item) => item.meta.unit));
   const hasUniformUnit = uniqueUnits.size === 1;
@@ -155,6 +155,7 @@ function buildRoleGroupSpec(
     unit,
     options: options.map((opt) => ({
       ...opt,
+      priceDelta: opt.priceDelta * priceScale,
       targetAmount: baseAmount !== null ? round3(baseAmount * opt.multiplier) : null,
       unit,
     })),
@@ -187,24 +188,26 @@ export function getAvailableModifierGroups(
     }
   }
 
+  const bottled = isBottledDrink(menu, ingredientMap);
+  const priceScale = bottled ? 2 : 1;
   const groups: ModifierGroupSpec[] = [];
 
   if (sweetenerItems.length > 0) {
     groups.push(
-      buildRoleGroupSpec('sweetness', 'Tingkat Gula', SWEETNESS_OPTIONS, sweetenerItems)
+      buildRoleGroupSpec('sweetness', 'Tingkat Gula', SWEETNESS_OPTIONS, sweetenerItems, priceScale)
     );
   }
   if (coffeeItems.length > 0) {
     groups.push(
-      buildRoleGroupSpec('coffee', 'Takaran Kopi', COFFEE_OPTIONS, coffeeItems)
+      buildRoleGroupSpec('coffee', 'Takaran Kopi', COFFEE_OPTIONS, coffeeItems, priceScale)
     );
   }
   if (milkItems.length > 0) {
     groups.push(
-      buildRoleGroupSpec('milk', 'Takaran Susu', MILK_OPTIONS, milkItems)
+      buildRoleGroupSpec('milk', 'Takaran Susu', MILK_OPTIONS, milkItems, priceScale)
     );
   }
-  if (!isBottledDrink(menu, ingredientMap)) {
+  if (!bottled) {
     groups.push({
       key: 'ice',
       label: 'Takaran Es',
@@ -355,23 +358,17 @@ export function computeModifierPriceDelta(
   const norm = normalizeModifiers(modifiers);
   if (!norm) return 0;
 
-  const applicableKeys = new Set(
-    getAvailableModifierGroups(menu, ingredientMap).map((g) => g.key)
-  );
-  if (applicableKeys.size === 0) return 0;
+  const groups = getAvailableModifierGroups(menu, ingredientMap);
+  if (groups.length === 0) return 0;
 
   let delta = 0;
-  if (norm.sweetness && applicableKeys.has('sweetness')) {
-    delta += SWEETNESS_MAP.get(norm.sweetness)?.priceDelta ?? 0;
-  }
-  if (norm.coffee && applicableKeys.has('coffee')) {
-    delta += COFFEE_MAP.get(norm.coffee)?.priceDelta ?? 0;
-  }
-  if (norm.milk && applicableKeys.has('milk')) {
-    delta += MILK_MAP.get(norm.milk)?.priceDelta ?? 0;
-  }
-  if (norm.ice && applicableKeys.has('ice')) {
-    delta += ICE_MAP.get(norm.ice)?.priceDelta ?? 0;
+  for (const group of groups) {
+    const selected = norm[group.key];
+    if (!selected) continue;
+    const matched = group.options.find((opt) => opt.value === selected);
+    if (matched) {
+      delta += matched.priceDelta;
+    }
   }
   return delta;
 }

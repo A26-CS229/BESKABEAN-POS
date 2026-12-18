@@ -35,7 +35,7 @@ export const GET = withErrorHandler("GET /api/orders", async (req: Request) => {
               ? { gte: new Date(`${query.from}T00:00:00+07:00`) }
               : {}),
             ...(query.to
-              ? { lte: new Date(`${query.to}T23:59:59.999+07:00`) }
+              ? { lt: new Date(new Date(`${query.to}T00:00:00+07:00`).getTime() + 86_400_000) }
               : {}),
           },
         }

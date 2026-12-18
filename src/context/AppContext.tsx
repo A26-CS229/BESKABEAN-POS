@@ -115,7 +115,7 @@ interface AppContextType {
   addIngredient: (data: Omit<Ingredient, 'id'>) => Promise<void>;
   updateIngredient: (id: string, data: Partial<Ingredient>) => Promise<void>;
   deleteIngredient: (id: string) => Promise<void>;
-  restockIngredient: (id: string, additionalQty: number) => Promise<void>;
+  restockIngredient: (id: string, additionalQty: number, unitCost?: number) => Promise<void>;
   addMenuItem: (data: Omit<MenuItem, 'id'>) => Promise<void>;
   updateMenuItem: (id: string, data: Partial<MenuItem>) => Promise<void>;
   deleteMenuItem: (id: string) => Promise<void>;
@@ -543,14 +543,22 @@ export function AppProvider({ children }: { children: ReactNode }) {
       if (data.ingredients) {
         setIngredients(data.ingredients);
       }
-      if (data.order && !data.idempotentReplay) {
-        setOrders((prev) => [data.order, ...prev].slice(0, 50));
-        setDashboardStats((prev) => ({
-          totalRevenue: prev.totalRevenue + data.order.totalAmount,
-          totalHPP: prev.totalHPP + data.order.totalHPP,
-          completedOrdersCount: prev.completedOrdersCount + 1,
-          totalOrdersCount: prev.totalOrdersCount + 1,
-        }));
+      if (data.order) {
+        const incomingOrder: Order = data.order;
+        const alreadyTracked = orders.some((o) => o.id === incomingOrder.id);
+        if (!alreadyTracked) {
+          setOrders((prev) =>
+            prev.some((o) => o.id === incomingOrder.id)
+              ? prev
+              : [incomingOrder, ...prev].slice(0, 50)
+          );
+          setDashboardStats((prev) => ({
+            totalRevenue: prev.totalRevenue + incomingOrder.totalAmount,
+            totalHPP: prev.totalHPP + incomingOrder.totalHPP,
+            completedOrdersCount: prev.completedOrdersCount + 1,
+            totalOrdersCount: prev.totalOrdersCount + 1,
+          }));
+        }
       }
       clearCart();
       if (currentUser && canViewForecast(currentUser.role)) {
@@ -583,7 +591,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     const existingOrder = orders.find((o) => o.id === orderId);
     const wasCompleted = existingOrder
       ? (existingOrder.status ?? 'COMPLETED') === 'COMPLETED'
-      : false;
+      : true;
     const trimmedReason = reason?.trim();
 
     try {
@@ -717,12 +725,17 @@ export function AppProvider({ children }: { children: ReactNode }) {
     void refreshForecasts(false);
   };
 
-  const restockIngredient = async (id: string, additionalQty: number) => {
+  const restockIngredient = async (
+    id: string,
+    additionalQty: number,
+    unitCost?: number
+  ) => {
     const res = await fetch(`/api/ingredients/${id}/restock`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         amount: additionalQty,
+        ...(unitCost !== undefined ? { unitCost } : {}),
         performedBy: currentUser?.fullName,
       }),
     });

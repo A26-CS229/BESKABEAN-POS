@@ -176,10 +176,13 @@ export function DonutChart({
   dark = false,
   compactCenter = false,
 }: DonutChartProps) {
-  const radius = (size - strokeWidth - 10) / 2;
+  const radius = Math.max(1, (size - strokeWidth - 10) / 2);
   const circumference = 2 * Math.PI * radius;
-  const total = slices.reduce((sum, s) => sum + Math.max(0, s.value), 0);
-  const nonZeroCount = slices.filter((s) => s.value > 0).length;
+  const total = slices.reduce(
+    (sum, s) => sum + Math.max(0, Number.isFinite(s.value) ? s.value : 0),
+    0
+  );
+  const nonZeroCount = slices.filter((s) => Number.isFinite(s.value) && s.value > 0).length;
   const isInteractive = Boolean(onSelectSlice || onHoverChange);
 
   let cumulativeFraction = 0;
@@ -208,17 +211,19 @@ export function DonutChart({
 
         {total > 0 &&
           slices.map((slice) => {
-            const fraction = Math.max(0, slice.value) / total;
+            const safeVal = Number.isFinite(slice.value) ? Math.max(0, slice.value) : 0;
+            const fraction = safeVal / total;
             if (fraction <= 0) return null;
 
             const rawLen = fraction * circumference;
             const gap = nonZeroCount > 1 ? 2.5 : 0;
-            const dashLen = Math.max(3, rawLen - gap);
+            const dashLen = nonZeroCount === 1 ? circumference : Math.max(2, rawLen - gap);
             const dashOffset = -cumulativeFraction * circumference;
             cumulativeFraction += fraction;
 
             const isActive = activeId === slice.id;
             const isDimmed = activeId !== null && activeId !== slice.id;
+            const safeSharePct = Number.isFinite(slice.sharePct) ? slice.sharePct : 0;
 
             return (
               <circle
@@ -234,7 +239,8 @@ export function DonutChart({
                 strokeLinecap="butt"
                 tabIndex={isInteractive ? 0 : undefined}
                 role={onSelectSlice ? 'button' : isInteractive ? 'img' : undefined}
-                aria-label={`${slice.label}: ${slice.formattedValue} (${slice.sharePct.toFixed(1)}%)`}
+                aria-pressed={onSelectSlice ? isActive : undefined}
+                aria-label={`${slice.label}: ${slice.formattedValue} (${safeSharePct.toFixed(1)}%)`}
                 className={`transition-all duration-200 motion-reduce:transition-none focus-visible:outline-2 ${
                   dark ? 'focus-visible:outline-amber-200' : 'focus-visible:outline-stone-900'
                 } ${isInteractive ? 'cursor-pointer' : ''} ${

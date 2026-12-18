@@ -196,7 +196,7 @@ test.describe("POS Checkout, Idempotency & Core Operational Flows", () => {
       if (msg.type() === "error") consoleErrors.push(msg.text());
     });
 
-    await loginAs(page, "developer", process.env.SEED_DEVELOPER_PASSWORD ?? "developer123");
+    await loginAs(page, "developer", process.env.SEED_DEVELOPER_PASSWORD ?? "dev123");
 
     // 1. Snapshot stock before order
     type BootstrapPayload = {

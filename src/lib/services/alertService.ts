@@ -32,13 +32,26 @@ export async function getActiveAlerts(options?: {
     const available = ing.availableStock ?? ing.stock;
     const status = computeIngredientStatus(available, ing.minStock);
     const isEmergency = ing.minStock > 0 && available <= ing.minStock * 0.65;
+    const leadTime = Math.max(1, row.supplierLeadTimeDays);
     const forecast = forecastMap.get(ing.id);
-    const isForecastCritical =
+    const hasDepletionEstimate =
       forecast?.daysUntilDepleted !== null &&
       forecast?.daysUntilDepleted !== undefined &&
-      forecast.daysUntilDepleted <= row.supplierLeadTimeDays;
+      Number.isFinite(forecast.daysUntilDepleted);
+    const isForecastCritical =
+      (hasDepletionEstimate && forecast!.daysUntilDepleted! <= leadTime) ||
+      (includeForecast && forecast?.urgency === "critical" && status === "AMAN");
+    const isForecastWarning =
+      includeForecast &&
+      !isForecastCritical &&
+      forecast?.urgency === "warning";
 
-    if (status === "HABIS" || status === "MENIPIS" || isForecastCritical) {
+    if (
+      status === "HABIS" ||
+      status === "MENIPIS" ||
+      isForecastCritical ||
+      isForecastWarning
+    ) {
       const reasons: string[] = [];
       if (status === "HABIS") {
         reasons.push("Stok bahan baku habis.");
@@ -49,9 +62,21 @@ export async function getActiveAlerts(options?: {
       }
 
       if (isForecastCritical && forecast) {
-        reasons.push(
-          `Estimasi habis ~${forecast.daysUntilDepleted} hari (≤ lead time pemasok ${row.supplierLeadTimeDays} hari).`
-        );
+        if (hasDepletionEstimate) {
+          reasons.push(
+            `Estimasi habis ~${forecast.daysUntilDepleted} hari (≤ lead time pemasok ${leadTime} hari).`
+          );
+        } else if (reasons.length === 0) {
+          reasons.push("Prediksi stok menandai bahan baku dalam status kritis.");
+        }
+      } else if (isForecastWarning && forecast) {
+        if (hasDepletionEstimate) {
+          reasons.push(
+            `Estimasi habis ~${forecast.daysUntilDepleted} hari (mendekati lead time pemasok ${leadTime} hari).`
+          );
+        } else {
+          reasons.push("Prediksi stok menandai bahan baku perlu dijadwalkan ulang.");
+        }
       }
 
       alerts.push({
@@ -80,6 +105,16 @@ export async function getActiveAlerts(options?: {
   alerts.sort((a, b) => {
     if (a.severity !== b.severity) {
       return a.severity === "critical" ? -1 : 1;
+    }
+    const ratioA = a.minStock > 0 ? a.availableStock / a.minStock : Number.POSITIVE_INFINITY;
+    const ratioB = b.minStock > 0 ? b.availableStock / b.minStock : Number.POSITIVE_INFINITY;
+    if (ratioA !== ratioB) {
+      return ratioA - ratioB;
+    }
+    const daysA = a.daysUntilDepleted ?? Number.POSITIVE_INFINITY;
+    const daysB = b.daysUntilDepleted ?? Number.POSITIVE_INFINITY;
+    if (daysA !== daysB) {
+      return daysA - daysB;
     }
     return a.availableStock - b.availableStock;
   });

@@ -13,7 +13,11 @@ async function checkDatabase(): Promise<ServiceHealthStatus> {
   try {
     await prisma.$queryRaw`SELECT 1`;
     return { status: "up", latencyMs: Date.now() - startedAt };
-  } catch {
+  } catch (err) {
+    console.error(
+      "[health] PostgreSQL check failed:",
+      err instanceof Error ? err.message : String(err)
+    );
     return {
       status: "down",
       latencyMs: Date.now() - startedAt,

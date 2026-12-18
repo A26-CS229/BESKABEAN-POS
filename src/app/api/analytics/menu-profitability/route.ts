@@ -22,7 +22,9 @@ interface MenuProfitabilityRow {
 
 const r2 = (v: unknown): number => {
   const n = Number(v);
-  return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
+  if (!Number.isFinite(n)) return 0;
+  const rounded = Math.round(n * 100) / 100;
+  return Object.is(rounded, -0) ? 0 : rounded;
 };
 
 function normalizeSemester(raw?: string): string | null {
@@ -44,14 +46,41 @@ export const GET = withErrorHandler(
     );
     const semesterFilter = normalizeSemester(query.semester);
 
-    const viewFilters: Prisma.Sql[] = [Prisma.sql`1 = 1`];
+    const orderFilters: Prisma.Sql[] = [Prisma.sql`o.status = 'COMPLETED'`];
     if (query.year !== undefined) {
-      viewFilters.push(Prisma.sql`year = ${query.year}`);
+      if (query.year >= 2000 && query.year <= 2100) {
+        const startMonth = semesterFilter === "H2 (Jul-Des)" ? "07" : "01";
+        const endYear = semesterFilter === "H1 (Jan-Jun)" ? query.year : query.year + 1;
+        const endMonth = semesterFilter === "H1 (Jan-Jun)" ? "07" : "01";
+        const startTs = new Date(`${query.year}-${startMonth}-01T00:00:00+07:00`);
+        const endExclusiveTs = new Date(`${endYear}-${endMonth}-01T00:00:00+07:00`);
+        orderFilters.push(
+          Prisma.sql`o.created_at >= ${startTs} AND o.created_at < ${endExclusiveTs}`
+        );
+      } else {
+        orderFilters.push(
+          Prisma.sql`EXTRACT(YEAR FROM (o.created_at AT TIME ZONE 'Asia/Jakarta'))::INT = ${query.year}`
+        );
+        if (semesterFilter === "H1 (Jan-Jun)") {
+          orderFilters.push(
+            Prisma.sql`EXTRACT(MONTH FROM (o.created_at AT TIME ZONE 'Asia/Jakarta')) <= 6`
+          );
+        } else if (semesterFilter === "H2 (Jul-Des)") {
+          orderFilters.push(
+            Prisma.sql`EXTRACT(MONTH FROM (o.created_at AT TIME ZONE 'Asia/Jakarta')) >= 7`
+          );
+        }
+      }
+    } else if (semesterFilter === "H1 (Jan-Jun)") {
+      orderFilters.push(
+        Prisma.sql`EXTRACT(MONTH FROM (o.created_at AT TIME ZONE 'Asia/Jakarta')) <= 6`
+      );
+    } else if (semesterFilter === "H2 (Jul-Des)") {
+      orderFilters.push(
+        Prisma.sql`EXTRACT(MONTH FROM (o.created_at AT TIME ZONE 'Asia/Jakarta')) >= 7`
+      );
     }
-    if (semesterFilter) {
-      viewFilters.push(Prisma.sql`semester = ${semesterFilter}`);
-    }
-    const whereSql = Prisma.join(viewFilters, " AND ");
+    const orderWhereSql = Prisma.join(orderFilters, " AND ");
 
     // Always compute from immutable checkout snapshots (`order_items.hpp_per_unit`) so
     // subsequent recipe edits never rewrite historical HPP, and divide net margin by net revenue.
@@ -75,7 +104,7 @@ export const GET = withErrorHandler(
           SUM(oi.subtotal) AS order_gross_revenue
         FROM orders o
         INNER JOIN order_items oi ON oi.order_id = o.order_id
-        WHERE o.status = 'COMPLETED'
+        WHERE ${orderWhereSql}
         GROUP BY o.order_id, o.order_channel, o.discount_amount, o.created_at
       ),
       item_enriched AS (
@@ -89,39 +118,37 @@ export const GET = withErrorHandler(
           oi.subtotal,
           GREATEST(
             0,
-            oi.subtotal - (ot.discount_amount * (oi.subtotal / NULLIF(ot.order_gross_revenue, 0)))
+            oi.subtotal - COALESCE(ot.discount_amount * (oi.subtotal / NULLIF(ot.order_gross_revenue, 0)), 0)
           ) AS item_net_revenue,
           (oi.qty * oi.hpp_per_unit) AS item_hpp_teoritis,
           (
-            oi.subtotal
+            GREATEST(
+              0,
+              oi.subtotal - COALESCE(ot.discount_amount * (oi.subtotal / NULLIF(ot.order_gross_revenue, 0)), 0)
+            )
             - (oi.qty * oi.hpp_per_unit)
-            - (ot.discount_amount * (oi.subtotal / NULLIF(ot.order_gross_revenue, 0)))
-            - (ot.packaging_extra_cost * (oi.subtotal / NULLIF(ot.order_gross_revenue, 0)))
+            - COALESCE(ot.packaging_extra_cost * (oi.subtotal / NULLIF(ot.order_gross_revenue, 0)), 0)
             - CASE WHEN ot.order_channel = 'Online Delivery' THEN oi.subtotal * 0.20 ELSE 0 END
           ) AS item_net_margin
         FROM order_items oi
         INNER JOIN order_totals ot ON ot.order_id = oi.order_id
         LEFT JOIN menus m ON m.menu_id = oi.menu_id
-      ),
-      grouped AS (
-        SELECT
-          ie.year,
-          ie.menu_id,
-          ie.menu_name,
-          ie.category,
-          ie.semester,
-          SUM(ie.qty)::INT AS qty_sold,
-          ROUND(SUM(ie.subtotal), 2)::FLOAT AS gross_revenue,
-          ROUND(SUM(ie.item_hpp_teoritis), 2)::FLOAT AS total_hpp_teoritis,
-          ROUND(SUM(ie.item_net_margin), 2)::FLOAT AS total_net_margin,
-          ROUND(SUM(ie.item_hpp_teoritis) / NULLIF(SUM(ie.qty), 0), 2)::FLOAT AS avg_hpp_per_unit,
-          ROUND((SUM(ie.item_net_revenue) - SUM(ie.item_hpp_teoritis)) / NULLIF(SUM(ie.item_net_revenue), 0) * 100, 2)::FLOAT AS gross_margin_pct,
-          ROUND(SUM(ie.item_net_margin) / NULLIF(SUM(ie.item_net_revenue), 0) * 100, 2)::FLOAT AS net_margin_pct
-        FROM item_enriched ie
-        GROUP BY ie.year, ie.menu_id, ie.menu_name, ie.category, ie.semester
       )
-      SELECT * FROM grouped
-      WHERE ${whereSql}
+      SELECT
+        ie.year,
+        ie.menu_id,
+        MAX(ie.menu_name) AS menu_name,
+        MAX(ie.category) AS category,
+        ie.semester,
+        SUM(ie.qty)::INT AS qty_sold,
+        ROUND(SUM(ie.subtotal), 2)::FLOAT AS gross_revenue,
+        ROUND(SUM(ie.item_hpp_teoritis), 2)::FLOAT AS total_hpp_teoritis,
+        ROUND(SUM(ie.item_net_margin), 2)::FLOAT AS total_net_margin,
+        ROUND(SUM(ie.item_hpp_teoritis) / NULLIF(SUM(ie.qty), 0), 2)::FLOAT AS avg_hpp_per_unit,
+        ROUND((SUM(ie.item_net_revenue) - SUM(ie.item_hpp_teoritis)) / NULLIF(SUM(ie.item_net_revenue), 0) * 100, 2)::FLOAT AS gross_margin_pct,
+        ROUND(SUM(ie.item_net_margin) / NULLIF(SUM(ie.item_net_revenue), 0) * 100, 2)::FLOAT AS net_margin_pct
+      FROM item_enriched ie
+      GROUP BY ie.year, ie.menu_id, ie.semester
       ORDER BY year DESC, semester ASC, gross_revenue DESC
     `;
 

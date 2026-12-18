@@ -138,7 +138,12 @@ export async function createOrderWithBomDeduction(
         where: {
           OR: [
             { idempotencyKey: normalizedIdempotencyKey },
-            { notes: { contains: idempotencyMarker } },
+            {
+              AND: [
+                { idempotencyKey: null },
+                { notes: { contains: idempotencyMarker } },
+              ],
+            },
           ],
         },
         include: { items: true },

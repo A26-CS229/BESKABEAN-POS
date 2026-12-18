@@ -86,6 +86,25 @@ function parseCsvLines(csvText: string): ParsedCsvRow[] {
   return rows;
 }
 
+const MAX_CSV_BYTES = 1_048_576;
+
+function parseImportChannel(
+  raw: string
+): "Dine-in" | "Takeaway" | "Online Delivery" | null {
+  const normalized = raw.trim().toLowerCase();
+  if (!normalized) return "Dine-in";
+  if (normalized === "dine in" || normalized === "dine-in" || normalized === "dine_in") {
+    return "Dine-in";
+  }
+  if (normalized === "take away" || normalized === "takeaway" || normalized === "take_away") {
+    return "Takeaway";
+  }
+  if (normalized === "online delivery" || normalized === "online_delivery") {
+    return "Online Delivery";
+  }
+  return null;
+}
+
 async function extractCsvContent(req: Request): Promise<string> {
   const contentType = req.headers.get("content-type")?.toLowerCase() ?? "";
 
@@ -96,6 +115,13 @@ async function extractCsvContent(req: Request): Promise<string> {
       throw new AppError(
         "VALIDATION_ERROR",
         "Field multipart 'file' berisi file CSV wajib dikirim.",
+        400
+      );
+    }
+    if (file.size > MAX_CSV_BYTES) {
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "Ukuran file CSV maksimal 1 MB.",
         400
       );
     }
@@ -117,10 +143,25 @@ async function extractCsvContent(req: Request): Promise<string> {
         400
       );
     }
+    if (Buffer.byteLength(csv, "utf8") > MAX_CSV_BYTES) {
+      throw new AppError(
+        "VALIDATION_ERROR",
+        "Ukuran file CSV maksimal 1 MB.",
+        400
+      );
+    }
     return csv;
   }
 
-  return req.text();
+  const rawText = await req.text();
+  if (Buffer.byteLength(rawText, "utf8") > MAX_CSV_BYTES) {
+    throw new AppError(
+      "VALIDATION_ERROR",
+      "Ukuran file CSV maksimal 1 MB.",
+      400
+    );
+  }
+  return rawText;
 }
 
 export const POST = withErrorHandler(
@@ -163,6 +204,7 @@ export const POST = withErrorHandler(
       const isStrictInt = /^\d+$/.test(row.qtyRaw);
       const qty = isStrictInt ? Number.parseInt(row.qtyRaw, 10) : Number.NaN;
       const payment = normalizePaymentMethod(row.paymentMethod);
+      const parsedChannel = parseImportChannel(row.channel);
 
       if (!isoDateSchema.safeParse(row.date).success) {
         failed++;
@@ -203,13 +245,23 @@ export const POST = withErrorHandler(
         });
         continue;
       }
+      if (!parsedChannel) {
+        failed++;
+        results.push({
+          rowNumber: row.rowNumber,
+          status: "failed",
+          menuId: row.menuId,
+          error: `Channel '${row.channel}' tidak dikenali. Gunakan Dine-in, Takeaway, atau Online Delivery.`,
+        });
+        continue;
+      }
 
       try {
         const orderRes = await createOrderWithBomDeduction({
           items: [{ menuItemId: row.menuId, quantity: qty }],
           paymentMethod: payment,
           cashierName: `${user.fullName} (CSV Import)`,
-          orderChannelInput: row.channel,
+          orderChannelInput: parsedChannel,
           discountAmount: 0,
           notes: `Imported CSV row #${row.rowNumber}`,
           idempotencyKey: `${batchKey}-r${row.rowNumber}`,

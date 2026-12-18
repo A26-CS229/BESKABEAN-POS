@@ -23,12 +23,16 @@ interface DailyUsageRawRow {
 
 const r2 = (v: unknown): number => {
   const n = Number(v);
-  return Number.isFinite(n) ? Math.round(n * 100) / 100 : 0;
+  if (!Number.isFinite(n)) return 0;
+  const rounded = Math.round(n * 100) / 100;
+  return Object.is(rounded, -0) ? 0 : rounded;
 };
 
 const r3 = (v: unknown): number => {
   const n = Number(v);
-  return Number.isFinite(n) ? Math.round(n * 1000) / 1000 : 0;
+  if (!Number.isFinite(n)) return 0;
+  const rounded = Math.round(n * 1000) / 1000;
+  return Object.is(rounded, -0) ? 0 : rounded;
 };
 
 export const GET = withErrorHandler(
@@ -65,8 +69,8 @@ export const GET = withErrorHandler(
       filters.push(Prisma.sql`il.timestamp >= ${startTs}`);
     }
     if (query.to) {
-      const endTs = new Date(`${query.to}T23:59:59.999+07:00`);
-      filters.push(Prisma.sql`il.timestamp <= ${endTs}`);
+      const nextDay = new Date(new Date(`${query.to}T00:00:00+07:00`).getTime() + 86_400_000);
+      filters.push(Prisma.sql`il.timestamp < ${nextDay}`);
     }
 
     const whereClause = Prisma.join(filters, " AND ");

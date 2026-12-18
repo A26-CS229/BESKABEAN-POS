@@ -582,4 +582,45 @@ describe("Production Hardening & Financial Redaction Regression (BH-008 / BH-002
     expect(devBody.order.items[0].hppPerUnit).toBe(7127.6);
     expect(devBody.ingredients[0].costPerUnit).toBe(233.2);
   });
+
+  it("POST /api/auth/login blocks brute-force against the same username even when X-Forwarded-For rotates", async () => {
+    resetRateLimitBuckets();
+    authMockState.userCount = 1;
+    authMockState.userFindUnique = null;
+
+    const { POST } = await import("@/app/api/auth/login/route");
+
+    for (let i = 0; i < 20; i++) {
+      const res = await POST(
+        new Request("http://localhost/api/auth/login", {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-forwarded-for": `198.51.100.${i + 1}`,
+          },
+          body: JSON.stringify({ username: "owner", password: "wrong-password" }),
+        })
+      );
+      expect(res.status).toBe(401);
+    }
+
+    const blockedRes = await POST(
+      new Request("http://localhost/api/auth/login", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          "x-forwarded-for": "203.0.113.254",
+        },
+        body: JSON.stringify({ username: "owner", password: "wrong-password" }),
+      })
+    );
+    const blockedBody = (await blockedRes.json()) as {
+      success: boolean;
+      error: { code: string };
+    };
+    expect(blockedRes.status).toBe(429);
+    expect(blockedBody.success).toBe(false);
+    expect(blockedBody.error.code).toBe("RATE_LIMITED");
+    resetRateLimitBuckets();
+  });
 });

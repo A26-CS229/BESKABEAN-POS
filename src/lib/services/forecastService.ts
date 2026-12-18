@@ -41,6 +41,16 @@ function parseOptionalDateOnly(value?: string | null): Date | null {
   return Number.isNaN(parsed.getTime()) ? null : parsed;
 }
 
+function sanitizeDecimal10_2(value: number | null): number | null {
+  if (value === null || !Number.isFinite(value) || value < 0) return null;
+  return Number(Math.min(99_999_999.99, value).toFixed(2));
+}
+
+function sanitizeConfidence(value: number | null): number | null {
+  if (value === null || !Number.isFinite(value)) return null;
+  return Number(Math.min(1, Math.max(0, value)).toFixed(4));
+}
+
 async function persistForecastResults(
   items: AIForecastItem[],
   generatedAt: Date
@@ -55,11 +65,11 @@ async function persistForecastResults(
         modelVersion: item.modelVersion ?? "safety-stock-formula-v1",
         source: item.source === "ml" ? ForecastSource.ML : ForecastSource.FALLBACK,
         predictedDailyUsage: item.avgDailyUsage,
-        daysUntilDepleted: item.daysUntilDepleted,
+        daysUntilDepleted: sanitizeDecimal10_2(item.daysUntilDepleted),
         stockoutDate: parseOptionalDateOnly(item.stockoutDate),
         recommendedRestockQty: item.recommendedRestockQty,
         urgency: toPrismaUrgency(item.urgency),
-        confidence: item.confidenceScore,
+        confidence: sanitizeConfidence(item.confidenceScore),
       })),
     });
   } catch (err) {
@@ -133,17 +143,31 @@ export async function getStockForecasts(options?: {
   const ingredients = await prisma.ingredient.findMany({
     orderBy: { id: "asc" },
   });
-  const ingMap = new Map(ingredients.map((i) => [i.id, i]));
-  const ingredientIds = ingredients.map((i) => i.id);
   const now = new Date();
+
+  if (ingredients.length === 0) {
+    return {
+      forecasts: [],
+      meta: {
+        source: "fallback",
+        cached: false,
+        modelVersion: "safety-stock-formula-v1",
+        generatedAt: now.toISOString(),
+        aiServiceAvailable: false,
+        message: "Belum ada bahan baku yang terdaftar untuk diprediksi.",
+      },
+    };
+  }
+
+  const ingredientIds = ingredients.map((i) => i.id);
 
   const [cached, policy] = await Promise.all([
     loadLatestCachedForecasts(ingredientIds),
     readPolicyFile().catch((): ReplenishmentPolicyFile | null => null),
   ]);
+  const cachedByIng = new Map(cached.rows.map((r) => [r.ingredientId, r]));
   const hasFullCache =
     cached.rows.length === ingredients.length &&
-    ingredients.length > 0 &&
     cached.oldestGeneratedAt !== null &&
     cached.newestGeneratedAt !== null;
   const allCachedRowsAreMl =
@@ -158,13 +182,22 @@ export async function getStockForecasts(options?: {
   const mapCacheToItems = (): AIForecastItem[] => {
     const items: AIForecastItem[] = [];
     for (const ing of ingredients) {
-      const row = cached.rows.find((r) => r.ingredientId === ing.id);
+      const row = cachedByIng.get(ing.id);
       if (!row) continue;
       const available = Math.max(
         0,
         Number(ing.physicalStock) - Number(ing.reservedStock)
       );
-      const predictedDaily = Math.max(0, Number(row.predictedDailyUsage));
+      const rawPredicted = Number(row.predictedDailyUsage);
+      const predictedDaily = Number.isFinite(rawPredicted)
+        ? Math.max(0, rawPredicted)
+        : 0;
+      const rawConf =
+        row.confidence !== null && row.confidence !== undefined
+          ? Number(row.confidence)
+          : null;
+      const confidenceScore =
+        rawConf !== null && Number.isFinite(rawConf) ? rawConf : null;
       const proc = policy?.ingredient_procurement?.[ing.id];
       const recalculated = computeFallbackForecast({
         ingredientId: ing.id,
@@ -181,8 +214,7 @@ export async function getStockForecasts(options?: {
       });
       items.push({
         ...recalculated,
-        confidenceScore:
-          row.confidence !== null ? Number(row.confidence) : null,
+        confidenceScore,
         source: fromPrismaSource(row.source),
         modelVersion: row.modelVersion,
       });
@@ -240,34 +272,63 @@ export async function getStockForecasts(options?: {
         0,
         Number(ing.physicalStock) - Number(ing.reservedStock)
       );
+      const reorderPoint = Math.max(0, Number(ing.reorderPoint));
+      const stat = usageStats.get(ing.id);
+      const proc = policy?.ingredient_procurement?.[ing.id];
       const pred = predMap.get(ing.id);
       if (pred) {
+        const predictedDaily = Number.isFinite(pred.predicted_daily_usage)
+          ? Math.max(0, pred.predicted_daily_usage)
+          : 0;
+        const daysUntilDepleted =
+          pred.days_until_depleted !== null &&
+          Number.isFinite(pred.days_until_depleted)
+            ? Number(Math.max(0, pred.days_until_depleted).toFixed(1))
+            : null;
+        const effectiveUrgency: "safe" | "warning" | "critical" =
+          available <= 0 || available <= reorderPoint
+            ? "critical"
+            : pred.urgency;
+        let recommendedRestockQty =
+          effectiveUrgency === "safe"
+            ? 0
+            : Math.ceil(Math.max(0, pred.recommended_restock_qty));
+        if (effectiveUrgency !== "safe" && recommendedRestockQty <= 0) {
+          recommendedRestockQty = computeFallbackForecast({
+            ingredientId: ing.id,
+            ingredientName: ing.name,
+            unit: fromPrismaIngredientUnit(ing.unit),
+            availableStock: available,
+            reorderPoint,
+            supplierLeadTimeDays: ing.supplierLeadTimeDays,
+            avgDailyUsage: predictedDaily,
+            stdDevDailyUsage: stat?.stdDevDailyUsage ?? predictedDaily * 0.2,
+            moq: proc?.moq,
+            orderStep: proc?.order_step,
+            asOfDate: now,
+          }).recommendedRestockQty;
+        }
         return {
           ingredientId: ing.id,
           ingredientName: ing.name,
           currentStock: Number(available.toFixed(3)),
           unit: fromPrismaIngredientUnit(ing.unit),
-          avgDailyUsage: Number(pred.predicted_daily_usage.toFixed(1)),
-          daysUntilDepleted:
-            pred.days_until_depleted !== null
-              ? Number(pred.days_until_depleted.toFixed(1))
-              : null,
+          avgDailyUsage: Number(predictedDaily.toFixed(1)),
+          daysUntilDepleted,
           stockoutDate: pred.stockout_date ?? null,
-          recommendedRestockQty: Math.ceil(pred.recommended_restock_qty),
-          urgency: pred.urgency,
+          recommendedRestockQty,
+          urgency: effectiveUrgency,
           confidenceScore: pred.confidence ?? null,
           source: "ml",
           modelVersion: mlResult.data!.model_version,
         };
       }
-      const stat = usageStats.get(ing.id);
-      const proc = policy?.ingredient_procurement?.[ing.id];
       return computeFallbackForecast({
         ingredientId: ing.id,
         ingredientName: ing.name,
         unit: fromPrismaIngredientUnit(ing.unit),
         availableStock: available,
-        reorderPoint: Number(ing.reorderPoint),
+        reorderPoint,
         supplierLeadTimeDays: ing.supplierLeadTimeDays,
         avgDailyUsage: stat?.avgDailyUsage ?? 0,
         stdDevDailyUsage: stat?.stdDevDailyUsage ?? 0,
@@ -319,15 +380,14 @@ export async function getStockForecasts(options?: {
       Number(ing.physicalStock) - Number(ing.reservedStock)
     );
     const stat = usageStats.get(ing.id);
-    const existingIng = ingMap.get(ing.id)!;
-    const proc = policy?.ingredient_procurement?.[existingIng.id];
+    const proc = policy?.ingredient_procurement?.[ing.id];
     return computeFallbackForecast({
-      ingredientId: existingIng.id,
-      ingredientName: existingIng.name,
-      unit: fromPrismaIngredientUnit(existingIng.unit),
+      ingredientId: ing.id,
+      ingredientName: ing.name,
+      unit: fromPrismaIngredientUnit(ing.unit),
       availableStock: available,
-      reorderPoint: Number(existingIng.reorderPoint),
-      supplierLeadTimeDays: existingIng.supplierLeadTimeDays,
+      reorderPoint: Number(ing.reorderPoint),
+      supplierLeadTimeDays: ing.supplierLeadTimeDays,
       avgDailyUsage: stat?.avgDailyUsage ?? 0,
       stdDevDailyUsage: stat?.stdDevDailyUsage ?? 0,
       moq: proc?.moq,
@@ -356,7 +416,7 @@ export async function getStockForecasts(options?: {
       generatedAt: now.toISOString(),
       aiServiceAvailable: false,
       message:
-        "Layanan prediksi AI sedang tidak tersedia. Menampilkan estimasi rumus safety stock berbasis pemakaian 28 hari terakhir.",
+        "Layanan prediksi AI sedang tidak tersedia. Menampilkan estimasi rumus safety stock berbasis pemakaian 28 hari terakhir dan batas aman stok (ROP).",
     },
   };
 }

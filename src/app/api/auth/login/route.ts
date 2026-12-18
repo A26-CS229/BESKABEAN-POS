@@ -15,16 +15,28 @@ const LOGIN_RATE_LIMIT = {
   windowMs: 60_000,
 };
 
+const LOGIN_ACCOUNT_RATE_LIMIT = {
+  maxRequests: 20,
+  windowMs: 60_000,
+};
+
 export const POST = withErrorHandler(
   "POST /api/auth/login",
   async (req: Request) => {
     const body = await parseBody(loginSchema, req);
-    const rateKey = `login:${getClientIp(req)}:${body.username.trim().toLowerCase()}`;
+    const normalizedUsername = body.username.trim().toLowerCase();
+    const rateKey = `login:${getClientIp(req)}:${normalizedUsername}`;
+    const accountRateKey = `login:account:${normalizedUsername}`;
     const rateCheck = checkRateLimit(rateKey, LOGIN_RATE_LIMIT);
-    if (!rateCheck.allowed) {
+    const accountRateCheck = checkRateLimit(accountRateKey, LOGIN_ACCOUNT_RATE_LIMIT);
+    if (!rateCheck.allowed || !accountRateCheck.allowed) {
+      const retryAfter = Math.max(
+        rateCheck.retryAfterSeconds,
+        accountRateCheck.retryAfterSeconds
+      );
       throw new AppError(
         "RATE_LIMITED",
-        `Terlalu banyak percobaan login. Silakan coba lagi dalam ${rateCheck.retryAfterSeconds} detik.`,
+        `Terlalu banyak percobaan login. Silakan coba lagi dalam ${retryAfter} detik.`,
         429
       );
     }

@@ -588,6 +588,11 @@ export function buildHybridForecastResponse(
   const emergencyRatio = rules.emergency_rop_ratio_threshold ?? 0.65;
   const maxSlRatio = rules.max_shelf_life_coverage_ratio ?? 0.7;
   const wibTodayStr = new Date(Date.now() + 7 * 3600_000).toISOString().slice(0, 10);
+  const rawRefDate = artifact?.forecast_reference_date;
+  const refDateStr =
+    typeof rawRefDate === "string" && /^\d{4}-\d{2}-\d{2}$/.test(rawRefDate)
+      ? rawRefDate
+      : wibTodayStr;
 
   const items: HybridForecastItem[] = liveIngredients.map((ing) => {
     const art = artifactMap.get(ing.id);
@@ -603,38 +608,50 @@ export function buildHybridForecastResponse(
     const reviewDays = proc?.review_period_days ?? (ing.shelfLifeDays <= 30 ? 4 : 7);
     const maxCoverageDays = proc?.max_coverage_days ?? (ing.shelfLifeDays <= 30 ? 9 : 21);
 
-    const physicalStock = Number(ing.physicalStock);
-    const reservedStock = Number(ing.reservedStock);
+    const physicalStock = Number.isFinite(Number(ing.physicalStock)) ? Number(ing.physicalStock) : 0;
+    const reservedStock = Number.isFinite(Number(ing.reservedStock)) ? Number(ing.reservedStock) : 0;
     const availableStock = Math.max(0, Number((physicalStock - reservedStock).toFixed(2)));
-    const staticRop = Number(ing.reorderPoint);
-    const unitCost = Number(ing.unitCost);
-    const leadTimeDays = Math.max(1, ing.supplierLeadTimeDays);
-    const shelfLifeDays = Math.max(1, ing.shelfLifeDays);
+    const staticRop = Number.isFinite(Number(ing.reorderPoint)) ? Math.max(0, Number(ing.reorderPoint)) : 0;
+    const unitCost = Number.isFinite(Number(ing.unitCost)) ? Math.max(0, Number(ing.unitCost)) : 0;
+    const leadTimeDays = Number.isFinite(ing.supplierLeadTimeDays) ? Math.max(1, ing.supplierLeadTimeDays) : 1;
+    const shelfLifeDays = Number.isFinite(ing.shelfLifeDays) ? Math.max(1, ing.shelfLifeDays) : 1;
 
     // Use Hybrid Model predictions if available, otherwise fallback to baseline usage
     const fallbackDaily = BASELINE_DAILY_USAGE_BY_INGREDIENT[ing.id] ?? Math.max(10, staticRop / 5);
-    const avgDailyUsage = Number((art?.avg_daily_demand ?? fallbackDaily).toFixed(2));
-    const predNext1dP50 = Number((art?.pred_next_1d_p50 ?? avgDailyUsage).toFixed(2));
+    const rawDaily = art?.avg_daily_demand;
+    const avgDailyUsage = Number(
+      Math.max(0, rawDaily !== undefined && Number.isFinite(rawDaily) ? rawDaily : fallbackDaily).toFixed(2)
+    );
+    const predNext1dP50 = Number(
+      Math.max(0, art?.pred_next_1d_p50 ?? avgDailyUsage).toFixed(2)
+    );
     const predLeadTimeP50 = Number(
-      (art?.pred_lead_time_p50 ?? avgDailyUsage * leadTimeDays).toFixed(2)
+      Math.max(0, art?.pred_lead_time_p50 ?? avgDailyUsage * leadTimeDays).toFixed(2)
     );
     const predLeadTimeP90 = Number(
-      (art?.pred_lead_time_p90 ?? predLeadTimeP50 * 1.2).toFixed(2)
+      Math.max(0, art?.pred_lead_time_p90 ?? predLeadTimeP50 * 1.2).toFixed(2)
     );
     const dynamicSafetyStock = Number(
-      (art?.dynamic_safety_stock ?? Math.max(0, predLeadTimeP90 - predLeadTimeP50)).toFixed(2)
+      Math.max(0, art?.dynamic_safety_stock ?? Math.max(0, predLeadTimeP90 - predLeadTimeP50)).toFixed(2)
     );
-    const dynamicRop = Number((art?.dynamic_rop ?? predLeadTimeP50 + dynamicSafetyStock).toFixed(2));
+    const dynamicRop = Number(
+      Math.max(0, art?.dynamic_rop ?? predLeadTimeP50 + dynamicSafetyStock).toFixed(2)
+    );
 
     const daysUntilDepleted = Number(
       (availableStock / Math.max(avgDailyUsage, 0.01)).toFixed(1)
     );
     const maxSafeDays = Math.min(shelfLifeDays * maxSlRatio, maxCoverageDays);
     const shelfLifeCapQty = maxSafeDays * avgDailyUsage;
+    const effectiveEmergencyRop = dynamicRop > 0 ? dynamicRop : staticRop;
 
     let urgency: ForecastUrgency = "safe";
     let poScheduleAction = "Stok Aman — Pantau Harian";
-    if (availableStock <= dynamicRop * emergencyRatio || daysUntilDepleted <= leadTimeDays) {
+    if (
+      availableStock <= 0 ||
+      availableStock <= effectiveEmergencyRop * emergencyRatio ||
+      daysUntilDepleted <= leadTimeDays
+    ) {
       urgency = "emergency";
       poScheduleAction = "Emergency Restock Segera (Sabtu/Minggu / Express)";
     } else if (availableStock <= dynamicRop || availableStock <= staticRop) {
@@ -658,7 +675,16 @@ export function buildHybridForecastResponse(
       targetOrderUpTo = Math.max(targetOrderUpTo, Math.min(dynamicRop, shelfLifeCapQty));
       rawOrderQty = Math.max(0, targetOrderUpTo - availableStock);
       if (rawOrderQty <= 0 && (urgency === "emergency" || urgency === "critical")) {
-        rawOrderQty = Math.max(0, predLeadTimeP50 + avgDailyUsage * reviewDays - availableStock);
+        const ropFallbackTarget =
+          staticRop > 0 ? Math.max(staticRop * 1.5, staticRop + 1) : 0;
+        rawOrderQty = Math.max(
+          0,
+          predLeadTimeP50 + avgDailyUsage * reviewDays - availableStock,
+          ropFallbackTarget - availableStock
+        );
+        if (rawOrderQty <= 0 && availableStock <= 0) {
+          rawOrderQty = 1;
+        }
       }
 
       const roundedQty = roundToMoqAndStep(rawOrderQty, moq, orderStep);
@@ -693,7 +719,6 @@ export function buildHybridForecastResponse(
     const shrinkMultiplier = 1 + Math.min(Math.max(0, rolling7dShrinkageRatePct), shrinkTol) / 100;
 
     // Continuous 21d actual history + 14d calendar-aware Hybrid forecast series (WIB date)
-    const refDateStr = artifact?.forecast_reference_date ?? wibTodayStr;
     const demandHistory21d: DailyActualPoint[] = (art?.demand_history_21d ?? []).map((p) => ({
       date: p.date,
       actualQty: Number(p.actual_qty),
@@ -897,7 +922,7 @@ export function buildHybridForecastResponse(
       artifact?.model_architecture ??
       "Hybrid (Per-SKU Holt-Winters + RidgeCV TS & Global Panel XGBoost P50/P90)",
     generatedAt: new Date().toISOString(),
-    forecastReferenceDate: artifact?.forecast_reference_date ?? wibTodayStr,
+    forecastReferenceDate: refDateStr,
     sourceMode,
     valuationMethodDefault: rules.default_valuation_method ?? "moving_average",
     summary: {
