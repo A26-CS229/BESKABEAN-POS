@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -28,6 +29,25 @@ class OperationalDataset:
 
 _PRISMA_ONLY_QUERY_PARAMS = frozenset({"pgbouncer", "connection_limit", "pool_timeout", "schema"})
 _LOCAL_DB_HOSTS = frozenset({"localhost", "127.0.0.1", "::1"})
+_URL_CRED_PATTERN = re.compile(r"(://[^:/@\s]+):[^@\s]+@")
+REQUIRED_PROCESSED_CSVS: tuple[str, ...] = (
+    "ingredients_clean.csv",
+    "recipes_clean.csv",
+    "orders_clean.csv",
+    "order_items_clean.csv",
+    "inventory_logs_clean.csv",
+)
+
+
+def sanitize_connection_error(exc: BaseException) -> str:
+    """Return a single-line error message with any embedded URL password masked."""
+    raw = str(exc).splitlines()[0] if str(exc) else exc.__class__.__name__
+    return _URL_CRED_PATTERN.sub(r"\1:***@", raw)
+
+
+def has_local_processed_csvs(csv_dir: Path = PROCESSED_DATA_DIR) -> bool:
+    """Check whether all required processed CSV fallback files exist on disk."""
+    return all((csv_dir / filename).is_file() for filename in REQUIRED_PROCESSED_CSVS)
 
 
 def _normalize_postgres_url(raw_url: str) -> str:
@@ -99,7 +119,7 @@ def _try_build_sqlalchemy_engine() -> tuple[Any | None, str]:
         except Exception as exc:  # pragma: no cover - depends on local network/driver
             if engine is not None:
                 engine.dispose()
-            last_err = str(exc).splitlines()[0]
+            last_err = sanitize_connection_error(exc)
     return None, last_err
 
 
@@ -223,12 +243,19 @@ def load_operational_data(
                         source="postgres",
                         source_detail=reason,
                     )
+                reason = "Tabel inventory_logs atau ingredients di PostgreSQL masih kosong"
             except Exception as exc:
-                reason = f"Query DB gagal ({str(exc).splitlines()[0]}), beralih ke CSV lokal"
+                reason = f"Query DB gagal ({sanitize_connection_error(exc)}), beralih ke CSV lokal"
             finally:
                 engine.dispose()
     else:
         reason = "Mode CSV lokal dipilih secara eksplisit"
+
+    if not has_local_processed_csvs(csv_dir):
+        missing = [name for name in REQUIRED_PROCESSED_CSVS if not (csv_dir / name).is_file()]
+        raise FileNotFoundError(
+            f"CSV lokal tidak lengkap ({', '.join(missing)}). Penyebab sebelumnya: {reason}"
+        )
 
     ingredients = pd.read_csv(csv_dir / "ingredients_clean.csv")
     recipes = pd.read_csv(csv_dir / "recipes_clean.csv")
