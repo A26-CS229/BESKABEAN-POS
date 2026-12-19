@@ -11,8 +11,11 @@ Pemisahan peran (tanpa overlap):
 
 from __future__ import annotations
 
+import hashlib
 import html
 import json
+import os
+import secrets
 import sys
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
@@ -24,17 +27,19 @@ import pandas as pd
 import plotly.express as px
 import plotly.graph_objects as go
 import streamlit as st
+from dotenv import load_dotenv
 
 AI_SERVICE_ROOT = Path(__file__).resolve().parent
 if str(AI_SERVICE_ROOT) not in sys.path:
     sys.path.insert(0, str(AI_SERVICE_ROOT))
 
-from src.data_loader import load_operational_data
+from src.data_loader import has_local_processed_csvs, load_operational_data, sanitize_connection_error
 from src.paths import (
     EVAL_REPORT_PATH,
     LATEST_OUTPUT_PATH,
     MODEL_BUNDLE_PATH,
     POLICY_PATH,
+    REPO_ROOT,
     RETRAINING_HISTORY_PATH,
     UNIFIED_TABLE_PATH,
 )
@@ -42,13 +47,9 @@ from src.train_pipeline import run_batch_retraining
 from src.unified_feature_store import build_unified_training_table, verify_anti_leakage
 
 WIB = timezone(timedelta(hours=7))
-
-st.set_page_config(
-    page_title="BeskaBean ML Model Monitoring — Parsimonious Residual Hybrid",
-    page_icon="📈",
-    layout="wide",
-    initial_sidebar_state="expanded",
-)
+_DB_ENV_KEYS: tuple[str, ...] = ("READONLY_DATABASE_URL", "DIRECT_URL", "DATABASE_URL")
+_ACCESS_KEY_ENV = "STREAMLIT_ACCESS_KEY"
+_TRUTHY_PARAMS = frozenset({"1", "true", "yes"})
 
 CORE_BENCHMARK_METHODS: list[tuple[str, str]] = [
     ("rumus_ma14", "Rumus Baku: Moving Average 14 Hari"),
@@ -78,6 +79,102 @@ GRADIENT_REGIME = ["#0891B2", "#0284C7", "#3B82F6", "#8B5CF6"]
 GRADIENT_IMPORTANCE = ["#0891B2", "#3B82F6", "#8B5CF6", "#EA580C"]
 
 
+def _read_streamlit_secret(key: str) -> str | None:
+    try:
+        value = st.secrets.get(key)
+    except Exception:
+        return None
+    if value is None:
+        return None
+    text = str(value).strip()
+    return text or None
+
+
+def _get_secret_or_env(key: str) -> str | None:
+    env_val = os.getenv(key, "").strip()
+    if env_val:
+        return env_val
+    return _read_streamlit_secret(key)
+
+
+def _sync_runtime_secrets() -> None:
+    """Populate database connection env vars from local dotenv or Streamlit Secrets when unset."""
+    load_dotenv(REPO_ROOT / ".env.local", override=False)
+    load_dotenv(REPO_ROOT / ".env", override=False)
+    for key in _DB_ENV_KEYS:
+        if not os.getenv(key, "").strip():
+            secret_val = _read_streamlit_secret(key)
+            if secret_val:
+                os.environ[key] = secret_val
+
+
+def _get_active_db_fingerprint() -> str:
+    for key in _DB_ENV_KEYS:
+        val = os.getenv(key, "").strip()
+        if val:
+            return hashlib.sha256(val.encode("utf-8")).hexdigest()[:12]
+    return "none"
+
+
+def _is_embedded_view() -> bool:
+    """Detect embed hint via non-reserved query params (Streamlit strips `embed`)."""
+    embedded = str(st.query_params.get("embedded", "")).strip().lower()
+    sidebar = str(st.query_params.get("sidebar", "")).strip().lower()
+    return embedded in _TRUTHY_PARAMS or sidebar == "collapsed"
+
+
+def _configure_page() -> None:
+    st.set_page_config(
+        page_title="BeskaBean ML Model Monitoring",
+        page_icon="📈",
+        layout="wide",
+        initial_sidebar_state="collapsed" if _is_embedded_view() else "expanded",
+    )
+
+
+def _require_access_key() -> bool:
+    """Enforce an optional access-key gate when STREAMLIT_ACCESS_KEY is configured."""
+    expected_key = _get_secret_or_env(_ACCESS_KEY_ENV)
+    if not expected_key:
+        return False
+
+    expected_digest = hashlib.sha256(expected_key.encode("utf-8")).hexdigest()
+    if st.session_state.get("_access_digest") == expected_digest:
+        return True
+
+    _, gate_col, _ = st.columns([1, 1.4, 1])
+    with gate_col:
+        with st.container(border=True):
+            st.subheader("Akses Terbatas: Monitoring ML")
+            st.caption(
+                "Masukkan kunci akses developer untuk membuka dashboard evaluasi dan retraining model BeskaBean."
+            )
+            with st.form("developer_access_gate", clear_on_submit=False):
+                entered_key = st.text_input(
+                    "Kunci Akses Developer",
+                    type="password",
+                    autocomplete="current-password",
+                )
+                submitted = st.form_submit_button(
+                    "Buka Dashboard",
+                    type="primary",
+                    width="stretch",
+                )
+            if submitted:
+                candidate = entered_key.strip()
+                if not candidate:
+                    st.error("Kunci akses wajib diisi.")
+                elif secrets.compare_digest(
+                    candidate.encode("utf-8"),
+                    expected_key.encode("utf-8"),
+                ):
+                    st.session_state["_access_digest"] = expected_digest
+                    st.rerun()
+                else:
+                    st.error("Kunci akses tidak valid. Periksa kembali nilai STREAMLIT_ACCESS_KEY.")
+    st.stop()
+
+
 def _keep_non_empty(widget_key: str, fallback_key: str) -> None:
     val = st.session_state.get(widget_key)
     if val is None:
@@ -96,9 +193,9 @@ def _segmented_choice(
 ) -> str:
     """Single-select segmented control that prevents accidental deselection to None."""
     fallback_key = f"_last_{key}"
-    if fallback_key not in st.session_state:
+    if fallback_key not in st.session_state or st.session_state[fallback_key] not in options:
         st.session_state[fallback_key] = default
-    if key not in st.session_state or st.session_state[key] is None:
+    if key not in st.session_state or st.session_state[key] not in options:
         st.session_state[key] = st.session_state[fallback_key]
 
     selected = st.segmented_control(
@@ -165,17 +262,26 @@ def _load_model_bundle(mtime: float) -> dict[str, Any]:
 
 
 @st.cache_data(ttl=120, show_spinner=False)
-def _load_cached_data(prefer_db: bool, policy_mtime: float) -> tuple[Any, pd.DataFrame, dict[str, Any] | None]:
-    _ = policy_mtime
+def _load_cached_data(
+    prefer_db: bool,
+    policy_mtime: float,
+    db_fingerprint: str,
+) -> tuple[Any, pd.DataFrame, dict[str, Any] | None]:
+    _ = (policy_mtime, db_fingerprint)
     dataset = load_operational_data(prefer_db=prefer_db)
     unified_df = build_unified_training_table(dataset=dataset, export_path=None)
     return dataset, unified_df, unified_df.attrs.get("regime_audit")
 
 
-def _ensure_artifacts() -> None:
-    if not MODEL_BUNDLE_PATH.exists() or not EVAL_REPORT_PATH.exists():
-        with st.spinner("Artefak model belum ditemukan — menjalankan Batch Retraining perdana..."):
-            run_batch_retraining(prefer_db=False, force_promote=True)
+def _ensure_artifacts(prefer_db: bool) -> str | None:
+    if MODEL_BUNDLE_PATH.exists() and EVAL_REPORT_PATH.exists():
+        return None
+    try:
+        with st.spinner("Artefak model belum ditemukan. Menjalankan Batch Retraining perdana..."):
+            run_batch_retraining(prefer_db=prefer_db, force_promote=True)
+        return None
+    except Exception as exc:
+        return sanitize_connection_error(exc)
 
 
 def _compute_demand_drift(unified_df: pd.DataFrame) -> pd.DataFrame:
@@ -221,13 +327,23 @@ def _compute_demand_drift(unified_df: pd.DataFrame) -> pd.DataFrame:
 
 
 def main() -> None:
-    _ensure_artifacts()
+    _configure_page()
+    _sync_runtime_secrets()
+    access_gate_enabled = _require_access_key()
 
-    eval_report: dict[str, Any] = (
-        json.loads(EVAL_REPORT_PATH.read_text(encoding="utf-8"))
-        if EVAL_REPORT_PATH.exists()
-        else {}
-    )
+    has_local_csv = has_local_processed_csvs()
+    db_fingerprint = _get_active_db_fingerprint()
+    has_db_config = db_fingerprint != "none"
+    default_prefer_db = (not has_local_csv) or has_db_config
+
+    artifact_init_error = _ensure_artifacts(prefer_db=default_prefer_db)
+
+    eval_report: dict[str, Any] = {}
+    if EVAL_REPORT_PATH.exists():
+        try:
+            eval_report = json.loads(EVAL_REPORT_PATH.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError) as exc:
+            artifact_init_error = artifact_init_error or sanitize_connection_error(exc)
     qg = eval_report.get("quality_gate", {})
 
     # ------------------------------------------------------------------
@@ -235,15 +351,20 @@ def main() -> None:
     # ------------------------------------------------------------------
     with st.sidebar:
         st.markdown("### Kontrol Evaluasi")
-        data_source_choice = _segmented_choice(
-            label="Sumber Data",
-            options=["csv", "postgres"],
-            labels={"csv": "CSV Lokal", "postgres": "PostgreSQL"},
-            key="ctrl_data_source",
-            default="csv",
-            help_text="Pilih CSV lokal (data/processed) atau otomatis membaca Supabase PostgreSQL dengan fallback CSV.",
-        )
-        prefer_db = data_source_choice == "postgres"
+        if has_local_csv:
+            data_source_choice = _segmented_choice(
+                label="Sumber Data",
+                options=["postgres", "csv"],
+                labels={"postgres": "PostgreSQL", "csv": "CSV Lokal"},
+                key="ctrl_data_source",
+                default="postgres" if has_db_config else "csv",
+                help_text="Membaca Supabase PostgreSQL (dengan fallback CSV lokal) atau langsung memakai CSV di data/processed.",
+            )
+            prefer_db = data_source_choice == "postgres"
+        else:
+            prefer_db = True
+            st.markdown("**Sumber Data**")
+            st.caption("PostgreSQL (Supabase). File CSV lokal tidak disertakan pada deployment ini.")
 
         horizon_choice = _segmented_choice(
             label="Horizon Model",
@@ -265,7 +386,9 @@ def main() -> None:
         st.divider()
         gate_passed = bool(qg.get("passed"))
         gate_promoted = bool(qg.get("promoted"))
-        if gate_passed and gate_promoted:
+        if not eval_report:
+            gate_badge, gate_icon, gate_color = "Belum Tersedia", "⚠️", "gray"
+        elif gate_passed and gate_promoted:
             gate_badge, gate_icon, gate_color = "PASS · Promoted", "✅", "green"
         elif gate_promoted:
             gate_badge, gate_icon, gate_color = "WARN · Force Promoted", "⚠️", "orange"
@@ -295,12 +418,12 @@ def main() -> None:
                   <div style="border:1px solid rgba(148,163,184,0.25);border-radius:8px;padding:6px 8px;">
                     <div style="font-size:0.70rem;opacity:0.72;white-space:nowrap;">LT WAPE</div>
                     <div style="font-size:1.15rem;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.3;">{html.escape(lt_wape_txt)}</div>
-                    <div style="font-size:0.66rem;opacity:0.62;white-space:nowrap;">Floor {html.escape(lt_floor_txt)}</div>
+                    <div style="font-size:0.66rem;opacity:0.72;white-space:nowrap;">Floor {html.escape(lt_floor_txt)}</div>
                   </div>
                   <div style="border:1px solid rgba(148,163,184,0.25);border-radius:8px;padding:6px 8px;">
                     <div style="font-size:0.70rem;opacity:0.72;white-space:nowrap;">H+1 WAPE</div>
                     <div style="font-size:1.15rem;font-weight:700;font-variant-numeric:tabular-nums;white-space:nowrap;line-height:1.3;">{html.escape(n1_wape_txt)}</div>
-                    <div style="font-size:0.66rem;opacity:0.62;white-space:nowrap;">Floor {html.escape(n1_floor_txt)}</div>
+                    <div style="font-size:0.66rem;opacity:0.72;white-space:nowrap;">Floor {html.escape(n1_floor_txt)}</div>
                   </div>
                 </div>
                 <div style="display:flex;flex-direction:column;gap:3px;font-size:0.75rem;line-height:1.4;">
@@ -325,17 +448,50 @@ def main() -> None:
                 unsafe_allow_html=True,
             )
 
+        if access_gate_enabled:
+            st.divider()
+            if st.button("Kunci Dashboard", width="stretch"):
+                st.session_state.pop("_access_digest", None)
+                st.rerun()
+
     policy_mtime = POLICY_PATH.stat().st_mtime if POLICY_PATH.exists() else 0.0
-    dataset, unified_df, regime_audit = _load_cached_data(prefer_db=prefer_db, policy_mtime=policy_mtime)
+    dataset: Any | None = None
+    unified_df = pd.DataFrame()
+    regime_audit: dict[str, Any] | None = None
+    data_load_error: str | None = None
+    try:
+        with st.spinner("Memuat data operasional dan tabel fitur..."):
+            dataset, unified_df, regime_audit = _load_cached_data(
+                prefer_db=prefer_db,
+                policy_mtime=policy_mtime,
+                db_fingerprint=db_fingerprint,
+            )
+    except Exception as exc:
+        data_load_error = sanitize_connection_error(exc)
+
+    source_label = dataset.source_detail if dataset is not None else "Sumber data belum terhubung"
     date_min = str(unified_df["date"].min())[:10] if len(unified_df) else "-"
     date_max = str(unified_df["date"].max())[:10] if len(unified_df) else "-"
 
     st.title("📈 BeskaBean ML Model Monitoring")
     st.caption(
-        f"Parsimonious Residual Hybrid • Sumber: `{dataset.source_detail}` • "
+        f"Parsimonious Residual Hybrid • Sumber: `{source_label}` • "
         f"Periode: `{date_min} → {date_max}` ({len(unified_df):,} baris) • "
         f"Operasional PO & Supplier di Next.js `ForecastView`"
     )
+
+    if artifact_init_error:
+        st.warning(f"Artefak model belum dapat dimuat otomatis: {artifact_init_error}")
+
+    if data_load_error:
+        st.error(
+            f"Gagal memuat data operasional: {data_load_error}. "
+            "Atur READONLY_DATABASE_URL (atau DIRECT_URL / DATABASE_URL) di Streamlit Community Cloud "
+            "(Settings > Secrets), lalu muat ulang."
+        )
+        if st.button("Coba Muat Ulang Data"):
+            st.cache_data.clear()
+            st.rerun()
 
     tab1, tab2, tab3 = st.tabs(
         [
@@ -642,286 +798,23 @@ def main() -> None:
             if per_ing:
                 with st.expander("Detail Breakdown 10 Bahan Baku (MA-14, Cal Lookup, Raw XGB, Hybrid, Bias)"):
                     st.dataframe(sku_df, width="stretch", hide_index=True)
+        else:
+            st.info(
+                "Laporan evaluasi belum tersedia untuk horizon dan split yang dipilih. "
+                "Jalankan Batch Retraining pada tab Retraining & Registry setelah sumber data terhubung."
+            )
 
     # ==================================================================
     # TAB 2: DATA HEALTH & DRIFT (UNIFIED CHECKS + CORE DRIFT SIGNALS)
     # ==================================================================
     with tab2:
-        bundle = _load_model_bundle(MODEL_BUNDLE_PATH.stat().st_mtime)
-        live_gate = verify_anti_leakage(unified_df)
-        latest_preds_df = bundle["forecaster"].predict_latest(unified_df)
-
-        core_cols = [c for c in ["usage_qty", "unit_cost_active", "rolling_7d_usage_mean", "outlet_order_count"] if c in unified_df.columns]
-        missing_pct = float(unified_df[core_cols].isna().mean().mean() * 100.0) if core_cols else 0.0
-        splits_cnt = live_gate.get("splits", {})
-        non_neg_ok = bool(
-            (latest_preds_df["pred_next_1d_p50"] >= 0).all()
-            and (latest_preds_df["pred_lead_time_p50"] >= 0).all()
+        _render_data_health_tab(
+            dataset_loaded=dataset is not None,
+            unified_df=unified_df,
+            eval_report=eval_report,
+            horizon_choice=horizon_choice,
+            regime_audit=regime_audit,
         )
-        quantile_ok = bool(
-            (latest_preds_df["pred_next_1d_p90"] >= latest_preds_df["pred_next_1d_p50"]).all()
-            and (latest_preds_df["pred_lead_time_p90"] >= latest_preds_df["pred_lead_time_p50"]).all()
-        )
-        ref_inf_date = str(latest_preds_df["date"].max())[:10] if len(latest_preds_df) else "-"
-
-        # 1. Single Unified Health Check Strip (Data Integrity + Inference Sanity)
-        d1, d2, d3, d4 = st.columns(4)
-        d1.metric(
-            "Anti-Leakage Gate",
-            live_gate.get("status", "PASS"),
-            help=f"Dimensi: {live_gate.get('rows', len(unified_df)):,} × {live_gate.get('columns', len(unified_df.columns))} | "
-            f"Train {splits_cnt.get('train', 0)} / Val {splits_cnt.get('val', 0)} / Test {splits_cnt.get('test', 0)}",
-        )
-        d2.metric(
-            "Missing Rate Fitur Inti",
-            f"{missing_pct:.2f}%",
-            help="Persentase nilai kosong pada fitur inti (usage, unit_cost_active, rolling_7d, outlet_orders).",
-        )
-        d3.metric(
-            "Inferensi Non-Negatif",
-            "PASS" if non_neg_ok else "FAIL",
-            help=f"Tanggal referensi inferensi terbaru: {ref_inf_date}",
-        )
-        d4.metric(
-            "Monotonik (P90 >= P50)",
-            "PASS" if quantile_ok else "FAIL",
-            help=f"Verifikasi kuantil seluruh 10 bahan pada {ref_inf_date}",
-        )
-
-        # 2. Core Drift Monitoring Charts (Retraining Trigger Signals)
-        st.divider()
-        active_regime = regime_audit or live_gate.get("regime_audit")
-        if active_regime and active_regime.get("gap_filtered"):
-            gap_days = active_regime["max_gap_days_detected"]
-            iso_days = active_regime["isolated_post_regime_days"]
-            iso_orders = active_regime["isolated_post_regime_orders"]
-            hdr_l, hdr_r = st.columns([5, 2], vertical_alignment="center")
-            hdr_l.markdown("##### Sinyal Demand Drift & Tren Order Outlet")
-            with hdr_r:
-                with st.popover(
-                    f"Isolasi Gap ({gap_days}h)",
-                    icon="⚠️",
-                    help=(
-                        f"Celah kosong {gap_days} hari & {iso_days} hari aktivitas baru ({iso_orders} order) "
-                        "diisolasi dari split Train/Val/Test. Klik untuk detail."
-                    ),
-                    width="content",
-                ):
-                    st.markdown("**Isolasi Celah Non-Operasional Aktif**")
-                    st.markdown(
-                        f"- **Periode Matang:** `{active_regime['regime_start']} → {active_regime['regime_end']}`\n"
-                        f"- **Celah Kosong:** `{gap_days} hari`\n"
-                        f"- **Data Baru Diisolasi:** `{iso_days} hari` ({iso_orders} order s.d. `{active_regime['raw_max_date']}`)"
-                    )
-                    st.caption(
-                        "Transaksi baru diisolasi dari Train/Val/Test agar tidak memicu ratusan hari `0` palsu "
-                        "(stok fisik tetap dibaca *live*). Pipeline otomatis beralih setelah segmen baru mencapai "
-                        f"≥{active_regime['min_mature_segment_days']} hari operasional kontinu."
-                    )
-
-        drift_df = _compute_demand_drift(unified_df)
-        dr_left, dr_right = st.columns(2)
-        with dr_left:
-            fig_drift = px.bar(
-                drift_df.sort_values("Test vs Train (%)"),
-                x="Test vs Train (%)",
-                y="Bahan Baku",
-                orientation="h",
-                color="Drift Status",
-                color_discrete_map={
-                    "Stable": PALETTE["noise_floor"],
-                    "Watch": PALETTE["raw_xgb"],
-                    "High Shift": PALETTE["danger"],
-                },
-                hover_data=["Train Mean", "Val Mean", "Test Mean", "Z-Shift (Test)"],
-                title="Demand Drift per Bahan Baku (Test vs Train, %)",
-            )
-            fig_drift.add_vline(x=0, line_color=PALETTE["ref_line"], line_width=1.6)
-            fig_drift.add_vline(
-                x=15,
-                line_dash="dot",
-                line_width=1.6,
-                line_color=PALETTE["danger"],
-                annotation_text="+15%",
-                annotation_font_color=PALETTE["danger"],
-            )
-            fig_drift.add_vline(
-                x=-15,
-                line_dash="dot",
-                line_width=1.6,
-                line_color=PALETTE["danger"],
-                annotation_text="-15%",
-                annotation_font_color=PALETTE["danger"],
-            )
-            fig_drift.update_layout(height=370, margin=dict(l=10, r=10, t=40, b=10))
-            _apply_chart_theme(fig_drift)
-            st.plotly_chart(fig_drift, width="stretch")
-
-        with dr_right:
-            outlet_daily = (
-                unified_df[["date", "dataset_split", "outlet_order_count", "outlet_rolling_7d_orders"]]
-                .drop_duplicates(subset=["date"])
-                .sort_values("date")
-                .copy()
-            )
-            outlet_daily["date_dt"] = pd.to_datetime(outlet_daily["date"])
-            fig_trend = go.Figure()
-            fig_trend.add_trace(
-                go.Scatter(
-                    x=outlet_daily["date_dt"],
-                    y=outlet_daily["outlet_order_count"],
-                    mode="lines",
-                    line=dict(color=PALETTE["daily_raw"], width=1.4),
-                    name="Order Harian Outlet",
-                )
-            )
-            fig_trend.add_trace(
-                go.Scatter(
-                    x=outlet_daily["date_dt"],
-                    y=outlet_daily["outlet_rolling_7d_orders"],
-                    mode="lines",
-                    line=dict(color=PALETTE["actual"], width=2.8),
-                    name="Rolling 7-Hari Order",
-                )
-            )
-            for sp_name, color in [("val", PALETTE["raw_xgb"]), ("test", PALETTE["hybrid_p50"])]:
-                sp_dates = outlet_daily.loc[outlet_daily["dataset_split"] == sp_name, "date_dt"]
-                if len(sp_dates):
-                    start_dt = sp_dates.min()
-                    fig_trend.add_vline(x=start_dt, line_dash="dash", line_width=2, line_color=color)
-                    fig_trend.add_annotation(
-                        x=start_dt,
-                        y=1.0,
-                        yref="paper",
-                        text=f"Mulai {sp_name.upper()}",
-                        showarrow=False,
-                        yshift=8,
-                        font=dict(color=color, size=11),
-                    )
-            fig_trend.update_layout(
-                height=370,
-                title="Tren Volume Order Outlet Lintas Split (Train / Val / Test)",
-                xaxis_title="Tanggal",
-                yaxis_title="Jumlah Order / Hari",
-                hovermode="x unified",
-                legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
-                margin=dict(l=10, r=10, t=55, b=10),
-            )
-            _apply_chart_theme(fig_trend)
-            st.plotly_chart(fig_trend, width="stretch")
-
-        # 3. Optional Drill-Down Expanders (Zero TMI Clutter on Default View)
-        with st.expander("Inspeksi Internal Model (Regime Multipliers & Top 10 Feature Importance P90)"):
-            h_sig = eval_report.get("horizons", {}).get(horizon_choice, {})
-            reg_mult = h_sig.get("global_regime_multipliers", {})
-            top_feats = h_sig.get("top_quantile_features", [])
-
-            sig_left, sig_right = st.columns(2)
-            with sig_left:
-                if reg_mult:
-                    reg_df = pd.DataFrame(
-                        [
-                            {"Rezim Kalender": "Weekday Non-Payday (0,0)", "Multiplier": reg_mult.get("wknd0_pay0")},
-                            {"Rezim Kalender": "Weekday Payday (0,1)", "Multiplier": reg_mult.get("wknd0_pay1")},
-                            {"Rezim Kalender": "Weekend Non-Payday (1,0)", "Multiplier": reg_mult.get("wknd1_pay0")},
-                            {"Rezim Kalender": "Weekend + Payday (1,1)", "Multiplier": reg_mult.get("wknd1_pay1")},
-                        ]
-                    )
-                    max_mult = float(pd.to_numeric(reg_df["Multiplier"], errors="coerce").max() or 1.5)
-                    fig_reg = px.bar(
-                        reg_df,
-                        x="Rezim Kalender",
-                        y="Multiplier",
-                        text="Multiplier",
-                        color="Multiplier",
-                        color_continuous_scale=GRADIENT_REGIME,
-                        title="Global Regime Multipliers (Train Split)",
-                    )
-                    fig_reg.add_hline(
-                        y=1.0,
-                        line_dash="dash",
-                        line_width=1.8,
-                        line_color=PALETTE["ref_line"],
-                        annotation_text="Baseline (1.0)",
-                    )
-                    fig_reg.update_traces(texttemplate="%{text:.3f}", textposition="outside")
-                    fig_reg.update_layout(
-                        height=320,
-                        coloraxis_showscale=False,
-                        yaxis_range=[0, max_mult * 1.18],
-                        margin=dict(l=10, r=10, t=40, b=10),
-                    )
-                    _apply_chart_theme(fig_reg)
-                    st.plotly_chart(fig_reg, width="stretch")
-
-            with sig_right:
-                if top_feats:
-                    feat_df = pd.DataFrame(top_feats).sort_values("importance", ascending=True)
-                    max_imp = float(pd.to_numeric(feat_df["importance"], errors="coerce").max() or 0.2)
-                    fig_fi = px.bar(
-                        feat_df,
-                        x="importance",
-                        y="feature",
-                        orientation="h",
-                        color="importance",
-                        color_continuous_scale=GRADIENT_IMPORTANCE,
-                        text="importance",
-                        title="Top 10 Feature Importance — XGBoost Quantile P90",
-                        labels={"importance": "Gain / Importance", "feature": "Fitur"},
-                    )
-                    fig_fi.update_traces(texttemplate="%{text:.3f}", textposition="outside")
-                    fig_fi.update_layout(
-                        height=320,
-                        coloraxis_showscale=False,
-                        xaxis_range=[0, max_imp * 1.2],
-                        margin=dict(l=10, r=10, t=40, b=10),
-                    )
-                    _apply_chart_theme(fig_fi)
-                    st.plotly_chart(fig_fi, width="stretch")
-                    st.caption(
-                        "Catatan: Model P90 dilatih global lintas 10 SKU, sehingga atribut SKU (seperti `shelf_life_days` / "
-                        "`ingredient_id`) dominan untuk membedakan lebar interval P90 antar-bahan."
-                    )
-
-        with st.expander(f"Statistik Drift & Output Inferensi Mentah Terbaru ({ref_inf_date})"):
-            st.markdown("##### Statistik Demand Drift (Train / Val / Test)")
-            st.dataframe(drift_df, width="stretch", hide_index=True)
-
-            st.markdown("##### Output Prediksi Mentah Terbaru per SKU (P50 & P90)")
-            sanity_df = latest_preds_df[
-                [
-                    "ingredient_id",
-                    "ingredient_name",
-                    "unit",
-                    "supplier_lead_time_days",
-                    "pred_next_1d_p50",
-                    "pred_next_1d_p90",
-                    "pred_lead_time_p50",
-                    "pred_lead_time_p90",
-                ]
-            ].copy()
-            sanity_df["lt_p90_to_p50_ratio"] = np.where(
-                sanity_df["pred_lead_time_p50"] > 0,
-                np.round(sanity_df["pred_lead_time_p90"] / sanity_df["pred_lead_time_p50"], 2),
-                1.0,
-            )
-            st.dataframe(
-                sanity_df.rename(
-                    columns={
-                        "ingredient_id": "Kode",
-                        "ingredient_name": "Bahan Baku",
-                        "unit": "Satuan",
-                        "supplier_lead_time_days": "LT (h)",
-                        "pred_next_1d_p50": "H+1 P50",
-                        "pred_next_1d_p90": "H+1 P90",
-                        "pred_lead_time_p50": "LT P50",
-                        "pred_lead_time_p90": "LT P90",
-                        "lt_p90_to_p50_ratio": "Rasio P90/P50",
-                    }
-                ),
-                width="stretch",
-                hide_index=True,
-            )
 
     # ==================================================================
     # TAB 3: RETRAINING & REGISTRY (ACTION-FIRST, CLEAN VERSION TREND)
@@ -931,6 +824,8 @@ def main() -> None:
         if retrain_feedback:
             if retrain_feedback["level"] == "success":
                 st.success(retrain_feedback["message"])
+            elif retrain_feedback["level"] == "error":
+                st.error(retrain_feedback["message"])
             else:
                 st.warning(retrain_feedback["message"])
 
@@ -994,9 +889,18 @@ def main() -> None:
                     value=False,
                     help="Default aman: model baru hanya menggantikan artefak produksi jika lulus seluruh syarat Quality Gate.",
                 )
-                if st.button("🔄 Jalankan Batch Retraining Sekarang", type="primary", width="stretch"):
-                    with st.spinner("Membangun ulang 1 tabel terpadu & melatih ulang Parsimonious Residual Hybrid..."):
-                        res = run_batch_retraining(prefer_db=prefer_db, force_promote=force_promote)
+                if st.button(
+                    "🔄 Jalankan Batch Retraining Sekarang",
+                    type="primary",
+                    width="stretch",
+                    disabled=dataset is None,
+                ):
+                    try:
+                        with st.spinner("Membangun ulang 1 tabel terpadu & melatih ulang Parsimonious Residual Hybrid..."):
+                            res = run_batch_retraining(prefer_db=prefer_db, force_promote=force_promote)
+                    except Exception as exc:
+                        st.error(f"Batch Retraining gagal: {sanitize_connection_error(exc)}")
+                    else:
                         st.cache_resource.clear()
                         st.cache_data.clear()
                         res_qg = res["report"]["quality_gate"]
@@ -1019,6 +923,13 @@ def main() -> None:
                                 ),
                             }
                         st.rerun()
+                if dataset is None:
+                    st.caption("Tombol dinonaktifkan karena sumber data operasional belum terhubung.")
+                elif not has_local_csv:
+                    st.caption(
+                        "Catatan hosting: artefak hasil retraining disimpan sementara di container ini "
+                        "dan tidak otomatis memperbarui artefak pada aplikasi Next.js/Vercel."
+                    )
 
         # 2. Version Performance Trend (clean short date labels on X-axis)
         if RETRAINING_HISTORY_PATH.exists():
@@ -1103,6 +1014,322 @@ def main() -> None:
                 for label, p in artifact_paths
             ]
             st.dataframe(pd.DataFrame(artifact_rows), width="stretch", hide_index=True)
+
+
+def _render_data_health_tab(
+    *,
+    dataset_loaded: bool,
+    unified_df: pd.DataFrame,
+    eval_report: dict[str, Any],
+    horizon_choice: str,
+    regime_audit: dict[str, Any] | None,
+) -> None:
+    if not dataset_loaded or unified_df.empty:
+        st.warning(
+            "Tab Data Health & Drift membutuhkan data operasional aktif. "
+            "Hubungkan database Supabase pada menu Secrets, lalu klik Coba Muat Ulang Data."
+        )
+        return
+
+    live_gate = verify_anti_leakage(unified_df)
+    latest_preds_df: pd.DataFrame | None = None
+    bundle_error: str | None = None
+    if not MODEL_BUNDLE_PATH.exists():
+        bundle_error = "File model bundle (.joblib) belum tersedia."
+    else:
+        try:
+            bundle = _load_model_bundle(MODEL_BUNDLE_PATH.stat().st_mtime)
+            latest_preds_df = bundle["forecaster"].predict_latest(unified_df)
+        except Exception as exc:
+            bundle_error = sanitize_connection_error(exc)
+
+    if bundle_error:
+        st.error(
+            f"Model bundle tidak dapat dimuat atau dijalankan ({bundle_error}). "
+            "Jalankan Batch Retraining pada tab Retraining & Registry untuk membangun ulang bundle sesuai versi library server."
+        )
+
+    core_cols = [c for c in ["usage_qty", "unit_cost_active", "rolling_7d_usage_mean", "outlet_order_count"] if c in unified_df.columns]
+    missing_pct = float(unified_df[core_cols].isna().mean().mean() * 100.0) if core_cols else 0.0
+    splits_cnt = live_gate.get("splits", {})
+    if latest_preds_df is not None and len(latest_preds_df):
+        non_neg_ok = bool(
+            (latest_preds_df["pred_next_1d_p50"] >= 0).all()
+            and (latest_preds_df["pred_lead_time_p50"] >= 0).all()
+        )
+        quantile_ok = bool(
+            (latest_preds_df["pred_next_1d_p90"] >= latest_preds_df["pred_next_1d_p50"]).all()
+            and (latest_preds_df["pred_lead_time_p90"] >= latest_preds_df["pred_lead_time_p50"]).all()
+        )
+        ref_inf_date = str(latest_preds_df["date"].max())[:10]
+        non_neg_label = "PASS" if non_neg_ok else "FAIL"
+        quantile_label = "PASS" if quantile_ok else "FAIL"
+    else:
+        ref_inf_date = "-"
+        non_neg_label = "N/A"
+        quantile_label = "N/A"
+
+    # 1. Single Unified Health Check Strip (Data Integrity + Inference Sanity)
+    d1, d2, d3, d4 = st.columns(4)
+    d1.metric(
+        "Anti-Leakage Gate",
+        live_gate.get("status", "PASS"),
+        help=f"Dimensi: {live_gate.get('rows', len(unified_df)):,} × {live_gate.get('columns', len(unified_df.columns))} | "
+        f"Train {splits_cnt.get('train', 0)} / Val {splits_cnt.get('val', 0)} / Test {splits_cnt.get('test', 0)}",
+    )
+    d2.metric(
+        "Missing Rate Fitur Inti",
+        f"{missing_pct:.2f}%",
+        help="Persentase nilai kosong pada fitur inti (usage, unit_cost_active, rolling_7d, outlet_orders).",
+    )
+    d3.metric(
+        "Inferensi Non-Negatif",
+        non_neg_label,
+        help=f"Tanggal referensi inferensi terbaru: {ref_inf_date}",
+    )
+    d4.metric(
+        "Monotonik (P90 >= P50)",
+        quantile_label,
+        help=f"Verifikasi kuantil seluruh 10 bahan pada {ref_inf_date}",
+    )
+
+    # 2. Core Drift Monitoring Charts (Retraining Trigger Signals)
+    st.divider()
+    active_regime = regime_audit or live_gate.get("regime_audit")
+    if active_regime and active_regime.get("gap_filtered"):
+        gap_days = active_regime["max_gap_days_detected"]
+        iso_days = active_regime["isolated_post_regime_days"]
+        iso_orders = active_regime["isolated_post_regime_orders"]
+        hdr_l, hdr_r = st.columns([5, 2], vertical_alignment="center")
+        hdr_l.markdown("##### Sinyal Demand Drift & Tren Order Outlet")
+        with hdr_r:
+            with st.popover(
+                f"Isolasi Gap ({gap_days}h)",
+                icon="⚠️",
+                help=(
+                    f"Celah kosong {gap_days} hari & {iso_days} hari aktivitas baru ({iso_orders} order) "
+                    "diisolasi dari split Train/Val/Test. Klik untuk detail."
+                ),
+                width="content",
+            ):
+                st.markdown("**Isolasi Celah Non-Operasional Aktif**")
+                st.markdown(
+                    f"- **Periode Matang:** `{active_regime['regime_start']} → {active_regime['regime_end']}`\n"
+                    f"- **Celah Kosong:** `{gap_days} hari`\n"
+                    f"- **Data Baru Diisolasi:** `{iso_days} hari` ({iso_orders} order s.d. `{active_regime['raw_max_date']}`)"
+                )
+                st.caption(
+                    "Transaksi baru diisolasi dari Train/Val/Test agar tidak memicu ratusan hari `0` palsu "
+                    "(stok fisik tetap dibaca *live*). Pipeline otomatis beralih setelah segmen baru mencapai "
+                    f"≥{active_regime['min_mature_segment_days']} hari operasional kontinu."
+                )
+
+    drift_df = _compute_demand_drift(unified_df)
+    dr_left, dr_right = st.columns(2)
+    with dr_left:
+        fig_drift = px.bar(
+            drift_df.sort_values("Test vs Train (%)"),
+            x="Test vs Train (%)",
+            y="Bahan Baku",
+            orientation="h",
+            color="Drift Status",
+            color_discrete_map={
+                "Stable": PALETTE["noise_floor"],
+                "Watch": PALETTE["raw_xgb"],
+                "High Shift": PALETTE["danger"],
+            },
+            hover_data=["Train Mean", "Val Mean", "Test Mean", "Z-Shift (Test)"],
+            title="Demand Drift per Bahan Baku (Test vs Train, %)",
+        )
+        fig_drift.add_vline(x=0, line_color=PALETTE["ref_line"], line_width=1.6)
+        fig_drift.add_vline(
+            x=15,
+            line_dash="dot",
+            line_width=1.6,
+            line_color=PALETTE["danger"],
+            annotation_text="+15%",
+            annotation_font_color=PALETTE["danger"],
+        )
+        fig_drift.add_vline(
+            x=-15,
+            line_dash="dot",
+            line_width=1.6,
+            line_color=PALETTE["danger"],
+            annotation_text="-15%",
+            annotation_font_color=PALETTE["danger"],
+        )
+        fig_drift.update_layout(height=370, margin=dict(l=10, r=10, t=40, b=10))
+        _apply_chart_theme(fig_drift)
+        st.plotly_chart(fig_drift, width="stretch")
+
+    with dr_right:
+        outlet_daily = (
+            unified_df[["date", "dataset_split", "outlet_order_count", "outlet_rolling_7d_orders"]]
+            .drop_duplicates(subset=["date"])
+            .sort_values("date")
+            .copy()
+        )
+        outlet_daily["date_dt"] = pd.to_datetime(outlet_daily["date"])
+        fig_trend = go.Figure()
+        fig_trend.add_trace(
+            go.Scatter(
+                x=outlet_daily["date_dt"],
+                y=outlet_daily["outlet_order_count"],
+                mode="lines",
+                line=dict(color=PALETTE["daily_raw"], width=1.4),
+                name="Order Harian Outlet",
+            )
+        )
+        fig_trend.add_trace(
+            go.Scatter(
+                x=outlet_daily["date_dt"],
+                y=outlet_daily["outlet_rolling_7d_orders"],
+                mode="lines",
+                line=dict(color=PALETTE["actual"], width=2.8),
+                name="Rolling 7-Hari Order",
+            )
+        )
+        for sp_name, color in [("val", PALETTE["raw_xgb"]), ("test", PALETTE["hybrid_p50"])]:
+            sp_dates = outlet_daily.loc[outlet_daily["dataset_split"] == sp_name, "date_dt"]
+            if len(sp_dates):
+                start_dt = sp_dates.min()
+                fig_trend.add_vline(x=start_dt, line_dash="dash", line_width=2, line_color=color)
+                fig_trend.add_annotation(
+                    x=start_dt,
+                    y=1.0,
+                    yref="paper",
+                    text=f"Mulai {sp_name.upper()}",
+                    showarrow=False,
+                    yshift=8,
+                    font=dict(color=color, size=11),
+                )
+        fig_trend.update_layout(
+            height=370,
+            title="Tren Volume Order Outlet Lintas Split (Train / Val / Test)",
+            xaxis_title="Tanggal",
+            yaxis_title="Jumlah Order / Hari",
+            hovermode="x unified",
+            legend=dict(orientation="h", yanchor="bottom", y=1.02, xanchor="left", x=0),
+            margin=dict(l=10, r=10, t=55, b=10),
+        )
+        _apply_chart_theme(fig_trend)
+        st.plotly_chart(fig_trend, width="stretch")
+
+    # 3. Optional Drill-Down Expanders (Zero TMI Clutter on Default View)
+    with st.expander("Inspeksi Internal Model (Regime Multipliers & Top 10 Feature Importance P90)"):
+        h_sig = eval_report.get("horizons", {}).get(horizon_choice, {})
+        reg_mult = h_sig.get("global_regime_multipliers", {})
+        top_feats = h_sig.get("top_quantile_features", [])
+
+        sig_left, sig_right = st.columns(2)
+        with sig_left:
+            if reg_mult:
+                reg_df = pd.DataFrame(
+                    [
+                        {"Rezim Kalender": "Weekday Non-Payday (0,0)", "Multiplier": reg_mult.get("wknd0_pay0")},
+                        {"Rezim Kalender": "Weekday Payday (0,1)", "Multiplier": reg_mult.get("wknd0_pay1")},
+                        {"Rezim Kalender": "Weekend Non-Payday (1,0)", "Multiplier": reg_mult.get("wknd1_pay0")},
+                        {"Rezim Kalender": "Weekend + Payday (1,1)", "Multiplier": reg_mult.get("wknd1_pay1")},
+                    ]
+                )
+                max_mult = float(pd.to_numeric(reg_df["Multiplier"], errors="coerce").max() or 1.5)
+                fig_reg = px.bar(
+                    reg_df,
+                    x="Rezim Kalender",
+                    y="Multiplier",
+                    text="Multiplier",
+                    color="Multiplier",
+                    color_continuous_scale=GRADIENT_REGIME,
+                    title="Global Regime Multipliers (Train Split)",
+                )
+                fig_reg.add_hline(
+                    y=1.0,
+                    line_dash="dash",
+                    line_width=1.8,
+                    line_color=PALETTE["ref_line"],
+                    annotation_text="Baseline (1.0)",
+                )
+                fig_reg.update_traces(texttemplate="%{text:.3f}", textposition="outside")
+                fig_reg.update_layout(
+                    height=320,
+                    coloraxis_showscale=False,
+                    yaxis_range=[0, max_mult * 1.18],
+                    margin=dict(l=10, r=10, t=40, b=10),
+                )
+                _apply_chart_theme(fig_reg)
+                st.plotly_chart(fig_reg, width="stretch")
+
+        with sig_right:
+            if top_feats:
+                feat_df = pd.DataFrame(top_feats).sort_values("importance", ascending=True)
+                max_imp = float(pd.to_numeric(feat_df["importance"], errors="coerce").max() or 0.2)
+                fig_fi = px.bar(
+                    feat_df,
+                    x="importance",
+                    y="feature",
+                    orientation="h",
+                    color="importance",
+                    color_continuous_scale=GRADIENT_IMPORTANCE,
+                    text="importance",
+                    title="Top 10 Feature Importance: XGBoost Quantile P90",
+                    labels={"importance": "Gain / Importance", "feature": "Fitur"},
+                )
+                fig_fi.update_traces(texttemplate="%{text:.3f}", textposition="outside")
+                fig_fi.update_layout(
+                    height=320,
+                    coloraxis_showscale=False,
+                    xaxis_range=[0, max_imp * 1.2],
+                    margin=dict(l=10, r=10, t=40, b=10),
+                )
+                _apply_chart_theme(fig_fi)
+                st.plotly_chart(fig_fi, width="stretch")
+                st.caption(
+                    "Catatan: Model P90 dilatih global lintas 10 SKU, sehingga atribut SKU (seperti `shelf_life_days` / "
+                    "`ingredient_id`) dominan untuk membedakan lebar interval P90 antar-bahan."
+                )
+
+    with st.expander(f"Statistik Drift & Output Inferensi Mentah Terbaru ({ref_inf_date})"):
+        st.markdown("##### Statistik Demand Drift (Train / Val / Test)")
+        st.dataframe(drift_df, width="stretch", hide_index=True)
+
+        st.markdown("##### Output Prediksi Mentah Terbaru per SKU (P50 & P90)")
+        if latest_preds_df is not None and len(latest_preds_df):
+            sanity_df = latest_preds_df[
+                [
+                    "ingredient_id",
+                    "ingredient_name",
+                    "unit",
+                    "supplier_lead_time_days",
+                    "pred_next_1d_p50",
+                    "pred_next_1d_p90",
+                    "pred_lead_time_p50",
+                    "pred_lead_time_p90",
+                ]
+            ].copy()
+            sanity_df["lt_p90_to_p50_ratio"] = np.where(
+                sanity_df["pred_lead_time_p50"] > 0,
+                np.round(sanity_df["pred_lead_time_p90"] / sanity_df["pred_lead_time_p50"], 2),
+                1.0,
+            )
+            st.dataframe(
+                sanity_df.rename(
+                    columns={
+                        "ingredient_id": "Kode",
+                        "ingredient_name": "Bahan Baku",
+                        "unit": "Satuan",
+                        "supplier_lead_time_days": "LT (h)",
+                        "pred_next_1d_p50": "H+1 P50",
+                        "pred_next_1d_p90": "H+1 P90",
+                        "pred_lead_time_p50": "LT P50",
+                        "pred_lead_time_p90": "LT P90",
+                        "lt_p90_to_p50_ratio": "Rasio P90/P50",
+                    }
+                ),
+                width="stretch",
+                hide_index=True,
+            )
+        else:
+            st.info("Output prediksi mentah belum tersedia karena model bundle gagal dimuat.")
 
 
 if __name__ == "__main__":

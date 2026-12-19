@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useApp } from '@/context/AppContext';
+import { canViewMlMonitoring } from '@/lib/auth/roles';
 import type { IngredientCategory } from '@/types';
 import type {
   HybridForecastItem,
@@ -16,6 +17,7 @@ import {
   StockRunwayChart,
 } from '@/components/forecast/ForecastCharts';
 import ProductionCapacityTab from '@/components/forecast/ProductionCapacityTab';
+import MlMonitoringModal from '@/components/forecast/MlMonitoringModal';
 import {
   TrendingUp,
   AlertTriangle,
@@ -134,7 +136,9 @@ function buildSupplierGroups(items: HybridForecastItem[]): SupplierOrderGroup[] 
 type ForecastMainTab = 'stock' | 'production' | 'po';
 
 export default function ForecastView() {
-  const { ingredients, getAIForecasts, setActiveTab, pushToast } = useApp();
+  const { currentUser, ingredients, getAIForecasts, setActiveTab, pushToast } = useApp();
+  const showMlMonitoring = Boolean(currentUser && canViewMlMonitoring(currentUser.role));
+  const [isMonitoringModalOpen, setIsMonitoringModalOpen] = useState<boolean>(false);
 
   const [hybridForecast, setHybridForecast] = useState<HybridForecastResponse | null>(null);
   const [isForecastLoading, setIsForecastLoading] = useState<boolean>(true);
@@ -663,10 +667,21 @@ export default function ForecastView() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
+          {showMlMonitoring && (
+            <button
+              type="button"
+              onClick={() => setIsMonitoringModalOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-coffee-soft px-3.5 h-11 text-xs sm:text-sm font-semibold text-coffee hover:bg-surface-hover active:bg-line transition"
+            >
+              <Activity className="h-4 w-4 shrink-0" aria-hidden="true" />
+              <span>Monitoring ML</span>
+            </button>
+          )}
+
           <button
             type="button"
             onClick={handleOpenSupplierModal}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 h-10 text-xs sm:text-sm font-semibold text-ink-secondary hover:bg-canvas hover:text-coffee transition"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 h-11 text-xs sm:text-sm font-semibold text-ink-secondary hover:bg-canvas hover:text-coffee transition"
           >
             <Settings2 className="h-4 w-4 text-coffee" />
             <span>Pemasok &amp; MOQ ({suppliers.length})</span>
@@ -676,7 +691,7 @@ export default function ForecastView() {
             type="button"
             onClick={() => void refreshForecast()}
             disabled={isForecastLoading}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 h-10 text-xs sm:text-sm font-medium text-ink-secondary hover:bg-canvas hover:text-coffee disabled:opacity-60 transition"
+            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 h-11 text-xs sm:text-sm font-medium text-ink-secondary hover:bg-canvas hover:text-coffee disabled:opacity-60 disabled:cursor-not-allowed transition"
           >
             <RefreshCw className={`h-4 w-4 ${isForecastLoading ? 'animate-spin' : ''}`} />
             <span>Perbarui</span>
@@ -685,7 +700,7 @@ export default function ForecastView() {
           <button
             type="button"
             onClick={handleCopyAllOrders}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 h-10 text-xs sm:text-sm font-semibold text-brand-text hover:bg-brand-hover transition shadow-xs"
+            className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 h-11 text-xs sm:text-sm font-semibold text-brand-text hover:bg-brand-hover transition shadow-xs"
           >
             {copiedKey === 'all' ? (
               <>
@@ -1788,6 +1803,12 @@ export default function ForecastView() {
             </div>
           </div>
         </div>
+      )}
+      {showMlMonitoring && (
+        <MlMonitoringModal
+          isOpen={isMonitoringModalOpen}
+          onClose={() => setIsMonitoringModalOpen(false)}
+        />
       )}
     </div>
   );

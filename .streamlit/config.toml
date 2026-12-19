@@ -1,0 +1,22 @@
+[server]
+headless = true
+
+[browser]
+gatherUsageStats = false
+
+[theme]
+base = "light"
+primaryColor = "#347653"
+backgroundColor = "#FFFFFF"
+secondaryBackgroundColor = "#F5F1E8"
+textColor = "#3D2418"
+linkColor = "#6B422F"
+codeBackgroundColor = "#EDE7DA"
+borderColor = "#E4DCCB"
+dataframeBorderColor = "#E4DCCB"
+dataframeHeaderBackgroundColor = "#F5F1E8"
+showSidebarBorder = true
+showWidgetBorder = true
+baseRadius = "0.75rem"
+buttonRadius = "0.75rem"
+font = "sans serif"

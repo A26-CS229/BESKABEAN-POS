@@ -18,7 +18,13 @@ if str(AI_SERVICE_DIR) not in sys.path:
     sys.path.insert(0, str(AI_SERVICE_DIR))
 
 from api import app
-from src.data_loader import OperationalDataset, _normalize_postgres_url, load_operational_data
+from src.data_loader import (
+    OperationalDataset,
+    _normalize_postgres_url,
+    has_local_processed_csvs,
+    load_operational_data,
+    sanitize_connection_error,
+)
 from src.paths import EVAL_REPORT_PATH, LATEST_OUTPUT_PATH, MODEL_BUNDLE_PATH, POLICY_PATH
 from src.policy_store import (
     delete_supplier,
@@ -688,6 +694,31 @@ def test_fastapi_api_key_guard_and_cors_hardening(monkeypatch: pytest.MonkeyPatc
         assert len(pred_json["predictions"]) == 1
         assert pred_json["predictions"][0]["ingredient_id"] == "ING01"
         assert pred_json["predictions"][0]["urgency"] in ("safe", "warning", "critical")
+
+
+def test_data_loader_sanitizes_credentials_and_reports_missing_csv(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    err = RuntimeError(
+        "could not connect to postgresql://postgres:s3cr3t!@db.example.com:6543/postgres\nextra detail"
+    )
+    cleaned = sanitize_connection_error(err)
+    assert "s3cr3t!" not in cleaned
+    assert "postgres:***@" in cleaned
+    assert "\n" not in cleaned
+
+    assert not has_local_processed_csvs(tmp_path)
+    monkeypatch.setattr("src.data_loader.load_dotenv", lambda *args, **kwargs: False)
+    for key in ("READONLY_DATABASE_URL", "DIRECT_URL", "DATABASE_URL"):
+        monkeypatch.delenv(key, raising=False)
+
+    with pytest.raises(FileNotFoundError) as exc_info:
+        load_operational_data(prefer_db=True, csv_dir=tmp_path)
+    message = str(exc_info.value)
+    assert "ingredients_clean.csv" in message
+    assert "Env DATABASE_URL tidak tersedia" in message
+
 
 
 
