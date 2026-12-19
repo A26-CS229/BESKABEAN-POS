@@ -1,0 +1,21 @@
+# Vercel prioritizes pyproject.toml over requirements.txt, keeping the FastAPI
+# serverless bundle well under the 500 MB limit (xgboost-cpu omits ~336 MB+ CUDA/NCCL
+# wheels, and streamlit/plotly/pytest/statsmodels/scikit-learn are excluded).
+# Streamlit Community Cloud prioritizes requirements.txt over pyproject.toml, so
+# streamlit_app.py continues using ai-service/requirements.txt unchanged.
+[project]
+name = "beskabean-ai-service"
+version = "1.0.0"
+description = "BeskaBean Replenishment AI Service (FastAPI runtime)"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115.0",
+    "pydantic>=2.9.0",
+    "joblib>=1.4.0",
+    "numpy>=2.0.0",
+    "pandas>=2.2.0",
+    "xgboost-cpu>=2.1.0",
+    "SQLAlchemy>=2.0.30",
+    "psycopg[binary]>=3.2.0",
+    "python-dotenv>=1.0.1",
+]
