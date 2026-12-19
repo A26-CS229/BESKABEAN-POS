@@ -27,7 +27,7 @@ export function InfoTooltip({
 
   useEffect(() => {
     if (!isOpen) return;
-    const handlePointerDown = (e: MouseEvent) => {
+    const handlePointerDown = (e: PointerEvent) => {
       if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
         setPinned(false);
         setHovered(false);
@@ -41,10 +41,10 @@ export function InfoTooltip({
         setFocused(false);
       }
     };
-    document.addEventListener('mousedown', handlePointerDown);
+    document.addEventListener('pointerdown', handlePointerDown);
     document.addEventListener('keydown', handleKeyDown);
     return () => {
-      document.removeEventListener('mousedown', handlePointerDown);
+      document.removeEventListener('pointerdown', handlePointerDown);
       document.removeEventListener('keydown', handleKeyDown);
     };
   }, [isOpen]);
@@ -95,7 +95,7 @@ export function InfoTooltip({
         aria-describedby={isOpen ? tooltipId : undefined}
         onClick={handleToggleClick}
         onFocus={() => setFocused(true)}
-        className={`group inline-flex min-h-[44px] min-w-[44px] h-11 w-11 cursor-pointer items-center justify-center rounded-xl transition motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 ${
+        className={`group inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-xl transition motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-offset-2 ${
           dark
             ? 'focus-visible:outline-highlight'
             : 'focus-visible:outline-accent'
@@ -189,16 +189,14 @@ export function DonutChart({
 
   return (
     <div
-      className="relative inline-flex items-center justify-center shrink-0"
-      style={{ width: size, height: size }}
+      className="relative inline-flex items-center justify-center shrink-0 max-w-full aspect-square"
+      style={{ width: size, maxWidth: '100%' }}
     >
       <svg
-        width={size}
-        height={size}
         viewBox={`0 0 ${size} ${size}`}
         role={isInteractive ? 'group' : 'img'}
         aria-label={ariaLabel}
-        className="-rotate-90 overflow-visible"
+        className="w-full h-full -rotate-90 overflow-visible"
       >
         <circle
           cx={size / 2}
@@ -346,7 +344,7 @@ export function SectionCardHeader({
           </div>
           {tooltipNode}
         </div>
-        <div className="shrink-0">{actions}</div>
+        <div className="shrink-0 min-w-0 max-w-full">{actions}</div>
       </div>
     );
   }

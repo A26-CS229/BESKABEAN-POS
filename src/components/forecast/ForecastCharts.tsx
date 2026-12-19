@@ -177,7 +177,7 @@ export function PredictiveTimeSeriesChart({
   const width = 620;
   const height = 224;
   const padL = 48;
-  const padR = 14;
+  const padR = 22;
   const padT = 16;
   const padB = 28;
   const plotW = width - padL - padR;
@@ -351,7 +351,7 @@ export function PredictiveTimeSeriesChart({
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <div className="flex flex-wrap items-center gap-2 min-w-0 max-w-full">
             <select
               aria-label="Pilih bahan baku untuk grafik prediksi"
               value={selectedItem.ingredientId}
@@ -359,7 +359,7 @@ export function PredictiveTimeSeriesChart({
                 onSelectIngredient(e.target.value);
                 setHoverIdx(null);
               }}
-              className="rounded-lg border border-line bg-surface-muted/60 px-2.5 py-1.5 text-xs font-semibold text-ink focus:outline-none focus:ring-2 focus:ring-coffee/10"
+              className="min-h-[44px] lg:min-h-[34px] max-w-full min-w-0 rounded-lg border border-line bg-surface-muted/60 px-2.5 py-1.5 text-xs font-semibold text-ink focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
             >
               {items.map((it) => (
                 <option key={it.ingredientId} value={it.ingredientId}>
@@ -368,14 +368,15 @@ export function PredictiveTimeSeriesChart({
               ))}
             </select>
 
-            <div className="inline-flex rounded-lg bg-surface-muted p-0.5 text-[11px]">
+            <div role="group" aria-label="Mode grafik prediksi" className="inline-flex flex-wrap rounded-lg bg-surface-muted p-0.5 text-[11px] max-w-full">
               <button
                 type="button"
+                aria-pressed={isDemandMode}
                 onClick={() => {
                   setChartMode('demand');
                   setHoverIdx(null);
                 }}
-                className={`rounded-md px-2.5 py-1 font-semibold transition ${
+                className={`min-h-[44px] lg:min-h-[30px] rounded-md px-3 lg:px-2.5 py-2 lg:py-1 font-semibold transition ${
                   isDemandMode
                     ? 'bg-brand text-white'
                     : 'text-ink-secondary hover:text-ink'
@@ -385,11 +386,12 @@ export function PredictiveTimeSeriesChart({
               </button>
               <button
                 type="button"
+                aria-pressed={!isDemandMode}
                 onClick={() => {
                   setChartMode('stock');
                   setHoverIdx(null);
                 }}
-                className={`rounded-md px-2.5 py-1 font-semibold transition ${
+                className={`min-h-[44px] lg:min-h-[30px] rounded-md px-3 lg:px-2.5 py-2 lg:py-1 font-semibold transition ${
                   !isDemandMode
                     ? 'bg-brand text-white'
                     : 'text-ink-secondary hover:text-ink'
@@ -510,10 +512,10 @@ export function PredictiveTimeSeriesChart({
         </div>
 
         {/* Main Interactive SVG Chart */}
-        <div className="mt-2" onMouseLeave={() => setHoverIdx(null)}>
+        <div className="mt-2 w-full overflow-hidden" onMouseLeave={() => setHoverIdx(null)}>
           <svg
             viewBox={`0 0 ${width} ${height}`}
-            className="w-full h-56 overflow-visible select-none"
+            className="w-full h-auto block select-none"
             role="img"
             aria-label={`Grafik prediktif untuk ${selectedItem.ingredientName}`}
           >
@@ -838,6 +840,7 @@ export function PredictiveTimeSeriesChart({
                   fill="transparent"
                   className="cursor-crosshair"
                   onMouseEnter={() => setHoverIdx(idx)}
+                  onClick={() => setHoverIdx(idx)}
                 />
               );
             })}
@@ -975,8 +978,9 @@ export function StockRunwayChart({
               >
                 <button
                   type="button"
+                  aria-pressed={isSelected}
                   onClick={() => onSelectIngredient(item.ingredientId)}
-                  className="flex-1 min-w-0 grid grid-cols-12 items-center gap-2 text-left"
+                  className="min-h-[44px] lg:min-h-[32px] py-1.5 flex-1 min-w-0 grid grid-cols-12 items-center gap-2 text-left"
                 >
                   <div className="col-span-5 min-w-0">
                     <p
@@ -988,7 +992,7 @@ export function StockRunwayChart({
                     </p>
                   </div>
 
-                  <div className="col-span-5">
+                  <div className="col-span-4">
                     <div className="relative h-4 flex items-center">
                       <div
                         className={`w-full h-2 rounded-full overflow-hidden ${
@@ -1010,9 +1014,9 @@ export function StockRunwayChart({
                     </div>
                   </div>
 
-                  <div className="col-span-2 text-right">
+                  <div className="col-span-3 text-right">
                     <span
-                      className={`font-mono text-[11px] font-bold ${
+                      className={`font-mono text-[11px] font-bold whitespace-nowrap ${
                         isSelected ? 'text-white' : urgencyTextColor(item.urgency)
                       }`}
                     >
@@ -1025,14 +1029,15 @@ export function StockRunwayChart({
                   <button
                     type="button"
                     onClick={() => onJumpToDetail(item.ingredientId)}
+                    aria-label={`Buka rincian perhitungan order ${item.ingredientName} di tabel`}
                     title="Buka rincian perhitungan order di tabel"
-                    className={`shrink-0 rounded p-0.5 transition ${
+                    className={`min-h-[44px] min-w-[44px] lg:min-h-[28px] lg:min-w-[28px] inline-flex items-center justify-center shrink-0 rounded-lg transition ${
                       isSelected
                         ? 'text-brand-text/75 hover:text-white'
                         : 'text-ink-muted hover:text-ink'
                     }`}
                   >
-                    <ArrowUpRight className="h-3.5 w-3.5" />
+                    <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />
                   </button>
                 )}
               </div>
@@ -1150,14 +1155,15 @@ export function BudgetBreakdownChart({
             </p>
           </div>
 
-          <div className="inline-flex rounded-lg bg-surface-muted p-0.5 text-[11px]">
+          <div role="group" aria-label="Mode rincian alokasi belanja" className="inline-flex flex-wrap rounded-lg bg-surface-muted p-0.5 text-[11px]">
             <button
               type="button"
+              aria-pressed={mode === 'category'}
               onClick={() => {
                 setMode('category');
                 setHoveredId(null);
               }}
-              className={`rounded-md px-2 py-1 font-semibold transition ${
+              className={`min-h-[44px] lg:min-h-[30px] rounded-md px-3 lg:px-2.5 py-2 lg:py-1 font-semibold transition ${
                 mode === 'category'
                   ? 'bg-brand text-white'
                   : 'text-ink-secondary hover:text-ink'
@@ -1167,11 +1173,12 @@ export function BudgetBreakdownChart({
             </button>
             <button
               type="button"
+              aria-pressed={mode === 'supplier'}
               onClick={() => {
                 setMode('supplier');
                 setHoveredId(null);
               }}
-              className={`rounded-md px-2 py-1 font-semibold transition ${
+              className={`min-h-[44px] lg:min-h-[30px] rounded-md px-3 lg:px-2.5 py-2 lg:py-1 font-semibold transition ${
                 mode === 'supplier'
                   ? 'bg-brand text-white'
                   : 'text-ink-secondary hover:text-ink'
@@ -1189,7 +1196,7 @@ export function BudgetBreakdownChart({
         ) : (
           <div className="mt-4 flex flex-col items-center gap-4">
             <div className="relative h-36 w-36 shrink-0">
-              <svg viewBox="0 0 140 140" className="h-full w-full -rotate-90">
+              <svg viewBox="0 0 140 140" role="img" aria-label="Grafik donat alokasi estimasi belanja PO" className="h-full w-full -rotate-90">
                 <circle
                   cx="70"
                   cy="70"
@@ -1284,7 +1291,7 @@ export function BudgetBreakdownChart({
       </div>
 
       {slices.length > 0 && (
-        <div className="mt-3 pt-2.5 border-t border-line text-[10px] text-ink-muted flex items-center justify-between">
+        <div className="mt-3 pt-2.5 border-t border-line text-[10px] text-ink-muted flex flex-wrap items-center justify-between gap-2">
           <span>
             Pos terbesar: <strong className="text-ink">{slices[0].label}</strong> (
             {slices[0].pct.toFixed(0)}%)
@@ -1348,11 +1355,12 @@ export function ProductionCapacityChart({
             </p>
           </div>
 
-          <div className="inline-flex rounded-lg bg-surface-muted p-0.5 text-[11px] shrink-0">
+          <div role="group" aria-label="Mode perbandingan kapasitas produksi" className="inline-flex flex-wrap rounded-lg bg-surface-muted p-0.5 text-[11px] max-w-full">
             <button
               type="button"
+              aria-pressed={isRealVsMax}
               onClick={() => setCompareMode('real_vs_max')}
-              className={`rounded-md px-2 py-1 font-semibold transition ${
+              className={`min-h-[44px] lg:min-h-[30px] rounded-md px-2.5 py-2 lg:py-1 font-semibold transition ${
                 isRealVsMax
                   ? 'bg-brand text-white'
                   : 'text-ink-secondary hover:text-ink'
@@ -1362,8 +1370,9 @@ export function ProductionCapacityChart({
             </button>
             <button
               type="button"
+              aria-pressed={!isRealVsMax}
               onClick={() => setCompareMode('now_vs_po')}
-              className={`rounded-md px-2 py-1 font-semibold transition ${
+              className={`min-h-[44px] lg:min-h-[30px] rounded-md px-2.5 py-2 lg:py-1 font-semibold transition ${
                 !isRealVsMax
                   ? 'bg-brand text-white'
                   : 'text-ink-secondary hover:text-ink'
@@ -1389,8 +1398,9 @@ export function ProductionCapacityChart({
               <button
                 key={m.menuId}
                 type="button"
+                aria-pressed={isSelected}
                 onClick={() => onSelectMenu(m.menuId)}
-                className={`group w-full text-left rounded-xl px-2.5 py-2 transition border ${
+                className={`min-h-[44px] group w-full text-left rounded-xl px-2.5 py-2 transition border ${
                   isSelected
                     ? 'bg-status-warning-bg border-status-warning-border'
                     : 'border-transparent hover:bg-surface-muted/60 hover:border-line'
@@ -1529,7 +1539,7 @@ export function RestockImpactCard({ summary, onGoToPo }: RestockImpactCardProps)
         </div>
 
         <div className="space-y-2">
-          <div className="flex items-center justify-between text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
             <span className="font-semibold text-ink-secondary">Total Kapasitas Produksi</span>
             <span className="rounded-full bg-status-success-bg border border-status-success-border px-2 py-0.5 text-[10px] font-bold text-accent">
               +{summary.additionalPortionsAfterRestock.toLocaleString('id-ID')} porsi
@@ -1538,7 +1548,7 @@ export function RestockImpactCard({ summary, onGoToPo }: RestockImpactCardProps)
 
           <div className="space-y-1.5 text-[11px]">
             <div>
-              <div className="flex justify-between text-ink-muted mb-0.5">
+              <div className="flex flex-wrap justify-between gap-1 text-ink-muted mb-0.5">
                 <span>Stok Saat Ini</span>
                 <span className="font-mono font-bold text-ink">
                   {summary.totalRealisticPortionsCurrent.toLocaleString('id-ID')} porsi
@@ -1553,7 +1563,7 @@ export function RestockImpactCard({ summary, onGoToPo }: RestockImpactCardProps)
             </div>
 
             <div>
-              <div className="flex justify-between text-ink-secondary mb-0.5">
+              <div className="flex flex-wrap justify-between gap-1 text-ink-secondary mb-0.5">
                 <span>Setelah Saran PO Tiba</span>
                 <span className="font-mono font-bold text-accent">
                   {summary.totalRealisticPortionsPostRestock.toLocaleString('id-ID')} porsi
@@ -1567,7 +1577,7 @@ export function RestockImpactCard({ summary, onGoToPo }: RestockImpactCardProps)
         </div>
 
         <div className="space-y-2 pt-3 border-t border-line">
-          <div className="flex items-center justify-between text-xs">
+          <div className="flex flex-wrap items-center justify-between gap-1 text-xs">
             <span className="font-semibold text-ink-secondary">Potensi Omzet Produksi</span>
             <span className="rounded-full bg-status-warning-bg border border-status-warning-border px-2 py-0.5 text-[10px] font-bold text-coffee">
               +{formatRpCompact(summary.additionalRevenueAfterRestockRp)}
@@ -1576,7 +1586,7 @@ export function RestockImpactCard({ summary, onGoToPo }: RestockImpactCardProps)
 
           <div className="space-y-1.5 text-[11px]">
             <div>
-              <div className="flex justify-between text-ink-muted mb-0.5">
+              <div className="flex flex-wrap justify-between gap-1 text-ink-muted mb-0.5">
                 <span>Stok Saat Ini (Modal {formatRpCompact(summary.totalHppCurrentRp)})</span>
                 <span className="font-mono font-bold text-ink">
                   {formatRpFull(summary.totalPotentialRevenueCurrentRp)}
@@ -1591,7 +1601,7 @@ export function RestockImpactCard({ summary, onGoToPo }: RestockImpactCardProps)
             </div>
 
             <div>
-              <div className="flex justify-between text-ink-secondary mb-0.5">
+              <div className="flex flex-wrap justify-between gap-1 text-ink-secondary mb-0.5">
                 <span>Setelah PO (Modal {formatRpCompact(summary.totalHppPostRestockRp)})</span>
                 <span className="font-mono font-bold text-ink">
                   {formatRpFull(summary.totalPotentialRevenuePostRestockRp)}
@@ -1624,7 +1634,7 @@ export function RestockImpactCard({ summary, onGoToPo }: RestockImpactCardProps)
       <button
         type="button"
         onClick={onGoToPo}
-        className="mt-4 w-full rounded-xl bg-brand py-2 text-xs font-semibold text-white hover:bg-brand-hover transition flex items-center justify-center gap-1.5"
+        className="mt-4 min-h-[44px] w-full rounded-xl bg-brand py-2 text-xs font-semibold text-white hover:bg-brand-hover transition flex items-center justify-center gap-1.5"
       >
         <span>Lihat Draft PO Pemasok</span>
         <ArrowUpRight className="h-3.5 w-3.5" />

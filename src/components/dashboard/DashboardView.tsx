@@ -194,10 +194,15 @@ function CancelOrderModal({
 
   useEffect(() => {
     if (!order) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const focusTimer = window.setTimeout(() => {
       inputRef.current?.focus();
     }, 0);
-    return () => window.clearTimeout(focusTimer);
+    return () => {
+      window.clearTimeout(focusTimer);
+      document.body.style.overflow = previousOverflow;
+    };
   }, [order]);
 
   useEffect(() => {
@@ -241,7 +246,7 @@ function CancelOrderModal({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-md rounded-xl bg-surface p-5 sm:p-6 shadow-xl border border-line space-y-4 max-h-[90vh] overflow-y-auto"
+        className="w-full max-w-md rounded-xl bg-surface p-4 sm:p-6 shadow-xl border border-line space-y-4 max-h-[calc(100dvh-2rem)] overflow-y-auto"
       >
         <div className="flex items-start justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
@@ -674,11 +679,11 @@ function RecentTransactionsTable({
   return (
     <section
       aria-label="Daftar Transaksi Terbaru"
-      className="rounded-2xl border border-line bg-white p-5 sm:p-7 space-y-5"
+      className="rounded-2xl border border-line bg-white p-4 sm:p-7 space-y-5"
     >
       <div className="flex flex-col gap-4">
         <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
             <div className="flex flex-wrap items-center gap-2">
               <h2 className="text-lg sm:text-xl font-bold text-ink tracking-tight">
                 Daftar Transaksi Terbaru
@@ -852,10 +857,10 @@ function RecentTransactionsTable({
             <button
               type="button"
               onClick={() => setSearchQuery('')}
-              className="min-h-[44px] cursor-pointer inline-flex items-center gap-1.5 rounded-xl bg-surface-muted border border-line-strong px-3.5 py-2 text-sm font-semibold text-ink hover:bg-surface-hover active:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
+              className="min-h-[44px] max-w-full min-w-0 cursor-pointer inline-flex items-center gap-1.5 rounded-xl bg-surface-muted border border-line-strong px-3.5 py-2 text-sm font-semibold text-ink hover:bg-surface-hover active:bg-surface-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition motion-reduce:transition-none"
             >
-              <span>Kata kunci: &ldquo;{searchQuery.trim()}&rdquo;</span>
-              <X className="h-4 w-4" aria-hidden="true" />
+              <span className="min-w-0 truncate">Kata kunci: &ldquo;{searchQuery.trim()}&rdquo;</span>
+              <X className="h-4 w-4 shrink-0" aria-hidden="true" />
             </button>
           )}
           <span className="text-sm text-ink-muted tabular-nums ml-auto">
@@ -1842,7 +1847,7 @@ export default function DashboardView() {
       {/* Outlet Header */}
       <header className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-1">
         <div className="flex items-center gap-3.5 min-w-0">
-          <div className="min-w-0">
+          <div className="min-w-0 break-words [overflow-wrap:anywhere]">
             <p className="text-xs font-semibold text-accent">
               Outlet UPN Jakarta
               {currentUser
@@ -1857,14 +1862,14 @@ export default function DashboardView() {
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0 max-w-full">
           <button
             type="button"
             onClick={() => void handleRefresh()}
             disabled={isRefreshing}
             aria-label="Muat ulang data terbaru"
             title="Muat ulang data terbaru"
-            className="inline-flex min-h-[44px] min-w-[44px] h-11 w-11 cursor-pointer items-center justify-center rounded-xl border border-line bg-surface text-ink-secondary hover:bg-canvas hover:text-coffee disabled:cursor-not-allowed disabled:opacity-50 transition motion-reduce:transition-none"
+            className="inline-flex min-h-[44px] min-w-[44px] cursor-pointer items-center justify-center rounded-xl border border-line bg-surface text-ink-secondary hover:bg-canvas hover:text-coffee disabled:cursor-not-allowed disabled:opacity-50 transition motion-reduce:transition-none"
           >
             <RefreshCw
               className={`h-4 w-4 ${isRefreshing ? 'animate-spin motion-reduce:animate-none' : ''}`}
@@ -1901,19 +1906,19 @@ export default function DashboardView() {
         <section
           role="alert"
           aria-label="Peringatan stok bahan menipis"
-          className="flex flex-col md:flex-row md:items-center justify-between gap-4 rounded-2xl border border-status-danger-border bg-status-danger-bg px-5 py-4 text-status-danger-text"
+          className="flex flex-col md:flex-row md:items-center justify-between gap-4 rounded-2xl border border-status-danger-border bg-status-danger-bg px-4 sm:px-5 py-4 text-status-danger-text"
         >
-          <div className="flex items-start sm:items-center gap-3.5 min-w-0">
-            <div className="rounded-xl bg-status-danger-bg p-2.5 text-status-danger-text shrink-0">
+          <div className="flex flex-wrap sm:flex-nowrap items-start sm:items-center gap-3 min-w-0 flex-1">
+            <div className="rounded-xl bg-status-danger-bg p-2 text-status-danger-text shrink-0">
               <ShieldAlert className="h-5 w-5" aria-hidden="true" />
             </div>
-            <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2.5">
+            <div className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
+              <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-base font-bold text-status-danger-text tabular-nums">
                   {lowStockAlerts.length} dari {ingredients.length} Bahan di Bawah Batas Aman
                 </h2>
                 {stockSummary.emergencyCount > 0 && (
-                  <span className="rounded-lg bg-status-danger-text px-2.5 py-0.5 text-xs font-bold text-white tabular-nums">
+                  <span className="max-w-full rounded-lg bg-status-danger-text px-2.5 py-0.5 text-xs font-bold text-white tabular-nums break-words">
                     {stockSummary.emergencyCount} Kritis (&le;65%)
                   </span>
                 )}
@@ -1929,7 +1934,7 @@ export default function DashboardView() {
             <button
               type="button"
               onClick={() => setActiveTab('inventory')}
-              className="min-h-[44px] shrink-0 cursor-pointer inline-flex items-center justify-center rounded-xl bg-status-danger-text px-5 py-2 text-sm font-semibold text-white hover:bg-status-danger-hover active:bg-status-danger-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-danger-text transition motion-reduce:transition-none self-start md:self-auto"
+              className="min-h-[44px] max-w-full shrink-0 cursor-pointer inline-flex items-center justify-center rounded-xl bg-status-danger-text px-5 py-2 text-sm font-semibold text-white hover:bg-status-danger-hover active:bg-status-danger-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-status-danger-text transition motion-reduce:transition-none self-start md:self-auto text-center break-words"
             >
               Cek Stok Sekarang
             </button>
@@ -1942,11 +1947,11 @@ export default function DashboardView() {
           aria-label="Ringkasan Operasional Shift Kasir"
           className="grid grid-cols-1 sm:grid-cols-3 gap-4"
         >
-          <article className="rounded-2xl border border-line bg-white p-5 space-y-1">
+          <article className="rounded-2xl border border-line bg-white p-5 space-y-1 min-w-0">
             <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
               Pesanan Selesai
             </p>
-            <p className="text-3xl font-bold text-ink tabular-nums">
+            <p className="text-2xl sm:text-3xl font-bold text-ink tabular-nums break-words">
               {financial.completedOrdersCount.toLocaleString('id-ID')}
             </p>
             <p className="text-xs text-ink-muted">
@@ -1955,11 +1960,11 @@ export default function DashboardView() {
             </p>
           </article>
 
-          <article className="rounded-2xl border border-line bg-white p-5 space-y-1">
+          <article className="rounded-2xl border border-line bg-white p-5 space-y-1 min-w-0">
             <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
               Menu Aktif Siap Jual
             </p>
-            <p className="text-3xl font-bold text-ink tabular-nums">
+            <p className="text-2xl sm:text-3xl font-bold text-ink tabular-nums break-words">
               {menuItems.filter((m) => m.available).length} / {menuItems.length}
             </p>
             <p className="text-xs text-ink-muted">
@@ -1967,11 +1972,11 @@ export default function DashboardView() {
             </p>
           </article>
 
-          <article className="rounded-2xl border border-line bg-white p-5 space-y-1">
+          <article className="rounded-2xl border border-line bg-white p-5 space-y-1 min-w-0">
             <p className="text-xs font-semibold uppercase tracking-wider text-ink-muted">
               Transaksi Aktif Terbaru
             </p>
-            <p className="text-3xl font-bold text-ink tabular-nums">
+            <p className="text-2xl sm:text-3xl font-bold text-ink tabular-nums break-words">
               {activeRecentOrders.length}
             </p>
             <p className="text-xs text-ink-muted tabular-nums">
@@ -1999,7 +2004,7 @@ export default function DashboardView() {
       {isFullOwnerView && (
       <section
         aria-label="Ringkasan Total Penjualan, Laba Kotor, dan Modal Bahan"
-        className="rounded-2xl border border-line bg-white p-6 sm:p-8"
+        className="rounded-2xl border border-line bg-white p-4 sm:p-8"
       >
         <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1.5fr)_minmax(310px,1fr)] gap-7 xl:gap-8 items-center">
           {/* Left: Primary Readable Figures */}
@@ -2015,7 +2020,7 @@ export default function DashboardView() {
                   content="Total Penjualan adalah seluruh uang masuk dari pesanan selesai setelah dipotong diskon. Laba Kotor adalah sisa penjualan setelah dikurangi Modal Bahan (HPP Resep), yaitu biaya bahan sesuai takaran resep di sistem. Angka Laba Kotor ini belum memotong komisi Online Delivery 20%, biaya kemasan tambahan, dan selisih susut bahan (waste atau opname)."
                 />
               </div>
-              <p className="mt-1 text-3xl sm:text-4xl lg:text-[2.75rem] font-bold tracking-tight text-ink tabular-nums leading-tight">
+              <p className="mt-1 text-2xl sm:text-4xl lg:text-[2.75rem] font-bold tracking-tight text-ink tabular-nums leading-tight break-words [overflow-wrap:anywhere]">
                 {formatRupiah(financial.totalRevenue)}
               </p>
               <p className="mt-1.5 text-sm sm:text-base text-ink-muted tabular-nums">
@@ -2029,19 +2034,19 @@ export default function DashboardView() {
 
             {/* 3 Key Figures separated by hairlines */}
             <div className="grid grid-cols-1 sm:grid-cols-[minmax(0,0.9fr)_minmax(0,1.25fr)_minmax(0,1.1fr)] sm:grid-rows-[auto_auto_auto_auto] gap-y-5 sm:gap-y-0 sm:gap-x-4 pt-5 border-t border-line">
-              <div className="sm:row-span-4 sm:grid sm:grid-rows-subgrid">
+              <div className="min-w-0 sm:row-span-4 sm:grid sm:grid-rows-subgrid">
                 <p className="text-sm font-semibold text-ink-secondary self-end leading-snug">
                   Laba Kotor
                 </p>
                 <p
-                  className={`mt-1 text-xl xl:text-2xl font-bold tabular-nums leading-tight whitespace-nowrap ${
+                  className={`mt-1 text-xl xl:text-2xl font-bold tabular-nums leading-tight break-words ${
                     financial.grossProfit < 0 ? 'text-status-danger-text' : 'text-accent'
                   }`}
                 >
                   {formatCompactRupiah(financial.grossProfit)}
                 </p>
                 <p
-                  className={`text-sm font-semibold tabular-nums mt-1 whitespace-nowrap ${
+                  className={`text-sm font-semibold tabular-nums mt-1 ${
                     financial.grossMarginPct < 0 ? 'text-status-danger-text' : 'text-status-success-text'
                   }`}
                 >
@@ -2052,14 +2057,14 @@ export default function DashboardView() {
                 </p>
               </div>
 
-              <div className="sm:row-span-4 sm:grid sm:grid-rows-subgrid sm:border-l sm:border-line sm:pl-4">
+              <div className="min-w-0 sm:row-span-4 sm:grid sm:grid-rows-subgrid sm:border-l sm:border-line sm:pl-4">
                 <p className="text-sm font-semibold text-ink-secondary self-end leading-snug">
                   Modal Bahan (HPP Resep)
                 </p>
-                <p className="mt-1 text-xl xl:text-2xl font-bold text-coffee tabular-nums leading-tight whitespace-nowrap">
+                <p className="mt-1 text-xl xl:text-2xl font-bold text-coffee tabular-nums leading-tight break-words">
                   {formatCompactRupiah(financial.totalHPP)}
                 </p>
-                <p className="text-sm font-semibold text-coffee tabular-nums mt-1 whitespace-nowrap">
+                <p className="text-sm font-semibold text-coffee tabular-nums mt-1">
                   Porsi {formatPercent(financial.hppRatioPct)}
                 </p>
                 <p className="text-xs text-ink-muted leading-snug mt-1">
@@ -2067,16 +2072,16 @@ export default function DashboardView() {
                 </p>
               </div>
 
-              <div className="sm:row-span-4 sm:grid sm:grid-rows-subgrid sm:border-l sm:border-line sm:pl-4">
+              <div className="min-w-0 sm:row-span-4 sm:grid sm:grid-rows-subgrid sm:border-l sm:border-line sm:pl-4">
                 <p className="text-sm font-semibold text-ink-secondary self-end leading-snug">
                   Pesanan Selesai
                 </p>
-                <p className="mt-1 text-xl xl:text-2xl font-bold text-ink tabular-nums leading-tight whitespace-nowrap">
+                <p className="mt-1 text-xl xl:text-2xl font-bold text-ink tabular-nums leading-tight break-words">
                   {financial.completedOrdersCount.toLocaleString('id-ID')}
                 </p>
                 <p className="text-sm font-semibold text-ink-secondary tabular-nums mt-1">
                   Rata-rata{' '}
-                  <span className="whitespace-nowrap">
+                  <span>
                     {formatRupiah(financial.averageOrderValue)}
                   </span>
                 </p>
@@ -2131,7 +2136,7 @@ export default function DashboardView() {
           </div>
 
           {/* Right: Large Interactive Margin Donut */}
-          <div className="flex flex-col items-center gap-5 lg:border-l lg:border-line lg:pl-7">
+          <div className="min-w-0 flex flex-col items-center gap-5 lg:border-l lg:border-line lg:pl-7">
             <DonutChart
               slices={finSlices}
               size={220}
@@ -2162,13 +2167,13 @@ export default function DashboardView() {
                     onFocus={() => setHoveredFinSlice(slice.id)}
                     onBlur={() => setHoveredFinSlice(null)}
                     onClick={() => handleToggleFinSlice(slice.id)}
-                    className={`min-h-[48px] flex w-full cursor-pointer items-center justify-between gap-3 rounded-xl border px-4 py-2.5 text-left text-sm transition motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-accent ${
+                    className={`min-h-[48px] flex w-full flex-wrap cursor-pointer items-center justify-between gap-x-3 gap-y-1.5 rounded-xl border px-3 sm:px-4 py-2.5 text-left text-sm transition motion-reduce:transition-none focus-visible:outline-2 focus-visible:outline-accent ${
                       isActive
                         ? 'border-ink-muted bg-surface-muted'
                         : 'border-line bg-canvas hover:bg-surface-muted'
                     }`}
                   >
-                    <span className="inline-flex items-center gap-2.5 font-semibold text-ink leading-snug">
+                    <span className="min-w-0 inline-flex items-center gap-2.5 font-semibold text-ink leading-snug break-words [overflow-wrap:anywhere]">
                       <span
                         className="h-3.5 w-3.5 rounded-full shrink-0 border border-ink-muted/75"
                         style={{ backgroundColor: slice.color }}
@@ -2176,7 +2181,7 @@ export default function DashboardView() {
                       />
                       <span>{slice.label}</span>
                     </span>
-                    <span className="tabular-nums text-right shrink-0 leading-tight">
+                    <span className="min-w-0 max-w-full ml-auto tabular-nums text-right leading-tight break-words [overflow-wrap:anywhere]">
                       <strong className="block text-ink">{slice.formattedValue}</strong>
                       <span className="block text-xs font-semibold text-ink-muted mt-0.5">
                         {formatPercent(slice.sharePct)} dari penjualan
@@ -2197,9 +2202,9 @@ export default function DashboardView() {
         className={`grid grid-cols-1 ${isFullOwnerView ? 'md:grid-cols-2' : ''} gap-6`}
       >
         {/* Pulse A: Stock Health */}
-        <article className="rounded-2xl border border-line bg-white p-6 space-y-4">
+        <article className="rounded-2xl border border-line bg-white p-4 sm:p-6 space-y-4 min-w-0">
           <div className="flex items-start justify-between gap-2">
-            <div>
+            <div className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
               <h2 className="text-base font-bold text-ink">Kondisi Stok Bahan</h2>
               <p className="text-sm text-ink-muted mt-0.5">
                 Perbandingan stok gudang dengan Batas Aman Stok
@@ -2265,9 +2270,9 @@ export default function DashboardView() {
 
         {/* Pulse B: Automatic Restock Estimate (Owner & Developer only) */}
         {isFullOwnerView && (
-        <article className="rounded-2xl border border-line bg-white p-6 space-y-4">
+        <article className="rounded-2xl border border-line bg-white p-4 sm:p-6 space-y-4 min-w-0">
           <div className="flex items-start justify-between gap-2">
-            <div>
+            <div className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
               <h2 className="text-base font-bold text-ink">Perkiraan Otomatis Belanja Stok</h2>
               <p className="text-sm text-ink-muted mt-0.5">
                 Dihitung dari rata-rata pemakaian bahan harian
@@ -2355,15 +2360,15 @@ export default function DashboardView() {
           onClick={handleToggleDetailedAnalytics}
           aria-expanded={showDetailedAnalytics}
           aria-controls="dashboard-detailed-analytics-panel"
-          className={`min-h-[56px] w-full cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-5 sm:px-6 py-4 text-left hover:bg-canvas active:bg-surface-muted/80 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent transition motion-reduce:transition-none ${
+          className={`min-h-[56px] w-full cursor-pointer flex flex-col sm:flex-row sm:items-center justify-between gap-3 px-4 sm:px-6 py-4 text-left hover:bg-canvas active:bg-surface-muted/80 focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-accent transition motion-reduce:transition-none ${
             showDetailedAnalytics ? 'rounded-t-2xl' : 'rounded-2xl'
           }`}
         >
-          <div className="flex items-start sm:items-center gap-3.5 min-w-0">
+          <div className="flex items-start sm:items-center gap-3.5 min-w-0 flex-1">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-surface-muted text-ink border border-line">
               <BarChart3 className="h-5 w-5" aria-hidden="true" />
             </div>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1 break-words [overflow-wrap:anywhere]">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="text-base sm:text-lg font-bold text-ink tracking-tight">
                   Analitik Lengkap &amp; Ringkasan Operasional

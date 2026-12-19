@@ -1,3 +1,4 @@
+import { formatRibuan } from '@/lib/format-currency';
 import type { Order } from '@/types';
 
 export type ReceiptPaperWidth = '58mm' | '80mm';
@@ -25,7 +26,7 @@ export const PAYMENT_METHOD_RECEIPT_LABELS: Record<Order['paymentMethod'], strin
 };
 
 function formatRp(amount: number): string {
-  return `Rp ${Math.round(amount).toLocaleString('id-ID')}`;
+  return `Rp ${formatRibuan(amount)}`;
 }
 
 export function escapeHtml(value: string): string {

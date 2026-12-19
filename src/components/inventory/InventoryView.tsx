@@ -457,14 +457,14 @@ export default function InventoryView() {
                 setStatusFilter(item.id);
               }}
               aria-pressed={active}
-              className={`rounded-2xl p-4 text-left transition-all border ${
+              className={`rounded-2xl p-3 sm:p-4 text-left transition-all border min-w-0 ${
                 active
                   ? 'border-coffee bg-surface shadow-sm ring-1 ring-coffee/20'
                   : 'border-line bg-surface/90 hover:bg-surface hover:border-line-strong'
               }`}
             >
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-semibold text-ink-secondary">{item.label}</span>
+              <div className="flex flex-wrap items-center justify-between gap-1.5">
+                <span className="text-xs font-semibold text-ink-secondary break-words">{item.label}</span>
                 {active && (
                   <span className="rounded-md bg-coffee-soft px-2 py-0.5 text-[11px] font-semibold text-coffee">
                     Aktif
@@ -474,18 +474,24 @@ export default function InventoryView() {
               <p className={`mt-1.5 font-display text-2xl sm:text-3xl font-bold tabular-nums ${item.tone}`}>
                 {item.count}
               </p>
-              <p className="mt-0.5 text-xs text-ink-muted">{item.hint}</p>
+              <p className="mt-0.5 text-xs text-ink-muted break-words">{item.hint}</p>
             </button>
           );
         })}
       </div>
 
       {/* Sub-view Switcher */}
-      <div className="inline-flex rounded-xl bg-surface p-1 border border-line gap-1 overflow-x-auto max-w-full">
+      <div
+        role="tablist"
+        aria-label="Tampilan inventori"
+        className="inline-flex rounded-xl bg-surface p-1 border border-line gap-1 overflow-x-auto max-w-full"
+      >
         <button
           type="button"
+          role="tab"
+          aria-selected={activeSubTab === 'inventory'}
           onClick={() => setActiveSubTab('inventory')}
-          className={`inline-flex items-center gap-2 rounded-lg px-3.5 h-10 text-xs sm:text-sm font-semibold transition shrink-0 ${
+          className={`inline-flex items-center gap-2 rounded-lg px-3.5 min-h-[44px] lg:min-h-10 text-xs sm:text-sm font-semibold transition shrink-0 ${
             activeSubTab === 'inventory'
               ? 'bg-coffee text-white shadow-2xs'
               : 'text-ink-secondary hover:bg-canvas hover:text-coffee'
@@ -508,8 +514,10 @@ export default function InventoryView() {
 
         <button
           type="button"
+          role="tab"
+          aria-selected={activeSubTab === 'history'}
           onClick={() => setActiveSubTab('history')}
-          className={`inline-flex items-center gap-2 rounded-lg px-3.5 h-10 text-xs sm:text-sm font-semibold transition shrink-0 ${
+          className={`inline-flex items-center gap-2 rounded-lg px-3.5 min-h-[44px] lg:min-h-10 text-xs sm:text-sm font-semibold transition shrink-0 ${
             activeSubTab === 'history'
               ? 'bg-coffee text-white shadow-2xs'
               : 'text-ink-secondary hover:bg-canvas hover:text-coffee'
@@ -525,15 +533,15 @@ export default function InventoryView() {
         <div className="space-y-4">
           {/* Search & Filter */}
           <div className="flex flex-col lg:flex-row items-stretch lg:items-center justify-between gap-3">
-            <div className="relative w-full lg:w-80">
-              <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" />
+            <div className="relative w-full lg:w-80 min-w-0">
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" aria-hidden="true" />
               <input
                 type="text"
                 aria-label="Cari nama bahan baku"
                 placeholder="Cari bahan baku..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full h-10 rounded-xl border border-line bg-surface pl-10 pr-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none transition"
+                className="w-full h-11 lg:h-10 rounded-xl border border-line bg-surface pl-10 pr-3.5 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition"
               />
             </div>
 
@@ -542,8 +550,9 @@ export default function InventoryView() {
                 <button
                   key={cat}
                   type="button"
+                  aria-pressed={selectedCategory === cat}
                   onClick={() => setSelectedCategory(cat)}
-                  className={`rounded-xl px-3.5 h-9 text-xs font-semibold capitalize transition shrink-0 ${
+                  className={`rounded-xl px-3.5 min-h-[44px] lg:min-h-9 text-xs font-semibold capitalize transition shrink-0 ${
                     selectedCategory === cat
                       ? 'bg-coffee text-white shadow-2xs'
                       : 'bg-surface border border-line text-ink-secondary hover:bg-surface-muted hover:text-coffee'
@@ -657,10 +666,10 @@ export default function InventoryView() {
                                 <button
                                   type="button"
                                   onClick={() => handleOpenOpname(ing)}
-                                  className="rounded-xl bg-accent-soft border border-accent-border px-3 h-9 text-xs font-semibold text-accent hover:bg-highlight/40 transition inline-flex items-center gap-1.5"
+                                  className="rounded-xl bg-accent-soft border border-accent-border px-3 min-h-[44px] lg:min-h-9 text-xs font-semibold text-accent hover:bg-highlight/40 transition inline-flex items-center gap-1.5 whitespace-nowrap"
                                   title="Cek & sesuaikan stok fisik"
                                 >
-                                  <ClipboardCheck className="h-3.5 w-3.5" />
+                                  <ClipboardCheck className="h-3.5 w-3.5" aria-hidden="true" />
                                   <span>Opname</span>
                                 </button>
                                 <button
@@ -671,10 +680,10 @@ export default function InventoryView() {
                                     setRestockUnitCost('');
                                     setRestockError(null);
                                   }}
-                                  className="rounded-xl bg-brand px-3 h-9 text-xs font-semibold text-brand-text hover:bg-brand-hover transition inline-flex items-center gap-1.5"
+                                  className="rounded-xl bg-brand px-3 min-h-[44px] lg:min-h-9 text-xs font-semibold text-brand-text hover:bg-brand-hover transition inline-flex items-center gap-1.5 whitespace-nowrap"
                                   title="Catat stok masuk dari pemasok"
                                 >
-                                  <PackagePlus className="h-3.5 w-3.5" />
+                                  <PackagePlus className="h-3.5 w-3.5" aria-hidden="true" />
                                   <span>Stok Masuk</span>
                                 </button>
                                 <button
@@ -682,18 +691,18 @@ export default function InventoryView() {
                                   onClick={() => openEditModal(ing)}
                                   aria-label={`Edit ${ing.name}`}
                                   title="Edit bahan baku"
-                                  className="rounded-xl border border-line bg-surface h-9 w-9 inline-flex items-center justify-center text-ink-secondary hover:bg-canvas hover:text-coffee transition"
+                                  className="rounded-xl border border-line bg-surface h-11 w-11 lg:h-9 lg:w-9 inline-flex items-center justify-center text-ink-secondary hover:bg-canvas hover:text-coffee transition shrink-0"
                                 >
-                                  <Pencil className="h-3.5 w-3.5" />
+                                  <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                                 </button>
                                 <button
                                   type="button"
                                   onClick={() => setDeleteTarget(ing)}
                                   aria-label={`Hapus ${ing.name}`}
                                   title="Hapus bahan baku"
-                                  className="rounded-xl border border-line bg-surface h-9 w-9 inline-flex items-center justify-center text-ink-muted hover:text-status-danger-text hover:bg-status-danger-bg hover:border-status-danger-border transition"
+                                  className="rounded-xl border border-line bg-surface h-11 w-11 lg:h-9 lg:w-9 inline-flex items-center justify-center text-ink-muted hover:text-status-danger-text hover:bg-status-danger-bg hover:border-status-danger-border transition shrink-0"
                                 >
-                                  <Trash2 className="h-3.5 w-3.5" />
+                                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                                 </button>
                               </div>
                             </td>
@@ -714,11 +723,11 @@ export default function InventoryView() {
                   return (
                     <div key={ing.id} className="card-soft p-4 space-y-3">
                       <div className="flex items-start justify-between gap-2">
-                        <div>
+                        <div className="min-w-0">
                           <span className="rounded-md bg-canvas border border-line px-2 py-0.5 text-[11px] font-medium text-ink-secondary capitalize">
                             {ing.category}
                           </span>
-                          <h3 className="font-bold text-sm text-coffee mt-1">{ing.name}</h3>
+                          <h3 className="font-bold text-sm text-coffee mt-1 break-words">{ing.name}</h3>
                         </div>
                         <span
                           className={`inline-flex items-center gap-1 rounded-lg px-2.5 py-1 text-xs font-semibold shrink-0 ${
@@ -729,40 +738,48 @@ export default function InventoryView() {
                               : 'bg-status-success-bg text-status-success-text'
                           }`}
                         >
-                          {isLow ? <AlertTriangle className="h-3.5 w-3.5" /> : <CheckCircle2 className="h-3.5 w-3.5" />}
+                          {isLow ? <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" /> : <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />}
                           {isCritical ? 'Kritis' : isLow ? 'Menipis' : 'Aman'}
                         </span>
                       </div>
 
-                      <div className="grid grid-cols-3 gap-2 rounded-xl bg-canvas p-3 text-xs border border-line/80">
-                        <div>
+                      <div className="grid grid-cols-2 min-[340px]:grid-cols-3 gap-2 rounded-xl bg-canvas p-3 text-xs border border-line/80">
+                        <div className="min-w-0">
                           <span className="text-[11px] text-ink-muted block">Siap Pakai</span>
-                          <strong className={`font-mono ${isLow ? 'text-status-warning-text' : 'text-ink'}`}>
+                          <strong
+                            className={`font-mono break-words ${
+                              isCritical
+                                ? 'text-status-danger-text'
+                                : isLow
+                                ? 'text-status-warning-text'
+                                : 'text-ink'
+                            }`}
+                          >
                             {avail.toLocaleString('id-ID')} {ing.unit}
                           </strong>
                         </div>
-                        <div>
+                        <div className="min-w-0">
                           <span className="text-[11px] text-ink-muted block">Batas Min</span>
-                          <span className="font-mono text-ink-secondary">
+                          <span className="font-mono text-ink-secondary break-words">
                             {ing.minStock.toLocaleString('id-ID')} {ing.unit}
                           </span>
                         </div>
-                        <div>
+                        <div className="min-w-0 col-span-2 min-[340px]:col-span-1">
                           <span className="text-[11px] text-ink-muted block">Harga/{ing.unit}</span>
-                          <span className="font-mono text-ink-secondary">
+                          <span className="font-mono text-ink-secondary break-words">
                             Rp {ing.costPerUnit.toLocaleString('id-ID')}
                           </span>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 pt-1">
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
                         <button
                           type="button"
                           onClick={() => handleOpenOpname(ing)}
-                          className="flex-1 min-h-[44px] rounded-xl bg-accent-soft border border-accent-border text-xs font-semibold text-accent flex items-center justify-center gap-1.5"
+                          className="flex-1 min-w-[100px] min-h-[44px] px-2.5 rounded-xl bg-accent-soft border border-accent-border text-xs font-semibold text-accent flex items-center justify-center gap-1.5"
                         >
-                          <ClipboardCheck className="h-4 w-4" />
-                          Opname
+                          <ClipboardCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>Opname</span>
                         </button>
                         <button
                           type="button"
@@ -772,26 +789,26 @@ export default function InventoryView() {
                             setRestockUnitCost('');
                             setRestockError(null);
                           }}
-                          className="flex-1 min-h-[44px] rounded-xl bg-brand text-xs font-semibold text-brand-text flex items-center justify-center gap-1.5"
+                          className="flex-1 min-w-[112px] min-h-[44px] px-2.5 rounded-xl bg-brand text-xs font-semibold text-brand-text flex items-center justify-center gap-1.5"
                         >
-                          <PackagePlus className="h-4 w-4" />
-                          Stok Masuk
+                          <PackagePlus className="h-4 w-4 shrink-0" aria-hidden="true" />
+                          <span>Stok Masuk</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => openEditModal(ing)}
                           aria-label={`Edit ${ing.name}`}
-                          className="min-h-[44px] min-w-[44px] rounded-xl border border-line bg-surface flex items-center justify-center text-ink-secondary"
+                          className="min-h-[44px] min-w-[44px] rounded-xl border border-line bg-surface flex items-center justify-center text-ink-secondary shrink-0"
                         >
-                          <Pencil className="h-4 w-4" />
+                          <Pencil className="h-4 w-4" aria-hidden="true" />
                         </button>
                         <button
                           type="button"
                           onClick={() => setDeleteTarget(ing)}
                           aria-label={`Hapus ${ing.name}`}
-                          className="min-h-[44px] min-w-[44px] rounded-xl border border-status-danger-border bg-status-danger-bg flex items-center justify-center text-status-danger-text"
+                          className="min-h-[44px] min-w-[44px] rounded-xl border border-status-danger-border bg-status-danger-bg flex items-center justify-center text-status-danger-text shrink-0"
                         >
-                          <Trash2 className="h-4 w-4" />
+                          <Trash2 className="h-4 w-4" aria-hidden="true" />
                         </button>
                       </div>
                     </div>
@@ -880,14 +897,14 @@ export default function InventoryView() {
                       <span className="text-[11px] text-ink-muted">{rec.date}</span>
                     </div>
                     <p className="font-bold text-ink">{rec.ingredientName}</p>
-                    <div className="flex items-center justify-between text-[11px] bg-surface-muted p-2 rounded-lg border border-line">
+                    <div className="flex flex-wrap items-center justify-between gap-1.5 text-[11px] bg-surface-muted p-2 rounded-lg border border-line">
                       <span>Sistem: {rec.systemStock} {rec.unit}</span>
                       <span>Fisik: <strong>{rec.physicalStock} {rec.unit}</strong></span>
                       <span className={rec.difference < 0 ? 'text-status-danger-text font-bold' : 'text-status-success-text font-bold'}>
                         {rec.difference > 0 ? `+${rec.difference}` : rec.difference} {rec.unit}
                       </span>
                     </div>
-                    <p className="text-[11px] text-ink-muted">Catatan: {rec.notes}</p>
+                    <p className="text-[11px] text-ink-muted break-words">Catatan: {rec.notes}</p>
                   </div>
                 ))}
               </div>
@@ -902,15 +919,15 @@ export default function InventoryView() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="opname-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-4"
         >
-          <div className="w-full max-w-md rounded-2xl bg-surface p-6 shadow-xl border border-line space-y-4">
-            <div className="flex items-center justify-between border-b border-line pb-3">
-              <div className="flex items-center gap-2">
-                <div className="rounded-lg bg-accent-soft p-1.5 text-accent">
-                  <ClipboardCheck className="h-4 w-4" />
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-surface p-4 sm:p-6 shadow-xl border border-line space-y-4">
+            <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="rounded-lg bg-accent-soft p-1.5 text-accent shrink-0">
+                  <ClipboardCheck className="h-4 w-4" aria-hidden="true" />
                 </div>
-                <div>
+                <div className="min-w-0">
                   <h3 id="opname-modal-title" className="font-bold text-sm text-ink">
                     Stock Opname Sederhana
                   </h3>
@@ -919,9 +936,10 @@ export default function InventoryView() {
               </div>
               <button
                 type="button"
+                disabled={isOpnameSaving}
                 onClick={() => setOpnameTarget(null)}
                 aria-label="Tutup dialog opname"
-                className="text-ink-muted hover:text-ink p-1.5 rounded-lg text-lg leading-none font-bold"
+                className="flex h-11 w-11 -mr-2 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-muted hover:text-ink text-xl leading-none font-bold disabled:opacity-40 shrink-0"
               >
                 &times;
               </button>
@@ -933,14 +951,14 @@ export default function InventoryView() {
                   role="alert"
                   className="rounded-xl bg-status-danger-bg border border-status-danger-border p-2.5 text-xs text-status-danger-text flex items-start gap-2"
                 >
-                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>{opnameError}</span>
                 </div>
               )}
 
               <div className="rounded-xl bg-surface-muted p-3 border border-line space-y-1">
                 <p className="text-[10px] text-ink-muted uppercase font-semibold">Bahan Baku Dipilih:</p>
-                <p className="font-semibold text-sm text-ink">{opnameTarget.name}</p>
+                <p className="font-semibold text-sm text-ink break-words">{opnameTarget.name}</p>
                 <p className="text-xs text-ink-secondary">
                   Stok Menurut Catatan Sistem:{' '}
                   <strong className="text-ink font-mono">
@@ -962,13 +980,13 @@ export default function InventoryView() {
                     setPhysicalCount(e.target.value);
                     setOpnameError(null);
                   }}
-                  className="w-full rounded-xl border border-line-strong bg-surface p-2.5 text-sm font-mono font-bold text-ink focus:border-accent focus:outline-none"
+                  className="w-full min-h-[44px] rounded-xl border border-line-strong bg-surface p-2.5 text-sm font-mono font-bold text-ink focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   placeholder={`Masukkan angka riil (${opnameTarget.unit})`}
                 />
               </div>
 
               <div
-                className={`rounded-xl p-3 border text-xs flex items-center justify-between ${
+                className={`rounded-xl p-3 border text-xs flex flex-wrap items-center justify-between gap-1.5 ${
                   !isPhysicalValid || opnamePhysicalNum < 0
                     ? 'bg-status-danger-bg border-status-danger-border text-status-danger-text'
                     : opnameDifference === 0
@@ -1003,8 +1021,9 @@ export default function InventoryView() {
                     <button
                       key={reason}
                       type="button"
+                      aria-pressed={opnameNotes === reason}
                       onClick={() => setOpnameNotes(reason)}
-                      className={`rounded-lg px-2.5 py-1.5 text-[11px] transition ${
+                      className={`rounded-lg px-3 min-h-[44px] lg:min-h-8 py-1.5 text-xs lg:text-[11px] transition ${
                         opnameNotes === reason
                           ? 'bg-brand text-brand-text font-medium'
                           : 'bg-surface-muted text-ink-secondary hover:bg-line'
@@ -1022,7 +1041,7 @@ export default function InventoryView() {
                 value={opnameNotes}
                 onChange={(e) => setOpnameNotes(e.target.value)}
                 placeholder="Atau ketik catatan manual..."
-                className="w-full rounded-xl border border-line bg-surface p-2.5 text-xs text-ink focus:border-accent focus:outline-none"
+                className="w-full min-h-[44px] rounded-xl border border-line bg-surface p-2.5 text-xs text-ink focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
               />
 
               <div className="flex items-center gap-2 pt-2">
@@ -1059,13 +1078,13 @@ export default function InventoryView() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="restock-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-4"
         >
-          <div className="w-full max-w-sm rounded-2xl bg-surface p-6 shadow-xl border border-line space-y-4">
-            <div className="flex items-center justify-between border-b border-line pb-3">
-              <div className="flex items-center gap-2">
-                <div className="rounded-lg bg-status-success-bg p-1.5 text-status-success-text">
-                  <PackagePlus className="h-4 w-4" />
+          <div className="w-full max-w-sm max-h-[90dvh] overflow-y-auto rounded-2xl bg-surface p-4 sm:p-6 shadow-xl border border-line space-y-4">
+            <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
+              <div className="flex items-center gap-2 min-w-0">
+                <div className="rounded-lg bg-status-success-bg p-1.5 text-status-success-text shrink-0">
+                  <PackagePlus className="h-4 w-4" aria-hidden="true" />
                 </div>
                 <h3 id="restock-modal-title" className="font-bold text-sm text-ink">
                   Terima Kiriman Stok Masuk
@@ -1073,9 +1092,10 @@ export default function InventoryView() {
               </div>
               <button
                 type="button"
+                disabled={isRestockSaving}
                 onClick={() => setRestockTarget(null)}
                 aria-label="Tutup dialog restock"
-                className="text-ink-muted hover:text-ink p-1.5 rounded-lg text-base font-bold"
+                className="flex h-11 w-11 -mr-2 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-muted hover:text-ink text-xl leading-none font-bold disabled:opacity-40 shrink-0"
               >
                 &times;
               </button>
@@ -1087,12 +1107,12 @@ export default function InventoryView() {
                   role="alert"
                   className="rounded-xl bg-status-danger-bg border border-status-danger-border p-2.5 text-xs text-status-danger-text flex items-start gap-2"
                 >
-                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>{restockError}</span>
                 </div>
               )}
 
-              <div className="text-xs text-ink-secondary bg-surface-muted p-3 rounded-xl border border-line">
+              <div className="text-xs text-ink-secondary bg-surface-muted p-3 rounded-xl border border-line break-words">
                 Bahan: <strong className="text-ink">{restockTarget.name}</strong>
                 <br />
                 Stok saat ini: {restockTarget.stock.toLocaleString('id-ID')} {restockTarget.unit}
@@ -1112,7 +1132,7 @@ export default function InventoryView() {
                     setRestockError(null);
                   }}
                   placeholder={`Contoh: 2000 ${restockTarget.unit}`}
-                  className="w-full rounded-xl border border-line-strong bg-surface p-2.5 text-sm font-mono font-bold text-ink focus:border-accent focus:outline-none"
+                  className="w-full min-h-[44px] rounded-xl border border-line-strong bg-surface p-2.5 text-sm font-mono font-bold text-ink focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 />
               </div>
 
@@ -1130,7 +1150,7 @@ export default function InventoryView() {
                     setRestockError(null);
                   }}
                   placeholder={`Saat ini Rp ${restockTarget.costPerUnit.toLocaleString('id-ID')}`}
-                  className="w-full rounded-xl border border-line-strong bg-surface p-2.5 text-sm font-mono font-bold text-ink focus:border-accent focus:outline-none"
+                  className="w-full min-h-[44px] rounded-xl border border-line-strong bg-surface p-2.5 text-sm font-mono font-bold text-ink focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 />
                 <p className="text-[11px] text-ink-muted">
                   Jika diisi, harga modal diperbarui otomatis dengan rata-rata tertimbang (WMA). Kosongkan untuk memakai harga saat ini.
@@ -1171,18 +1191,19 @@ export default function InventoryView() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="ingredient-form-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-4"
         >
-          <div className="w-full max-w-md rounded-2xl bg-surface p-6 shadow-xl border border-line space-y-4">
-            <div className="flex items-center justify-between border-b border-line pb-3">
+          <div className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-2xl bg-surface p-4 sm:p-6 shadow-xl border border-line space-y-4">
+            <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
               <h3 id="ingredient-form-title" className="font-bold text-sm text-ink">
                 {editingId ? 'Edit Data Bahan Baku' : 'Tambah Bahan Baku Baru'}
               </h3>
               <button
                 type="button"
+                disabled={isFormSaving}
                 onClick={() => setIsFormModalOpen(false)}
                 aria-label="Tutup dialog bahan baku"
-                className="text-ink-muted hover:text-ink p-1.5 rounded-lg text-base font-bold"
+                className="flex h-11 w-11 -mr-2 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-muted hover:text-ink text-xl leading-none font-bold disabled:opacity-40 shrink-0"
               >
                 &times;
               </button>
@@ -1194,7 +1215,7 @@ export default function InventoryView() {
                   role="alert"
                   className="rounded-xl bg-status-danger-bg border border-status-danger-border p-2.5 text-xs text-status-danger-text flex items-start gap-2"
                 >
-                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>{formError}</span>
                 </div>
               )}
@@ -1212,11 +1233,11 @@ export default function InventoryView() {
                     setFormError(null);
                   }}
                   placeholder="Misal: Sirup Hazelnut 1 Liter"
-                  className="w-full mt-1 rounded-xl border border-line-strong bg-surface p-2.5 text-ink focus:border-accent focus:outline-none"
+                  className="w-full min-h-[44px] mt-1 rounded-xl border border-line-strong bg-surface p-2.5 text-ink focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 />
               </div>
 
-              <div className="grid grid-cols-2 gap-3">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
                   <label htmlFor="ing-category" className="font-medium text-ink-secondary">
                     Kategori:
@@ -1230,7 +1251,7 @@ export default function InventoryView() {
                         category: e.target.value as IngredientCategory,
                       })
                     }
-                    className="w-full mt-1 rounded-xl border border-line-strong bg-surface p-2.5 text-ink focus:border-accent focus:outline-none capitalize"
+                    className="w-full min-h-[44px] mt-1 rounded-xl border border-line-strong bg-surface p-2.5 text-ink focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent capitalize"
                   >
                     <option value="coffee">Coffee</option>
                     <option value="dairy">Dairy</option>
@@ -1254,7 +1275,7 @@ export default function InventoryView() {
                         unit: e.target.value as 'gr' | 'ml' | 'pcs',
                       })
                     }
-                    className="w-full mt-1 rounded-xl border border-line-strong bg-surface p-2.5 text-ink focus:border-accent focus:outline-none"
+                    className="w-full min-h-[44px] mt-1 rounded-xl border border-line-strong bg-surface p-2.5 text-ink focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   >
                     <option value="gr">Gram (gr)</option>
                     <option value="ml">Mililiter (ml)</option>
@@ -1263,7 +1284,7 @@ export default function InventoryView() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-3 gap-2">
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
                 <div>
                   <label htmlFor="ing-stock" className="font-medium text-ink-secondary">
                     {editingId ? 'Stok (Opname):' : 'Stok Awal:'}
@@ -1277,7 +1298,7 @@ export default function InventoryView() {
                     onChange={(e) =>
                       setIngredientForm({ ...ingredientForm, stock: e.target.value })
                     }
-                    className="w-full mt-1 rounded-xl border border-line-strong bg-surface p-2.5 text-ink focus:border-accent focus:outline-none font-mono disabled:bg-surface-muted disabled:text-ink-muted"
+                    className="w-full min-h-[44px] mt-1 rounded-xl border border-line-strong bg-surface p-2.5 text-ink focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent font-mono disabled:bg-surface-muted disabled:text-ink-muted"
                   />
                 </div>
 
@@ -1293,7 +1314,7 @@ export default function InventoryView() {
                     onChange={(e) =>
                       setIngredientForm({ ...ingredientForm, minStock: e.target.value })
                     }
-                    className="w-full mt-1 rounded-xl border border-line-strong bg-surface p-2.5 text-ink focus:border-accent focus:outline-none font-mono"
+                    className="w-full min-h-[44px] mt-1 rounded-xl border border-line-strong bg-surface p-2.5 text-ink focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent font-mono"
                   />
                 </div>
 
@@ -1310,7 +1331,7 @@ export default function InventoryView() {
                       setIngredientForm({ ...ingredientForm, costPerUnit: e.target.value })
                     }
                     placeholder="Rp"
-                    className="w-full mt-1 rounded-xl border border-line-strong bg-surface p-2.5 text-ink focus:border-accent focus:outline-none font-mono"
+                    className="w-full min-h-[44px] mt-1 rounded-xl border border-line-strong bg-surface p-2.5 text-ink focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent font-mono"
                   />
                 </div>
               </div>

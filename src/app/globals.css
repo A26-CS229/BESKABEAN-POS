@@ -1,6 +1,8 @@
 @import "tailwindcss";
 
 :root {
+  color-scheme: light;
+
   /* Core 5-Color Fresh Contemporary Coffee Shop Palette */
   --coffee-brown: #6b422f;
   --coffee-brown-hover: #563424;
@@ -137,7 +139,8 @@ button:focus-visible,
 a:focus-visible,
 input:focus-visible,
 select:focus-visible,
-textarea:focus-visible {
+textarea:focus-visible,
+[tabindex]:not([tabindex="-1"]):focus-visible {
   outline: 2px solid var(--fresh-green);
   outline-offset: 2px;
 }

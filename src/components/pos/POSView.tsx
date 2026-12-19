@@ -1,8 +1,13 @@
 'use client';
 
-import React, { useState, useEffect, useMemo, useRef } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useMemo, useRef } from 'react';
 import { useApp } from '@/context/AppContext';
 import { canViewFullOwnerDashboard } from '@/lib/auth/roles';
+import {
+  formatRibuan,
+  getCursorPosForDigits,
+  parseRibuanDigits,
+} from '@/lib/format-currency';
 import { resolveMenuImage } from '@/lib/menuImage';
 import {
   computeModifiedRecipe,
@@ -51,7 +56,7 @@ function generateCheckoutIdempotencyKey(): string {
   return `pos-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-const rp = (n: number) => `Rp ${n.toLocaleString('id-ID')}`;
+const rp = (n: number) => `Rp ${formatRibuan(n)}`;
 const round3 = (n: number) => Math.round(n * 1000) / 1000;
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
@@ -70,14 +75,14 @@ function ProductImage({ name, src }: { name: string; src: string | null }) {
 
   if (!src || hasError) {
     return (
-      <div className="h-24 w-24 sm:h-26 sm:w-26 rounded-xl bg-canvas flex items-center justify-center select-none shrink-0 border border-line/60">
-        <Coffee className="h-6 w-6 text-coffee/45" strokeWidth={1.6} />
+      <div className="h-[72px] w-[72px] @min-[295px]/card:h-20 @min-[295px]/card:w-20 @min-[340px]/card:h-24 @min-[340px]/card:w-24 rounded-xl bg-canvas flex items-center justify-center select-none shrink-0 border border-line/60">
+        <Coffee className="h-6 w-6 text-coffee/45" strokeWidth={1.6} aria-hidden="true" />
       </div>
     );
   }
 
   return (
-    <div className="h-24 w-24 sm:h-26 sm:w-26 overflow-hidden rounded-xl bg-canvas shrink-0 border border-line/60">
+    <div className="h-[72px] w-[72px] @min-[295px]/card:h-20 @min-[295px]/card:w-20 @min-[340px]/card:h-24 @min-[340px]/card:w-24 overflow-hidden rounded-xl bg-canvas shrink-0 border border-line/60">
       {/* eslint-disable-next-line @next/next/no-img-element */}
       <img
         src={src}
@@ -136,6 +141,75 @@ export default function POSView() {
   const [editingLineKey, setEditingLineKey] = useState<string | null>(null);
   const [draftModifiers, setDraftModifiers] = useState<OrderItemModifiers>({});
   const checkoutAttemptRef = useRef<{ signature: string; key: string } | null>(null);
+  const cashInputRef = useRef<HTMLInputElement | null>(null);
+  const pendingCashCursorRef = useRef<number | null>(null);
+
+  useLayoutEffect(() => {
+    if (pendingCashCursorRef.current === null) return;
+    const input = cashInputRef.current;
+    const pos = pendingCashCursorRef.current;
+    pendingCashCursorRef.current = null;
+    if (input && document.activeElement === input) {
+      input.setSelectionRange(pos, pos);
+    }
+  }, [cashGiven]);
+
+  const applyCashInput = (rawInput: string, selectionStart: number | null) => {
+    const digitsBeforeCursor =
+      selectionStart === null
+        ? null
+        : rawInput.slice(0, selectionStart).replace(/\D/g, '').length;
+    const { value: nextValue, normalizedDigits, leadingZerosRemoved } =
+      parseRibuanDigits(rawInput);
+    const nextFormatted = nextValue > 0 ? formatRibuan(nextValue) : '';
+
+    if (digitsBeforeCursor !== null) {
+      const effectiveDigits = Math.min(
+        normalizedDigits.length,
+        Math.max(0, digitsBeforeCursor - leadingZerosRemoved)
+      );
+      const nextCursor = getCursorPosForDigits(nextFormatted, effectiveDigits);
+      if (nextValue !== cashGiven) {
+        pendingCashCursorRef.current = nextCursor;
+      } else {
+        requestAnimationFrame(() => {
+          const el = cashInputRef.current;
+          if (el && document.activeElement === el) {
+            el.setSelectionRange(nextCursor, nextCursor);
+          }
+        });
+      }
+    }
+
+    setCashGiven(nextValue);
+    setErrorMessage(null);
+  };
+
+  const handleCashKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+
+    const input = e.currentTarget;
+    const start = input.selectionStart;
+    const end = input.selectionEnd;
+
+    if (e.key.length === 1 && !/^[0-9]$/.test(e.key)) {
+      e.preventDefault();
+      return;
+    }
+
+    if (start === null || end === null || start !== end) return;
+
+    const { value } = input;
+    if (e.key === 'Backspace' && start > 1 && value[start - 1] === '.') {
+      e.preventDefault();
+      const nextRaw = value.slice(0, start - 2) + value.slice(start - 1);
+      applyCashInput(nextRaw, start - 2);
+    } else if (e.key === 'Delete' && start < value.length - 1 && value[start] === '.') {
+      e.preventDefault();
+      const nextRaw = value.slice(0, start) + value.slice(start + 2);
+      applyCashInput(nextRaw, start);
+    }
+  };
 
   const editingCartItem = editingLineKey
     ? cart.find((c) => c.lineKey === editingLineKey) ?? null
@@ -378,12 +452,12 @@ export default function POSView() {
   };
 
   return (
-    <div className="mx-auto max-w-[1600px] px-4 sm:px-6 py-5 lg:py-6 pb-28 lg:pb-8 lg:grid lg:grid-cols-[minmax(0,1fr)_410px] xl:grid-cols-[minmax(0,1fr)_430px] lg:gap-6 items-start">
+    <div className="mx-auto max-w-[1600px] px-4 sm:px-6 pt-5 lg:pt-6 pb-36 md:pb-24 lg:pb-8 lg:grid lg:grid-cols-[minmax(0,1fr)_410px] xl:grid-cols-[minmax(0,1fr)_430px] lg:gap-6 items-start">
       {/* LEFT STAGE: Fresh Café Menu Catalog */}
       <section aria-label="Katalog menu" className="min-w-0 space-y-5">
         {/* Friendly Café Header + Prominent Search */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4">
-          <div>
+        <div className="flex flex-col md:flex-row lg:flex-col xl:flex-row md:items-center lg:items-stretch xl:items-center justify-between gap-4">
+          <div className="min-w-0">
             <div className="flex flex-wrap items-center gap-2.5">
               <h1 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-coffee">
                 Menu BeskaBean
@@ -392,14 +466,14 @@ export default function POSView() {
                 {filteredMenu.length} minuman
               </span>
             </div>
-            <div className="mt-1.5 flex items-center gap-2 text-xs text-ink-muted">
+            <div className="mt-1.5 flex flex-wrap items-center gap-2 text-xs text-ink-muted">
               <span>Kasir bertugas:</span>
               <select
                 id="pos-cashier"
                 aria-label="Pilih kasir bertugas"
                 value={cashierName}
                 onChange={(e) => setCashierName(e.target.value)}
-                className="rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-semibold text-coffee focus:border-accent focus:outline-none transition-colors"
+                className="min-h-[44px] lg:min-h-8 rounded-lg border border-line bg-surface px-2.5 py-1 text-xs font-semibold text-coffee focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition-colors"
               >
                 {currentUser?.fullName &&
                   !['Barista Anas', 'Staf Kasir 1', 'Staf Barista 2'].includes(currentUser.fullName) && (
@@ -412,7 +486,7 @@ export default function POSView() {
             </div>
           </div>
 
-          <div className="relative w-full md:w-80">
+          <div className="relative w-full md:w-80 lg:w-full xl:w-80 min-w-0">
             <Search
               className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted"
               aria-hidden="true"
@@ -423,14 +497,14 @@ export default function POSView() {
               placeholder="Cari Kopi Susu, Americano, Matcha..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="w-full h-11 rounded-2xl border border-line bg-surface pl-10 pr-9 text-sm text-ink placeholder:text-ink-muted shadow-sm focus:border-accent focus:outline-none transition-colors"
+              className="w-full h-11 rounded-2xl border border-line bg-surface pl-10 pr-11 text-sm text-ink placeholder:text-ink-muted shadow-sm focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition-colors"
             />
             {searchQuery && (
               <button
                 type="button"
                 onClick={() => setSearchQuery('')}
                 aria-label="Hapus pencarian"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-ink-muted hover:text-coffee"
+                className="absolute right-0 top-1/2 -translate-y-1/2 flex h-11 w-11 items-center justify-center rounded-r-2xl text-ink-muted hover:text-coffee"
               >
                 <X className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -439,7 +513,7 @@ export default function POSView() {
         </div>
 
         {/* Tactile Category Cards Strip */}
-        <nav aria-label="Kategori menu" className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
+        <nav aria-label="Kategori menu" className="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-2 xl:grid-cols-4 gap-2.5">
           {categories.map((cat) => {
             const isSelected = selectedCategory === cat.id;
             const CatIcon =
@@ -456,7 +530,7 @@ export default function POSView() {
                 type="button"
                 onClick={() => setSelectedCategory(cat.id)}
                 aria-pressed={isSelected}
-                className={`flex items-center justify-between gap-2 rounded-2xl px-4 py-3 text-left transition-all ${isSelected
+                className={`flex items-center justify-between gap-2 rounded-2xl px-2.5 sm:px-4 py-3 text-left transition-all min-w-0 ${isSelected
                     ? 'bg-coffee text-white shadow-md'
                     : 'bg-surface text-ink-secondary border border-line hover:border-highlight hover:text-coffee shadow-2xs'
                   }`}
@@ -482,7 +556,7 @@ export default function POSView() {
         </nav>
 
         {/* Horizontal Kopi Kenangan-Style Café Menu Cards */}
-        <div>
+        <div className="@container/catalog">
           {filteredMenu.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-line-strong bg-surface py-16 px-4 text-center space-y-2">
               <Coffee className="h-8 w-8 mx-auto text-coffee/40" />
@@ -492,7 +566,7 @@ export default function POSView() {
               </p>
             </div>
           ) : (
-            <ul className="grid grid-cols-1 md:grid-cols-2 2xl:grid-cols-3 gap-3.5 sm:gap-4">
+            <ul className="grid grid-cols-1 @min-[560px]/catalog:grid-cols-2 @min-[900px]/catalog:grid-cols-3 gap-3.5 sm:gap-4">
               {filteredMenu.map((menu) => {
                 const { dbPortions, livePortions, bottleneck } = getMenuCapacity(menu);
                 const isDbOutOfStock = dbPortions <= 0;
@@ -509,7 +583,7 @@ export default function POSView() {
                       : `Bisa dibuat: ${livePortions} porsi lagi dari stok tersedia (pembatas: ${bottleneck ?? 'bahan baku'})`;
 
                 return (
-                  <li key={menu.id}>
+                  <li key={menu.id} className="@container/card">
                     <button
                       type="button"
                       disabled={isDbOutOfStock || isLimitReached || isSubmitting}
@@ -524,17 +598,21 @@ export default function POSView() {
                             ? 'batas stok tercapai di keranjang'
                             : `tersedia ${livePortions} porsi`
                         }`}
-                      className={`group relative flex h-full w-full items-center gap-3.5 rounded-2xl bg-surface p-3 text-left transition-all duration-200 ${isDbOutOfStock
+                      className={`group relative flex h-full w-full items-center gap-3 @min-[340px]/card:gap-3.5 rounded-2xl bg-surface p-3 text-left transition-all duration-200 ${isDbOutOfStock
                           ? 'opacity-55 cursor-not-allowed border border-line'
                           : isLimitReached
-                            ? 'border-2 border-brand shadow-sm cursor-not-allowed'
+                            ? 'border border-brand ring-1 ring-brand shadow-sm cursor-not-allowed'
                             : cartQty > 0
-                              ? 'border-2 border-brand shadow-md active:scale-[0.99]'
+                              ? 'border border-brand ring-1 ring-brand shadow-md active:scale-[0.99]'
                               : 'border border-line shadow-[0_2px_10px_-2px_rgba(107,66,47,0.07)] hover:border-highlight hover:shadow-[0_10px_24px_-6px_rgba(107,66,47,0.14)] hover:-translate-y-0.5 active:scale-[0.99]'
                         } motion-reduce:transition-none motion-reduce:hover:translate-y-0`}
                     >
                       <div className={`relative shrink-0 ${isDbOutOfStock ? 'grayscale' : ''}`}>
-                        <ProductImage name={menu.name} src={resolveMenuImage(menu.name, menu.imageUrl)} />
+                        <ProductImage
+                          key={resolveMenuImage(menu.name, menu.imageUrl) || 'none'}
+                          name={menu.name}
+                          src={resolveMenuImage(menu.name, menu.imageUrl)}
+                        />
                         {cartQty > 0 && (
                           <span className="absolute -top-1.5 -right-1.5 flex h-6 min-w-6 items-center justify-center rounded-lg bg-brand px-1.5 font-mono text-xs font-bold text-white shadow-sm tabular-nums">
                             {cartQty}
@@ -552,14 +630,14 @@ export default function POSView() {
                           </p>
                         </div>
 
-                        <div className="flex items-end justify-between gap-2 pt-2">
-                          <div>
-                            <span className="block font-mono text-[15px] font-bold text-ink tabular-nums">
+                        <div className="flex flex-wrap @min-[270px]/card:flex-nowrap items-end justify-between gap-1.5 pt-2">
+                          <div className="min-w-0 @min-[270px]/card:flex-1">
+                            <span className="block font-mono text-sm @min-[310px]/card:text-[15px] font-bold text-ink tabular-nums truncate">
                               {rp(menu.price)}
                             </span>
                             {Number.isFinite(livePortions) && (
                               <span
-                                className={`inline-flex items-center gap-1 text-[11px] font-medium whitespace-nowrap tabular-nums ${isDbOutOfStock
+                                className={`flex items-center gap-1 text-[11px] font-medium tabular-nums min-w-0 ${isDbOutOfStock
                                     ? 'text-status-danger-text font-semibold'
                                     : isLimitReached || isLow
                                       ? 'text-status-warning-text font-semibold'
@@ -574,27 +652,29 @@ export default function POSView() {
                                         : 'bg-brand'
                                     }`}
                                 />
-                                {isDbOutOfStock
-                                  ? 'Stok habis'
-                                  : isLimitReached
-                                    ? 'Maks. stok'
-                                    : isLow
-                                      ? `Sisa ${livePortions} porsi`
-                                      : `Tersedia ${livePortions}`}
+                                <span className="truncate">
+                                  {isDbOutOfStock
+                                    ? 'Stok habis'
+                                    : isLimitReached
+                                      ? 'Maks. stok'
+                                      : isLow
+                                        ? `Sisa ${livePortions} porsi`
+                                        : `Tersedia ${livePortions}`}
+                                </span>
                               </span>
                             )}
                           </div>
 
                           {!isDbOutOfStock && (
                             <span
-                              className={`inline-flex h-8 items-center gap-1 rounded-xl px-3 text-xs font-bold transition-colors shrink-0 ${isLimitReached
-                                  ? 'bg-surface-muted text-ink-muted'
+                              className={`inline-flex h-8 min-w-[5.25rem] items-center justify-center gap-1 rounded-xl border px-2 text-xs font-bold whitespace-nowrap transition-colors shrink-0 ${isLimitReached
+                                  ? 'border-transparent bg-surface-muted text-ink-muted'
                                   : cartQty > 0
-                                    ? 'bg-accent-soft text-accent border border-accent-border'
-                                    : 'bg-brand text-white group-hover:bg-brand-hover'
+                                    ? 'border-accent-border bg-accent-soft text-accent'
+                                    : 'border-transparent bg-brand text-white group-hover:bg-brand-hover'
                                 }`}
                             >
-                              <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                              <Plus className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                               <span>{cartQty > 0 ? 'Tambah' : 'Pilih'}</span>
                             </span>
                           )}
@@ -612,7 +692,7 @@ export default function POSView() {
       {/* Mobile Order Sheet Backdrop */}
       {isTicketOpen && (
         <div
-          className="lg:hidden fixed inset-0 z-40 bg-ink/40"
+          className="lg:hidden fixed inset-0 z-[55] bg-ink/40"
           onClick={() => setIsTicketOpen(false)}
           aria-hidden="true"
         />
@@ -623,14 +703,14 @@ export default function POSView() {
         id="pos-billing-panel"
         aria-label="Ringkasan pesanan"
         className={`${isTicketOpen ? 'flex' : 'hidden'
-          } lg:flex fixed lg:sticky lg:top-[4.5rem] inset-x-0 bottom-0 z-50 lg:z-auto max-h-[90dvh] lg:h-[calc(100dvh-5.5rem)] flex-col rounded-t-3xl lg:rounded-3xl border border-line bg-surface shadow-md overflow-hidden min-h-0`}
+          } lg:flex fixed lg:sticky lg:top-[4.5rem] inset-x-0 bottom-0 z-[60] lg:z-auto max-h-[90dvh] lg:h-[calc(100dvh-5.5rem)] flex-col rounded-t-3xl lg:rounded-3xl border border-line bg-surface shadow-md overflow-x-hidden overflow-y-auto min-h-0`}
       >
         {/* Warm Coffee Brown Ticket Banner */}
-        <div className="bg-coffee px-5 py-3.5 text-white flex items-center justify-between gap-2">
+        <div className="shrink-0 bg-coffee px-5 py-3 text-white flex items-center justify-between gap-2">
           <div className="flex items-center gap-2.5 min-w-0">
-            <h2 className="font-display text-lg font-bold tracking-tight">Pesanan Aktif</h2>
+            <h2 className="font-display text-lg font-bold tracking-tight truncate">Pesanan Aktif</h2>
             {totalCartItems > 0 && (
-              <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-lg bg-highlight px-2 font-mono text-xs font-bold text-ink tabular-nums">
+              <span className="inline-flex h-6 min-w-6 items-center justify-center rounded-lg bg-highlight px-2 font-mono text-xs font-bold text-ink tabular-nums shrink-0">
                 {totalCartItems}
               </span>
             )}
@@ -646,7 +726,7 @@ export default function POSView() {
                   setCashGiven(0);
                 }}
                 title="Kosongkan keranjang pesanan"
-                className="inline-flex items-center gap-1 rounded-lg bg-surface/15 px-2.5 h-7 text-xs font-semibold text-white hover:bg-surface/25 disabled:opacity-40 transition-colors"
+                className="inline-flex items-center gap-1 rounded-lg bg-surface/15 px-3 lg:px-2.5 min-h-[44px] lg:min-h-8 text-xs font-semibold text-white hover:bg-surface/25 disabled:opacity-40 transition-colors"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Reset</span>
@@ -656,7 +736,7 @@ export default function POSView() {
               type="button"
               onClick={() => setIsTicketOpen(false)}
               aria-label="Tutup panel pesanan"
-              className="lg:hidden flex h-8 w-8 items-center justify-center rounded-lg bg-surface/15 text-white hover:bg-surface/25"
+              className="lg:hidden flex h-11 w-11 items-center justify-center rounded-lg bg-surface/15 text-white hover:bg-surface/25"
             >
               <X className="h-4 w-4" aria-hidden="true" />
             </button>
@@ -664,7 +744,7 @@ export default function POSView() {
         </div>
 
         {/* Order Fulfillment & Customer Input */}
-        <header className="px-4 pt-3 pb-3 border-b border-line bg-canvas/55 space-y-2.5">
+        <header className="shrink-0 px-4 pt-3 pb-3 border-b border-line bg-canvas/55 space-y-2.5">
           <div
             role="group"
             aria-label="Tipe pesanan"
@@ -682,13 +762,13 @@ export default function POSView() {
                   type="button"
                   aria-pressed={active}
                   onClick={() => setOrderType(t)}
-                  className={`inline-flex items-center justify-center gap-1.5 rounded-lg h-8 text-xs transition-all ${active
+                  className={`inline-flex items-center justify-center gap-1.5 rounded-lg min-h-[44px] lg:min-h-8 px-1.5 text-xs transition-all min-w-0 ${active
                       ? 'bg-coffee text-white font-semibold shadow-2xs'
                       : 'text-ink-secondary hover:bg-canvas font-medium'
                     }`}
                 >
                   <ModeIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                  <span>{label}</span>
+                  <span className="truncate">{label}</span>
                 </button>
               );
             })}
@@ -700,24 +780,24 @@ export default function POSView() {
             placeholder="Nama pelanggan / no. meja (opsional)"
             value={customerName}
             onChange={(e) => setCustomerName(e.target.value)}
-            className="w-full h-9 rounded-xl bg-surface px-3 text-xs sm:text-sm text-ink placeholder:text-ink-muted border border-line focus:border-accent focus:outline-none transition-colors"
+            className="w-full h-11 lg:h-9 rounded-xl bg-surface px-3 text-xs sm:text-sm text-ink placeholder:text-ink-muted border border-line focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition-colors"
           />
         </header>
 
         {/* Flat Order Line List (Matches feat/ui-pos-redesign Single-Row Rhythm) */}
-        <div className="flex-1 min-h-0 overflow-y-auto px-4">
+        <div className="flex-1 min-h-[88px] overflow-y-auto px-4">
           {errorMessage && (
             <div
               role="alert"
               className="mt-3 flex items-start gap-2 rounded-lg border border-status-danger-border bg-status-danger-bg px-3 py-2 text-xs sm:text-sm text-status-danger-text"
             >
               <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
-              <span>{errorMessage}</span>
+              <span className="min-w-0 break-words">{errorMessage}</span>
             </div>
           )}
 
           {cart.length === 0 ? (
-            <div className="flex h-full min-h-[200px] flex-col items-center justify-center text-center px-6">
+            <div className="flex h-full min-h-[120px] flex-col items-center justify-center text-center px-6 py-4">
               <ShoppingBag className="h-8 w-8 text-ink-muted/45" strokeWidth={1.5} aria-hidden="true" />
               <p className="mt-2.5 text-base font-medium text-ink">Belum ada pesanan</p>
               <p className="mt-0.5 text-sm text-ink-muted">
@@ -745,9 +825,9 @@ export default function POSView() {
                 return (
                   <li
                     key={item.lineKey}
-                    className="animate-line-in flex items-center gap-2 py-3"
+                    className="animate-line-in flex flex-wrap sm:flex-nowrap items-center justify-between gap-2 py-3"
                   >
-                    <div className="min-w-0 flex-1">
+                    <div className="min-w-0 flex-1 basis-full sm:basis-auto">
                       <p className="text-sm font-medium text-ink leading-snug break-words">
                         {item.menuItem.name}
                       </p>
@@ -765,7 +845,7 @@ export default function POSView() {
                             type="button"
                             onClick={() => openModifierModal(item)}
                             aria-label={`Atur takaran ${item.menuItem.name}${modifierSummary ? `, saat ini ${modifierSummary}` : ''}`}
-                            className={`inline-flex items-center gap-1 rounded-md border px-2 h-7 text-xs font-medium transition-colors ${modifierSummary
+                            className={`inline-flex items-center gap-1 rounded-md border px-2.5 lg:px-2 min-h-[44px] lg:min-h-7 text-xs font-medium transition-colors ${modifierSummary
                                 ? 'border-accent-border bg-accent-soft text-accent hover:bg-highlight'
                                 : 'border-line-strong bg-surface text-ink-secondary hover:bg-surface-muted hover:text-ink'
                               }`}
@@ -777,42 +857,46 @@ export default function POSView() {
                       </div>
                     </div>
 
-                    {/* Flat Inline Stepper */}
-                    <div className="flex items-center gap-0.5 shrink-0">
-                      <button
-                        type="button"
-                        aria-label={`Kurangi ${item.menuItem.name}${modifierSummary ? ` (${modifierSummary})` : ''}`}
-                        onClick={() => updateCartQuantity(item.lineKey, -1)}
-                        className="flex h-9 w-9 items-center justify-center rounded-md text-ink-secondary hover:bg-surface-muted transition-colors"
-                      >
-                        <Minus className="h-4 w-4" aria-hidden="true" />
-                      </button>
-                      <span className="w-6 text-center font-mono text-sm font-semibold text-ink tabular-nums">
-                        {item.quantity}
-                      </span>
-                      <button
-                        type="button"
-                        disabled={!canAddMore}
-                        aria-label={`Tambah ${item.menuItem.name}${modifierSummary ? ` (${modifierSummary})` : ''}`}
-                        onClick={() => updateCartQuantity(item.lineKey, 1)}
-                        className="flex h-9 w-9 items-center justify-center rounded-md text-ink-secondary hover:bg-surface-muted disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
-                      >
-                        <Plus className="h-4 w-4" aria-hidden="true" />
-                      </button>
+                    <div className="flex items-center justify-between sm:justify-end gap-1.5 w-full sm:w-auto shrink-0">
+                      {/* Flat Inline Stepper */}
+                      <div className="flex items-center gap-0.5 shrink-0">
+                        <button
+                          type="button"
+                          aria-label={`Kurangi ${item.menuItem.name}${modifierSummary ? ` (${modifierSummary})` : ''}`}
+                          onClick={() => updateCartQuantity(item.lineKey, -1)}
+                          className="flex h-11 w-11 lg:h-9 lg:w-9 items-center justify-center rounded-md text-ink-secondary hover:bg-surface-muted transition-colors"
+                        >
+                          <Minus className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                        <span className="w-6 text-center font-mono text-sm font-semibold text-ink tabular-nums">
+                          {item.quantity}
+                        </span>
+                        <button
+                          type="button"
+                          disabled={!canAddMore}
+                          aria-label={`Tambah ${item.menuItem.name}${modifierSummary ? ` (${modifierSummary})` : ''}`}
+                          onClick={() => updateCartQuantity(item.lineKey, 1)}
+                          className="flex h-11 w-11 lg:h-9 lg:w-9 items-center justify-center rounded-md text-ink-secondary hover:bg-surface-muted disabled:opacity-35 disabled:cursor-not-allowed transition-colors"
+                        >
+                          <Plus className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-1 shrink-0">
+                        <span className="w-[74px] shrink-0 text-right font-mono text-sm font-semibold text-ink tabular-nums">
+                          {formatRibuan(lineSubtotal)}
+                        </span>
+
+                        <button
+                          type="button"
+                          aria-label={`Hapus ${item.menuItem.name}${modifierSummary ? ` (${modifierSummary})` : ''}`}
+                          onClick={() => removeFromCart(item.lineKey)}
+                          className="flex h-11 w-11 lg:h-9 lg:w-8 shrink-0 items-center justify-center rounded-md text-ink-muted hover:text-status-danger-text transition-colors"
+                        >
+                          <X className="h-4 w-4" aria-hidden="true" />
+                        </button>
+                      </div>
                     </div>
-
-                    <span className="w-[74px] shrink-0 text-right font-mono text-sm font-semibold text-ink tabular-nums">
-                      {lineSubtotal.toLocaleString('id-ID')}
-                    </span>
-
-                    <button
-                      type="button"
-                      aria-label={`Hapus ${item.menuItem.name}${modifierSummary ? ` (${modifierSummary})` : ''}`}
-                      onClick={() => removeFromCart(item.lineKey)}
-                      className="flex h-9 w-7 shrink-0 items-center justify-center rounded-md text-ink-muted hover:text-status-danger-text transition-colors"
-                    >
-                      <X className="h-4 w-4" aria-hidden="true" />
-                    </button>
                   </li>
                 );
               })}
@@ -826,7 +910,7 @@ export default function POSView() {
                 type="button"
                 onClick={() => setShowBOMDetails(!showBOMDetails)}
                 aria-expanded={showBOMDetails}
-                className="flex w-full h-9 items-center justify-between text-xs sm:text-sm text-ink-secondary hover:text-ink transition-colors"
+                className="flex w-full min-h-[44px] lg:min-h-9 items-center justify-between text-xs sm:text-sm text-ink-secondary hover:text-ink transition-colors"
               >
                 <span className="flex items-center gap-2 font-medium">
                   <span>Pemotongan bahan ({previewDeductions.length})</span>
@@ -851,7 +935,7 @@ export default function POSView() {
                       className={`flex justify-between gap-2 ${d.insufficient ? 'text-status-danger-text font-semibold' : 'text-ink-muted'
                         }`}
                     >
-                      <span className="truncate">{d.name}</span>
+                      <span className="min-w-0 truncate">{d.name}</span>
                       <span className="font-mono tabular-nums shrink-0">
                         -{d.amount.toLocaleString('id-ID')} {d.unit} (sisa{' '}
                         {Math.max(0, round3(d.current - d.amount)).toLocaleString('id-ID')})
@@ -865,7 +949,7 @@ export default function POSView() {
         </div>
 
         {/* Anchored Checkout Dock (Matches feat/ui-pos-redesign) */}
-        <footer className="border-t border-line bg-canvas/55 px-4 pt-3 pb-4 space-y-3 pb-safe">
+        <footer className="shrink-0 border-t border-line bg-canvas/55 px-4 pt-3 pb-4 space-y-3 pb-safe">
           {/* Totals */}
           <dl className="space-y-1 text-xs sm:text-sm">
             <div className="flex justify-between text-ink-muted">
@@ -899,13 +983,13 @@ export default function POSView() {
                     setPaymentMethod(id);
                     setErrorMessage(null);
                   }}
-                  className={`flex items-center justify-center gap-1.5 h-10 rounded-lg border text-xs sm:text-sm font-semibold transition-colors ${active
+                  className={`flex items-center justify-center gap-1.5 min-h-[44px] lg:min-h-10 rounded-lg border text-xs sm:text-sm font-semibold transition-colors min-w-0 px-1.5 ${active
                       ? 'border-accent bg-accent-soft text-accent'
                       : 'border-line bg-surface text-ink-secondary hover:bg-surface-muted'
                     }`}
                 >
                   <Icon className="h-4 w-4 shrink-0" aria-hidden="true" />
-                  <span>{label}</span>
+                  <span className="truncate">{label}</span>
                 </button>
               );
             })}
@@ -918,8 +1002,12 @@ export default function POSView() {
                 <button
                   type="button"
                   disabled={totalAmount === 0}
-                  onClick={() => setCashGiven(totalAmount)}
-                  className={`h-9 rounded-md border text-xs sm:text-sm font-medium transition-colors disabled:opacity-40 ${cashGiven === totalAmount && totalAmount > 0
+                  onClick={() => {
+                    pendingCashCursorRef.current = null;
+                    setCashGiven(totalAmount);
+                    setErrorMessage(null);
+                  }}
+                  className={`min-h-[44px] lg:min-h-9 rounded-md border text-xs sm:text-sm font-medium transition-colors disabled:opacity-40 ${cashGiven === totalAmount && totalAmount > 0
                       ? 'border-brand bg-brand text-brand-text'
                       : 'border-line bg-surface text-ink hover:bg-surface-muted'
                     }`}
@@ -932,10 +1020,11 @@ export default function POSView() {
                     type="button"
                     disabled={amt < totalAmount}
                     onClick={() => {
+                      pendingCashCursorRef.current = null;
                       setCashGiven(amt);
                       setErrorMessage(null);
                     }}
-                    className={`h-9 rounded-md border font-mono text-xs sm:text-sm font-medium transition-colors disabled:opacity-35 disabled:cursor-not-allowed ${cashGiven === amt && cashGiven !== totalAmount
+                    className={`min-h-[44px] lg:min-h-9 rounded-md border font-mono text-xs sm:text-sm font-medium transition-colors disabled:opacity-35 disabled:cursor-not-allowed ${cashGiven === amt && cashGiven !== totalAmount
                         ? 'border-brand bg-brand text-brand-text'
                         : 'border-line bg-surface text-ink hover:bg-surface-muted'
                       }`}
@@ -945,40 +1034,37 @@ export default function POSView() {
                 ))}
               </div>
 
-              <div className="grid grid-cols-2 gap-2 items-center">
-                <div className="relative">
+              <div className="grid grid-cols-1 min-[340px]:grid-cols-2 gap-2 items-center">
+                <div className="relative min-w-0">
                   <span className="pointer-events-none absolute left-2.5 top-1/2 -translate-y-1/2 font-mono text-xs text-ink-muted">
                     Rp
                   </span>
                   <input
+                    ref={cashInputRef}
                     id="pos-cash-given"
                     aria-label="Uang tunai diterima"
-                    type="number"
+                    type="text"
                     inputMode="numeric"
-                    min="0"
-                    value={cashGiven || ''}
-                    onChange={(e) => {
-                      const val = parseFloat(e.target.value);
-                      setCashGiven(Number.isFinite(val) ? Math.max(0, val) : 0);
-                      setErrorMessage(null);
-                    }}
+                    pattern="[0-9]*"
+                    autoComplete="off"
+                    value={cashGiven > 0 ? formatRibuan(cashGiven) : ''}
+                    onChange={(e) => applyCashInput(e.target.value, e.target.selectionStart)}
+                    onKeyDown={handleCashKeyDown}
                     placeholder="Diterima"
-                    className="w-full h-10 rounded-lg border border-line-strong bg-surface pl-8 pr-2.5 text-right font-mono text-sm font-semibold text-ink tabular-nums focus:border-accent focus:outline-none"
+                    className="w-full h-11 lg:h-10 rounded-lg border border-line-strong bg-surface pl-8 pr-2.5 text-right font-mono text-sm font-semibold text-ink tabular-nums focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent [appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none"
                   />
                 </div>
 
                 <div
                   aria-live="polite"
-                  className={`flex items-center justify-between h-10 rounded-lg px-3 text-xs sm:text-sm ${isCashInsufficient
+                  className={`flex items-center justify-between gap-1.5 min-w-0 h-11 lg:h-10 rounded-lg px-2.5 text-xs sm:text-sm ${isCashInsufficient
                       ? 'bg-status-danger-bg text-status-danger-text'
                       : 'bg-accent-soft text-accent'
                     }`}
                 >
                   <span className="font-medium">{isCashInsufficient ? 'Kurang' : 'Kembali'}</span>
                   <span className="font-mono font-bold tabular-nums">
-                    {(isCashInsufficient ? totalAmount - cashGiven : cashChange).toLocaleString(
-                      'id-ID'
-                    )}
+                    {formatRibuan(isCashInsufficient ? totalAmount - cashGiven : cashChange)}
                   </span>
                 </div>
               </div>
@@ -1031,7 +1117,7 @@ export default function POSView() {
 
       {/* Mobile Sticky Order Bar */}
       {cart.length > 0 && !isTicketOpen && (
-        <div className="lg:hidden fixed bottom-16 inset-x-3 z-30">
+        <div className="lg:hidden fixed bottom-[4.5rem] md:bottom-4 inset-x-3 z-30">
           <button
             type="button"
             onClick={() => setIsTicketOpen(true)}
@@ -1108,11 +1194,11 @@ export default function POSView() {
               className="w-full sm:max-w-lg max-h-[90dvh] flex flex-col rounded-t-xl sm:rounded-xl bg-surface border border-line shadow-xl overflow-hidden"
               onClick={(e) => e.stopPropagation()}
             >
-              <header className="flex items-start justify-between gap-3 border-b border-line px-5 py-4">
+              <header className="shrink-0 flex items-start justify-between gap-3 border-b border-line px-4 sm:px-5 py-3.5 sm:py-4">
                 <div className="min-w-0">
                   <h3
                     id="modifier-modal-title"
-                    className="font-display text-lg font-semibold text-ink leading-snug"
+                    className="font-display text-lg font-semibold text-ink leading-snug break-words"
                   >
                     Takaran: {editingCartItem.menuItem.name}
                   </h3>
@@ -1131,7 +1217,7 @@ export default function POSView() {
                 </button>
               </header>
 
-              <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
+              <div className="flex-1 min-h-0 overflow-y-auto px-4 sm:px-5 py-4 space-y-5">
                 {modalGroups.map((group) => {
                   const selectedValue = draftModifiers[group.key] ?? 'normal';
                   return (
@@ -1240,8 +1326,8 @@ export default function POSView() {
                 </div>
               </div>
 
-              <footer className="border-t border-line bg-canvas/60 px-5 py-4 space-y-3 pb-safe">
-                <div className="flex items-baseline justify-between gap-2">
+              <footer className="shrink-0 border-t border-line bg-canvas/60 px-4 sm:px-5 py-3.5 sm:py-4 space-y-3 pb-safe">
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <div>
                     <span className="text-sm font-semibold text-ink">Harga/cup</span>
                     {draftPriceDelta > 0 && (
@@ -1255,12 +1341,12 @@ export default function POSView() {
                   </span>
                 </div>
 
-                <div className="flex items-center gap-2.5">
+                <div className="flex flex-wrap items-center gap-2.5">
                   <button
                     type="button"
                     disabled={!draftHasChanges}
                     onClick={() => setDraftModifiers({})}
-                    className="h-12 rounded-xl border border-line-strong bg-surface px-4 text-sm font-semibold text-ink hover:bg-surface-muted disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                    className="h-12 rounded-xl border border-line-strong bg-surface px-3.5 sm:px-4 text-sm font-semibold text-ink hover:bg-surface-muted disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
                   >
                     Reset Normal
                   </button>
@@ -1273,7 +1359,7 @@ export default function POSView() {
                       setErrorMessage(null);
                       setEditingLineKey(null);
                     }}
-                    className="h-12 flex-1 rounded-xl bg-brand px-5 text-sm sm:text-base font-semibold text-brand-text hover:bg-brand-hover active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed transition-all"
+                    className="h-12 flex-1 min-w-[140px] rounded-xl bg-brand px-4 sm:px-5 text-sm sm:text-base font-semibold text-brand-text hover:bg-brand-hover active:scale-[0.99] disabled:opacity-40 disabled:cursor-not-allowed transition-all"
                   >
                     Simpan Takaran
                   </button>
@@ -1294,7 +1380,7 @@ export default function POSView() {
           onClick={() => setCheckoutResult(null)}
         >
           <div
-            className="w-full max-w-md rounded-xl bg-surface p-6 shadow-xl border border-line"
+            className="w-full max-w-md max-h-[90dvh] overflow-y-auto rounded-xl bg-surface p-4 sm:p-6 shadow-xl border border-line"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="text-center">
@@ -1326,7 +1412,7 @@ export default function POSView() {
                     {it.quantity}&times; {it.menuItemName}
                   </span>
                   <span className="shrink-0 tabular-nums">
-                    {it.subtotal.toLocaleString('id-ID')}
+                    {formatRibuan(it.subtotal)}
                   </span>
                 </div>
               ))}
@@ -1363,15 +1449,16 @@ export default function POSView() {
 
             {/* Thermal Print & WhatsApp E-Receipt Controls */}
             <div className="mt-4 pt-3.5 border-t border-line space-y-3">
-              <div className="flex items-center justify-between text-sm text-ink-secondary">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-sm text-ink-secondary">
                 <span className="font-medium">Kertas Thermal</span>
                 <div className="inline-flex rounded-lg bg-surface-muted p-0.5 border border-line/70">
                   {(['58mm', '80mm'] as const).map((width) => (
                     <button
                       key={width}
                       type="button"
+                      aria-pressed={receiptPaperWidth === width}
                       onClick={() => setReceiptPaperWidth(width)}
-                      className={`rounded-md px-3 h-9 font-mono text-xs font-semibold transition-colors ${receiptPaperWidth === width
+                      className={`rounded-md px-3 min-h-[44px] lg:min-h-9 font-mono text-xs font-semibold transition-colors ${receiptPaperWidth === width
                           ? 'bg-brand text-brand-text'
                           : 'text-ink-muted hover:text-ink'
                         }`}
@@ -1382,7 +1469,7 @@ export default function POSView() {
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 gap-2.5">
+              <div className="grid grid-cols-1 min-[360px]:grid-cols-2 gap-2.5">
                 <button
                   type="button"
                   onClick={() => {

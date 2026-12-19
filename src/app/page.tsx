@@ -28,9 +28,12 @@ function MainContent() {
 
   if (isAuthLoading || !currentUser || isLoading) {
     return (
-      <main className="flex-1 p-6 max-w-7xl mx-auto w-full flex items-center justify-center min-h-[60vh]">
+      <main className="flex-1 min-w-0 p-6 max-w-7xl mx-auto w-full flex items-center justify-center min-h-[60vh]">
         <div role="status" className="text-center space-y-2">
-          <div className="h-7 w-7 rounded-full border-2 border-line-strong border-t-accent animate-spin mx-auto" />
+          <div
+            aria-hidden="true"
+            className="h-7 w-7 rounded-full border-2 border-line-strong border-t-accent animate-spin mx-auto"
+          />
           <p className="text-xs font-medium text-ink-muted">
             {isAuthLoading || !currentUser
               ? 'Memverifikasi sesi pengguna...'
@@ -49,21 +52,21 @@ function MainContent() {
       className={
         isFullBleed
           ? 'flex-1 min-w-0 w-full'
-          : 'flex-1 min-w-0 p-4 sm:p-6 lg:p-8 pb-24 md:pb-8 max-w-7xl mx-auto w-full space-y-5'
+          : 'flex-1 min-w-0 px-4 pt-4 sm:px-6 sm:pt-6 lg:px-8 lg:pt-8 pb-24 md:pb-8 max-w-7xl mx-auto w-full space-y-5'
       }
     >
       {dbError && (
         <div
           role="alert"
-          className={`rounded-md border border-status-danger-border bg-status-danger-bg px-4 py-3 text-xs text-status-danger-text flex items-center justify-between gap-3 ${
+          className={`rounded-md border border-status-danger-border bg-status-danger-bg px-4 py-3 text-xs text-status-danger-text flex flex-wrap items-center justify-between gap-3 ${
             isFullBleed ? 'm-4 mb-0' : ''
           }`}
         >
-          <span>{dbError}</span>
+          <span className="min-w-0 flex-1 break-words">{dbError}</span>
           <button
             type="button"
             onClick={() => void refreshPosData()}
-            className="shrink-0 rounded-md bg-status-danger-text px-3 py-1.5 font-semibold text-white hover:opacity-90 transition"
+            className="shrink-0 min-h-[44px] lg:min-h-0 rounded-md bg-status-danger-text px-3 py-1.5 font-semibold text-white hover:opacity-90 transition"
           >
             Muat Ulang
           </button>
@@ -71,21 +74,27 @@ function MainContent() {
       )}
 
       {!isAllowed ? (
-        <div className="rounded-lg border border-accent-border bg-accent-soft p-6 text-center space-y-3 max-w-lg mx-auto mt-10">
-          <ShieldAlert className="h-8 w-8 text-accent mx-auto" />
-          <h2 className="font-display text-lg font-semibold text-ink">Akses Dibatasi</h2>
-          <p className="text-xs text-ink-secondary">
+        <section
+          role="alert"
+          aria-labelledby="forbidden-heading"
+          className="rounded-lg border border-accent-border bg-accent-soft p-4 sm:p-6 text-center space-y-3 max-w-lg mx-auto mt-4 sm:mt-10"
+        >
+          <ShieldAlert className="h-8 w-8 text-accent mx-auto" aria-hidden="true" />
+          <h1 id="forbidden-heading" className="font-display text-lg font-semibold text-ink">
+            Akses Dibatasi
+          </h1>
+          <p className="text-xs text-ink-secondary break-words">
             Peran <strong>{ROLE_LABELS[currentUser.role]}</strong> tidak memiliki
             izin untuk membuka halaman ini.
           </p>
           <button
             type="button"
             onClick={() => setActiveTab(ROLE_DEFAULT_TAB[currentUser.role])}
-            className="rounded-md bg-brand px-4 py-2 text-xs font-semibold text-brand-text hover:bg-brand-hover transition"
+            className="min-h-[44px] lg:min-h-0 rounded-md bg-brand px-4 py-2 text-xs font-semibold text-brand-text hover:bg-brand-hover transition"
           >
             Kembali ke Halaman Utama
           </button>
-        </div>
+        </section>
       ) : (
         <>
           {activeTab === 'dashboard' && <DashboardView />}
@@ -106,7 +115,7 @@ export default function Home() {
       <div className="min-h-screen flex flex-col bg-canvas">
         <Navbar />
         <StatusToast />
-        <div className="flex-1 flex flex-col md:flex-row">
+        <div className="flex-1 flex flex-col md:flex-row min-w-0">
           <Sidebar />
           <MainContent />
         </div>

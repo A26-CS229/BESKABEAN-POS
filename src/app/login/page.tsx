@@ -110,7 +110,7 @@ export default function LoginPage() {
 
         <div className="relative z-10 p-10">
           <span className="inline-flex items-center gap-2 rounded-xl bg-surface/95 px-3.5 py-2 text-xs font-semibold tracking-wide text-coffee shadow-sm">
-            <Coffee className="h-4 w-4 text-accent" />
+            <Coffee className="h-4 w-4 text-accent" aria-hidden="true" />
             Outlet UPN Veteran Jakarta
           </span>
         </div>
@@ -119,9 +119,9 @@ export default function LoginPage() {
           <span className="inline-flex items-center gap-1.5 rounded-lg bg-highlight/95 px-2.5 py-1 text-[11px] font-bold uppercase tracking-wider text-ink">
             Fresh Coffee Shop POS
           </span>
-          <h1 className="font-display text-4xl xl:text-5xl font-bold tracking-tight text-white leading-[1.1]">
+          <h2 className="font-display text-4xl xl:text-5xl font-bold tracking-tight text-white leading-[1.1]">
             BeskaBean Coffee Roastery
-          </h1>
+          </h2>
           <p className="text-sm text-white/90 leading-relaxed">
             Sistem kasir modern yang ramah digunakan, terintegrasi pemotongan bahan baku otomatis (BOM),
             stock opname, analisis HPP, dan prediksi restock.
@@ -130,7 +130,7 @@ export default function LoginPage() {
       </section>
 
       {/* Right: Bright Pure White Sign-In Panel */}
-      <section className="lg:col-span-6 xl:col-span-5 flex flex-col justify-center px-6 py-10 sm:px-12 bg-surface min-h-screen border-l border-line">
+      <section className="lg:col-span-6 xl:col-span-5 flex flex-col justify-center px-4 py-6 sm:px-12 sm:py-10 bg-surface min-h-screen lg:border-l border-line">
         <div className="w-full max-w-sm mx-auto space-y-6">
             {/* Mobile compact brand header */}
             <div className="lg:hidden flex items-center gap-3 pb-4 border-b border-line/70">
@@ -142,11 +142,11 @@ export default function LoginPage() {
                   className="h-full w-full object-cover"
                 />
               </div>
-              <div>
-                <p className="font-display text-lg font-semibold text-ink leading-tight">
+              <div className="min-w-0">
+                <p className="font-display text-lg font-semibold text-ink leading-tight truncate">
                   BeskaBean POS
                 </p>
-                <p className="text-[11px] text-ink-muted">Outlet UPN Veteran Jakarta</p>
+                <p className="text-[11px] text-ink-muted truncate">Outlet UPN Veteran Jakarta</p>
               </div>
             </div>
 
@@ -154,9 +154,9 @@ export default function LoginPage() {
               <p className="text-xs font-semibold uppercase tracking-wider text-accent">
                 Portal Operasional
               </p>
-              <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-ink">
+              <h1 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-ink">
                 Selamat Datang
-              </h2>
+              </h1>
               <p className="text-xs sm:text-sm text-ink-muted">
                 Masuk untuk mengakses kasir, stok bahan baku, resep HPP, dan analitik outlet.
               </p>
@@ -164,11 +164,12 @@ export default function LoginPage() {
 
             {errorMessage && (
               <div
+                id="login-error"
                 role="alert"
                 className="rounded-xl border border-status-danger-border bg-status-danger-bg px-3.5 py-2.5 text-xs text-status-danger-text flex items-start gap-2"
               >
-                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
-                <span>{errorMessage}</span>
+                <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
+                <span className="min-w-0 break-words">{errorMessage}</span>
               </div>
             )}
 
@@ -181,12 +182,14 @@ export default function LoginPage() {
                   Username
                 </label>
                 <div className="relative">
-                  <User className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" />
+                  <User className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" aria-hidden="true" />
                   <input
                     id="username"
                     type="text"
                     autoComplete="username"
                     required
+                    aria-invalid={Boolean(errorMessage)}
+                    aria-describedby={errorMessage ? 'login-error' : undefined}
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
                     placeholder="owner / kasir / developer"
@@ -203,24 +206,27 @@ export default function LoginPage() {
                   Password
                 </label>
                 <div className="relative">
-                  <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" />
+                  <Lock className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" aria-hidden="true" />
                   <input
                     id="password"
                     type={showPassword ? 'text' : 'password'}
                     autoComplete="current-password"
                     required
+                    aria-invalid={Boolean(errorMessage)}
+                    aria-describedby={errorMessage ? 'login-error' : undefined}
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
                     placeholder="Masukkan password"
-                    className="w-full h-11 rounded-xl border border-line bg-surface-muted/50 pl-10 pr-11 text-sm text-ink placeholder:text-ink-muted/70 focus:border-accent focus:bg-surface focus:outline-none transition"
+                    className="w-full h-11 rounded-xl border border-line bg-surface-muted/50 pl-10 pr-12 text-sm text-ink placeholder:text-ink-muted/70 focus:border-accent focus:bg-surface focus:outline-none transition"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword((prev) => !prev)}
                     aria-label={showPassword ? 'Sembunyikan password' : 'Tampilkan password'}
-                    className="absolute right-1.5 top-1/2 -translate-y-1/2 h-9 w-9 flex items-center justify-center rounded-lg text-ink-muted hover:text-ink hover:bg-surface-muted transition"
+                    aria-pressed={showPassword}
+                    className="absolute right-0 top-1/2 -translate-y-1/2 h-11 w-11 flex items-center justify-center rounded-xl text-ink-muted hover:text-ink hover:bg-surface-muted transition"
                   >
-                    {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                    {showPassword ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
                   </button>
                 </div>
               </div>
@@ -232,12 +238,12 @@ export default function LoginPage() {
             >
                 {isSubmitting ? (
                   <>
-                    <Loader2 className="h-4 w-4 animate-spin" />
+                    <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
                     <span>Memverifikasi...</span>
                   </>
                 ) : (
                   <>
-                    <LogIn className="h-4 w-4" />
+                    <LogIn className="h-4 w-4" aria-hidden="true" />
                     <span>Masuk ke Sistem</span>
                   </>
                 )}
@@ -257,6 +263,7 @@ export default function LoginPage() {
                       <button
                         key={acc.username}
                         type="button"
+                        aria-pressed={isSelected}
                         onClick={() => {
                           setUsername(acc.username);
                           setPassword(acc.password);
@@ -276,7 +283,7 @@ export default function LoginPage() {
                                 : 'bg-surface text-ink-secondary border border-line'
                             }`}
                           >
-                            <Icon className="h-4 w-4" />
+                            <Icon className="h-4 w-4" aria-hidden="true" />
                           </div>
                           <div className="min-w-0">
                             <p className="text-xs font-semibold text-ink">{acc.label}</p>

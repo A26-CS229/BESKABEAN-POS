@@ -84,15 +84,15 @@ export default function ProductionCapacityTab({
   return (
     <div className="space-y-4">
       {/* 1. 4 KPI RINGKAS PRODUKSI */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-        <div className="rounded-lg border border-line bg-white p-4 ">
-          <div className="flex items-center justify-between">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+        <div className="rounded-lg border border-line bg-white p-4 min-w-0">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-ink-muted">
               Kapasitas Realistis
             </span>
-            <Coffee className="h-4 w-4 text-ink-secondary" />
+            <Coffee className="h-4 w-4 text-ink-secondary shrink-0" aria-hidden="true" />
           </div>
-          <h3 className="text-2xl font-bold text-ink mt-1.5">
+          <h3 className="text-xl sm:text-2xl font-bold text-ink mt-1.5 tabular-nums break-words">
             {summary.totalRealisticPortionsCurrent.toLocaleString('id-ID')} Porsi
           </h3>
           <p className="text-[11px] text-ink-muted mt-0.5 truncate">
@@ -101,14 +101,14 @@ export default function ProductionCapacityTab({
           </p>
         </div>
 
-        <div className="rounded-lg border border-status-danger-border bg-status-danger-bg/70 p-4 ">
-          <div className="flex items-center justify-between">
+        <div className="rounded-lg border border-status-danger-border bg-status-danger-bg/70 p-4 min-w-0">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-status-danger-text">
               Menu Paling Terbatas
             </span>
-            <AlertTriangle className="h-4 w-4 text-status-danger-text" />
+            <AlertTriangle className="h-4 w-4 text-status-danger-text shrink-0" aria-hidden="true" />
           </div>
-          <h3 className="text-2xl font-bold text-status-danger-text mt-1.5">
+          <h3 className="text-xl sm:text-2xl font-bold text-status-danger-text mt-1.5 tabular-nums break-words">
             {summary.mostConstrainedMaxPortions.toLocaleString('id-ID')} Porsi
           </h3>
           <p className="text-[11px] text-status-danger-text mt-0.5 truncate">
@@ -116,14 +116,14 @@ export default function ProductionCapacityTab({
           </p>
         </div>
 
-        <div className="rounded-lg border border-status-warning-border bg-status-warning-bg/70 p-4 ">
-          <div className="flex items-center justify-between">
+        <div className="rounded-lg border border-status-warning-border bg-status-warning-bg/70 p-4 min-w-0">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-coffee">
               Modal Produksi Stok Ini
             </span>
-            <Coins className="h-4 w-4 text-coffee" />
+            <Coins className="h-4 w-4 text-coffee shrink-0" aria-hidden="true" />
           </div>
-          <h3 className="text-2xl font-bold text-ink mt-1.5">
+          <h3 className="text-xl sm:text-2xl font-bold text-ink mt-1.5 tabular-nums break-words">
             {formatRp(summary.totalHppCurrentRp)}
           </h3>
           <p className="text-[11px] text-coffee mt-0.5 truncate">
@@ -131,14 +131,14 @@ export default function ProductionCapacityTab({
           </p>
         </div>
 
-        <div className="rounded-lg border border-status-success-border bg-status-success-bg/70 p-4 ">
-          <div className="flex items-center justify-between">
+        <div className="rounded-lg border border-status-success-border bg-status-success-bg/70 p-4 min-w-0">
+          <div className="flex items-center justify-between gap-2">
             <span className="text-[11px] font-semibold uppercase tracking-wider text-status-success-text">
               Setelah Saran Restock
             </span>
-            <TrendingUp className="h-4 w-4 text-accent" />
+            <TrendingUp className="h-4 w-4 text-accent shrink-0" aria-hidden="true" />
           </div>
-          <h3 className="text-2xl font-bold text-status-success-text mt-1.5">
+          <h3 className="text-xl sm:text-2xl font-bold text-status-success-text mt-1.5 tabular-nums break-words">
             {summary.totalRealisticPortionsPostRestock.toLocaleString('id-ID')} Porsi
           </h3>
           <p className="text-[11px] text-status-success-text mt-0.5 truncate">
@@ -173,25 +173,25 @@ export default function ProductionCapacityTab({
               Klik baris menu untuk mengecek kesiapan masing-masing bahan pembentuknya.
             </p>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2">
             {expandedMenuIds.size > 0 && (
               <button
                 type="button"
                 onClick={() => setExpandedMenuIds(new Set())}
-                className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-2.5 py-1 text-[11px] font-medium text-ink-secondary hover:bg-surface-muted/60"
+                className="min-h-[44px] lg:min-h-[32px] inline-flex items-center gap-1 rounded-lg border border-line bg-white px-3 lg:px-2.5 py-2 lg:py-1 text-[11px] font-medium text-ink-secondary hover:bg-surface-muted/60"
               >
-                <ChevronUp className="h-3 w-3" />
+                <ChevronUp className="h-3 w-3" aria-hidden="true" />
                 <span>Tutup Detail ({expandedMenuIds.size})</span>
               </button>
             )}
             <button
               type="button"
               onClick={onOpenRecipes}
-              className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-2.5 py-1 text-[11px] font-semibold text-ink-secondary hover:bg-surface-muted/60 transition"
+              className="min-h-[44px] lg:min-h-[32px] inline-flex items-center gap-1 rounded-lg border border-line bg-white px-3 lg:px-2.5 py-2 lg:py-1 text-[11px] font-semibold text-ink-secondary hover:bg-surface-muted/60 transition"
             >
-              <ScrollText className="h-3 w-3 text-ink-muted" />
+              <ScrollText className="h-3 w-3 text-ink-muted" aria-hidden="true" />
               <span>Edit Resep &amp; HPP</span>
-              <ArrowUpRight className="h-3 w-3 text-ink-muted" />
+              <ArrowUpRight className="h-3 w-3 text-ink-muted" aria-hidden="true" />
             </button>
           </div>
         </div>
@@ -284,7 +284,7 @@ export default function ProductionCapacityTab({
                               toggleMenuRow(m.menuId);
                             }}
                             aria-expanded={isExpanded}
-                            className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-semibold transition ${
+                            className={`min-h-[44px] min-w-[44px] lg:min-h-[30px] lg:min-w-0 inline-flex items-center justify-center gap-1 rounded-lg border px-3 lg:px-2 py-2 lg:py-1 text-[10px] font-semibold transition ${
                               isExpanded
                                 ? 'border-coffee bg-brand text-white'
                                 : 'border-line bg-white text-ink-secondary hover:bg-surface-muted'
@@ -361,7 +361,7 @@ export default function ProductionCapacityTab({
                               <button
                                 type="button"
                                 onClick={onOpenRecipes}
-                                className="font-semibold text-ink-secondary hover:text-ink underline underline-offset-2"
+                                className="min-h-[44px] lg:min-h-[28px] inline-flex items-center px-2 -mx-2 rounded-lg text-left font-semibold text-ink-secondary hover:text-ink underline underline-offset-2"
                               >
                                 Lihat kalkulator margin lengkap di Resep Menu &amp; HPP &rarr;
                               </button>

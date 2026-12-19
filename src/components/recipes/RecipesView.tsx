@@ -380,26 +380,26 @@ export default function RecipesView() {
       {/* Main Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
         {/* Left: Searchable Menu Index */}
-        <div className="lg:col-span-4 space-y-3">
+        <div className="lg:col-span-4 min-w-0 space-y-3">
           <div className="space-y-2">
             <div className="relative">
-              <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" />
+              <Search className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-muted" aria-hidden="true" />
               <input
                 type="text"
                 aria-label="Cari resep menu"
                 placeholder="Cari resep menu..."
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                className="w-full h-10 rounded-xl border border-line bg-surface pl-10 pr-9 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none transition-colors"
+                className="w-full h-11 lg:h-10 rounded-xl border border-line bg-surface pl-10 pr-11 text-sm text-ink placeholder:text-ink-muted focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition-colors"
               />
               {searchQuery && (
                 <button
                   type="button"
                   onClick={() => setSearchQuery('')}
                   aria-label="Hapus pencarian"
-                  className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-ink-muted hover:text-ink"
+                  className="absolute right-0 top-1/2 -translate-y-1/2 flex h-11 w-11 lg:h-10 lg:w-10 items-center justify-center rounded-r-xl text-ink-muted hover:text-ink"
                 >
-                  <X className="h-3.5 w-3.5" />
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
                 </button>
               )}
             </div>
@@ -415,8 +415,9 @@ export default function RecipesView() {
                   <button
                     key={cat}
                     type="button"
+                    aria-pressed={active}
                     onClick={() => setSelectedCategory(cat)}
-                    className={`shrink-0 rounded-xl px-3 h-8 text-xs font-semibold transition-colors ${
+                    className={`shrink-0 rounded-xl px-3 min-h-[44px] lg:min-h-8 text-xs font-semibold transition-colors ${
                       active
                         ? 'bg-coffee text-white shadow-2xs'
                         : 'bg-surface border border-line text-ink-secondary hover:bg-canvas hover:text-coffee'
@@ -429,7 +430,7 @@ export default function RecipesView() {
             </div>
           </div>
 
-          <div className="divide-y divide-line border border-line rounded-2xl bg-surface overflow-hidden max-h-[640px] overflow-y-auto shadow-2xs">
+          <div className="divide-y divide-line border border-line rounded-2xl bg-surface overflow-hidden max-h-[min(640px,65dvh)] overflow-y-auto shadow-2xs">
             {filteredMenuItems.length === 0 ? (
               <div className="py-10 px-4 text-center text-xs text-ink-muted">
                 Tidak ada menu yang cocok dengan filter.
@@ -446,6 +447,7 @@ export default function RecipesView() {
                   <button
                     key={menu.id}
                     type="button"
+                    aria-current={isSelected ? 'true' : undefined}
                     onClick={() => setSelectedMenu(menu)}
                     className={`relative w-full text-left px-3.5 py-3 transition-colors flex items-center justify-between gap-2.5 ${
                       isSelected ? 'bg-accent-soft/55' : 'hover:bg-surface-muted/50'
@@ -490,7 +492,7 @@ export default function RecipesView() {
 
         {/* Right: Barista Spec & Cost Sheet */}
         {activeMenu ? (
-          <div className="lg:col-span-8 card-soft p-5 sm:p-6 space-y-6">
+          <div className="lg:col-span-8 min-w-0 card-soft p-4 sm:p-6 space-y-6">
             <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 border-b border-line pb-5">
               <div className="flex items-start gap-4 min-w-0">
                 <RecipeThumb
@@ -529,31 +531,31 @@ export default function RecipesView() {
                       </span>
                     )}
                   </div>
-                  <h3 className="font-display text-2xl font-semibold text-ink mt-1.5 leading-tight">
+                  <h3 className="font-display text-2xl font-semibold text-ink mt-1.5 leading-tight break-words">
                     {activeMenu.name}
                   </h3>
-                  <p className="text-xs text-ink-muted mt-1 leading-relaxed">
+                  <p className="text-xs text-ink-muted mt-1 leading-relaxed break-words">
                     {activeMenu.description || 'Belum ada deskripsi menu.'}
                   </p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-2 shrink-0">
+              <div className="flex flex-wrap items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => handleOpenEdit(activeMenu)}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3.5 h-9 text-xs font-semibold text-ink hover:bg-surface-muted transition-colors"
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-line-strong bg-surface px-3.5 min-h-[44px] lg:min-h-9 text-xs font-semibold text-ink hover:bg-surface-muted transition-colors"
                 >
-                  <Edit3 className="h-3.5 w-3.5 text-accent" />
+                  <Edit3 className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
                   <span>Edit Resep</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setDeleteTarget(activeMenu)}
                   aria-label={`Hapus menu ${activeMenu.name}`}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-line bg-surface px-3 h-9 text-xs font-semibold text-ink-secondary hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger-text transition-colors"
+                  className="inline-flex items-center justify-center gap-1.5 rounded-lg border border-line bg-surface px-3 min-h-[44px] min-w-[44px] lg:min-h-9 lg:min-w-0 text-xs font-semibold text-ink-secondary hover:border-status-danger-border hover:bg-status-danger-bg hover:text-status-danger-text transition-colors"
                 >
-                  <Trash2 className="h-3.5 w-3.5" />
+                  <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                   <span className="hidden sm:inline">Hapus</span>
                 </button>
               </div>
@@ -593,7 +595,7 @@ export default function RecipesView() {
                   />
                   <div className="h-full bg-brand flex-1" />
                 </div>
-                <div className="flex justify-between text-xs font-mono text-ink-muted tabular-nums">
+                <div className="flex flex-wrap justify-between gap-2 text-xs font-mono text-ink-muted tabular-nums">
                   <span className="inline-flex items-center gap-1.5 text-coffee font-semibold">
                     <span className="h-2 w-2 rounded-full bg-coffee" />
                     Beban HPP ({activeHppPct}%)
@@ -639,7 +641,7 @@ export default function RecipesView() {
 
                       return (
                         <tr key={r.ingredientId} className="hover:bg-canvas/40 transition-colors">
-                          <td className="py-2.5 px-3.5 font-medium text-ink">
+                          <td className="py-2.5 px-3.5 font-medium text-ink break-words">
                             {ing?.name || r.ingredientId}
                           </td>
                           <td className="py-2.5 px-3 text-right font-mono font-medium text-ink-secondary tabular-nums whitespace-nowrap">
@@ -670,10 +672,11 @@ export default function RecipesView() {
                   </tbody>
                   <tfoot>
                     <tr className="bg-canvas/50 border-t border-line font-semibold text-ink">
-                      <td className="py-2.5 px-3.5" colSpan={3}>
+                      <td className="py-2.5 px-3.5" colSpan={2}>
                         Total HPP per Porsi
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono tabular-nums">
+                      <td className="hidden sm:table-cell" />
+                      <td className="py-2.5 px-3 text-right font-mono tabular-nums whitespace-nowrap">
                         Rp {activeHPP.toLocaleString('id-ID')}
                       </td>
                       <td className="py-2.5 px-3.5 font-mono text-[11px] text-ink-muted">100%</td>
@@ -703,10 +706,10 @@ export default function RecipesView() {
           role="dialog"
           aria-modal="true"
           aria-labelledby="recipe-modal-title"
-          className="fixed inset-0 z-50 flex items-center justify-center bg-black/45 p-4"
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/45 p-4"
         >
-          <div className="w-full max-w-xl rounded-2xl bg-surface p-6 shadow-xl border border-line space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-line pb-3">
+          <div className="w-full max-w-xl rounded-2xl bg-surface p-4 sm:p-6 shadow-xl border border-line space-y-4 max-h-[90dvh] overflow-y-auto">
+            <div className="flex items-center justify-between gap-2 border-b border-line pb-3">
               <h3 id="recipe-modal-title" className="font-bold text-base text-ink">
                 {editingRecipe.id ? 'Edit Menu & Komposisi Resep' : 'Tambah Menu Baru & Formula BOM'}
               </h3>
@@ -715,7 +718,7 @@ export default function RecipesView() {
                 disabled={isSaving}
                 onClick={() => setIsModalOpen(false)}
                 aria-label="Tutup dialog resep"
-                className="text-ink-muted hover:text-ink p-1.5 rounded-lg text-lg font-bold disabled:opacity-40"
+                className="flex h-11 w-11 -mr-2 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-muted hover:text-ink text-xl leading-none font-bold disabled:opacity-40 shrink-0"
               >
                 &times;
               </button>
@@ -727,7 +730,7 @@ export default function RecipesView() {
                   role="alert"
                   className="rounded-xl bg-status-danger-bg border border-status-danger-border p-2.5 text-xs text-status-danger-text flex items-start gap-2"
                 >
-                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" />
+                  <AlertCircle className="h-4 w-4 shrink-0 mt-0.5" aria-hidden="true" />
                   <span>{modalError}</span>
                 </div>
               )}
@@ -746,7 +749,7 @@ export default function RecipesView() {
                       setModalError(null);
                     }}
                     placeholder="Contoh: Kopi Susu Aren Spesial"
-                    className="w-full mt-1 rounded-xl border border-line-strong bg-surface p-2.5 text-ink focus:border-accent focus:outline-none"
+                    className="w-full min-h-[44px] mt-1 rounded-xl border border-line-strong bg-surface p-2.5 text-ink focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   />
                 </div>
 
@@ -763,7 +766,7 @@ export default function RecipesView() {
                         category: e.target.value as MenuItem['category'],
                       })
                     }
-                    className="w-full mt-1 rounded-xl border border-line-strong bg-surface p-2.5 text-ink focus:border-accent focus:outline-none"
+                    className="w-full min-h-[44px] mt-1 rounded-xl border border-line-strong bg-surface p-2.5 text-ink focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   >
                     <option value="Signature Coffee">Signature Coffee</option>
                     <option value="Classic Coffee">Classic Coffee</option>
@@ -787,7 +790,7 @@ export default function RecipesView() {
                       setEditingRecipe({ ...editingRecipe, price: e.target.value });
                       setModalError(null);
                     }}
-                    className="w-full mt-1 rounded-xl border border-line-strong bg-surface p-2.5 font-mono text-ink focus:border-accent focus:outline-none"
+                    className="w-full min-h-[44px] mt-1 rounded-xl border border-line-strong bg-surface p-2.5 font-mono text-ink focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   />
                 </div>
                 <div>
@@ -802,13 +805,13 @@ export default function RecipesView() {
                       setEditingRecipe({ ...editingRecipe, description: e.target.value })
                     }
                     placeholder="Deskripsi cita rasa..."
-                    className="w-full mt-1 rounded-xl border border-line-strong bg-surface p-2.5 text-ink focus:border-accent focus:outline-none"
+                    className="w-full min-h-[44px] mt-1 rounded-xl border border-line-strong bg-surface p-2.5 text-ink focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                   />
                 </div>
               </div>
 
               <div>
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <label htmlFor="recipe-image" className="font-medium text-ink-secondary">
                     URL Foto Menu (Opsional, kosongkan untuk No Image):
                   </label>
@@ -816,7 +819,7 @@ export default function RecipesView() {
                     <button
                       type="button"
                       onClick={() => setEditingRecipe({ ...editingRecipe, imageUrl: '' })}
-                      className="text-[11px] text-status-danger-text hover:underline font-medium"
+                      className="inline-flex items-center min-h-[44px] lg:min-h-7 px-2 rounded-lg text-xs lg:text-[11px] text-status-danger-text hover:underline font-medium"
                     >
                       Hapus Foto
                     </button>
@@ -830,13 +833,13 @@ export default function RecipesView() {
                     setEditingRecipe({ ...editingRecipe, imageUrl: e.target.value })
                   }
                   placeholder="https://... (kosongkan jika belum ada foto)"
-                  className="w-full mt-1 rounded-xl border border-line-strong bg-surface p-2.5 text-ink focus:border-accent focus:outline-none"
+                  className="w-full min-h-[44px] mt-1 rounded-xl border border-line-strong bg-surface p-2.5 text-ink focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                 />
               </div>
 
               {/* Recipe Ingredients Builder */}
               <div className="space-y-2 pt-2 border-t border-line">
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-2">
                   <span className="font-semibold text-ink">
                     Formula Komposisi Resep (BOM):
                   </span>
@@ -848,9 +851,9 @@ export default function RecipesView() {
                       editingRecipe.recipe.some((r) => !r.ingredientId.trim())
                     }
                     onClick={handleAddRecipeIngredient}
-                    className="text-accent font-semibold hover:underline flex items-center gap-1 disabled:opacity-40 disabled:no-underline"
+                    className="inline-flex items-center gap-1 min-h-[44px] lg:min-h-8 px-2.5 rounded-lg text-accent font-semibold hover:bg-accent-soft/60 disabled:opacity-40 shrink-0"
                   >
-                    <Plus className="h-3.5 w-3.5" />
+                    <Plus className="h-3.5 w-3.5" aria-hidden="true" />
                     Tambah Komponen
                   </button>
                 </div>
@@ -865,7 +868,7 @@ export default function RecipesView() {
                     return (
                       <div
                         key={idx}
-                        className={`flex items-center gap-2 rounded-xl p-2 border transition-colors ${
+                        className={`flex flex-wrap sm:flex-nowrap items-center gap-2 rounded-xl p-2 border transition-colors ${
                           isUnselected
                             ? 'bg-accent-soft/40 border-accent'
                             : 'bg-surface-muted border-line'
@@ -876,7 +879,7 @@ export default function RecipesView() {
                           aria-label={`Bahan ke-${idx + 1}`}
                           value={item.ingredientId}
                           onChange={(e) => handleRecipeIngredientChange(idx, e.target.value)}
-                          className="flex-1 rounded-lg border border-line-strong p-1.5 text-xs bg-surface text-ink focus:border-accent focus:outline-none min-w-0"
+                          className="w-full sm:w-auto sm:flex-1 min-h-[44px] lg:min-h-8 rounded-lg border border-line-strong p-1.5 text-xs bg-surface text-ink focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent min-w-0"
                         >
                           <option value="" disabled>
                             -- Pilih bahan baku --
@@ -893,7 +896,7 @@ export default function RecipesView() {
                           })}
                         </select>
 
-                        <div className="flex items-center gap-1 w-24 sm:w-28 shrink-0">
+                        <div className="flex items-center gap-1 flex-1 sm:flex-none sm:w-28 shrink-0">
                           <input
                             type="number"
                             aria-label={`Takaran bahan ke-${idx + 1}`}
@@ -904,7 +907,7 @@ export default function RecipesView() {
                             onChange={(e) =>
                               handleRecipeAmountChange(idx, parseFloat(e.target.value) || 0)
                             }
-                            className="w-full rounded-lg border border-line-strong p-1.5 text-xs font-mono bg-surface text-ink placeholder:text-ink-muted focus:border-accent focus:outline-none"
+                            className="w-full min-h-[44px] lg:min-h-8 rounded-lg border border-line-strong p-1.5 text-xs font-mono bg-surface text-ink placeholder:text-ink-muted focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent"
                           />
                           <span className="text-ink-muted text-[11px] shrink-0 font-medium">
                             {ing?.unit || ''}
@@ -915,9 +918,9 @@ export default function RecipesView() {
                           type="button"
                           onClick={() => handleRemoveRecipeIngredient(idx)}
                           aria-label={`Hapus bahan ke-${idx + 1}`}
-                          className="text-ink-muted hover:text-status-danger-text p-1 shrink-0"
+                          className="flex h-11 w-11 lg:h-8 lg:w-8 items-center justify-center rounded-lg text-ink-muted hover:bg-status-danger-bg hover:text-status-danger-text shrink-0"
                         >
-                          <Trash2 className="h-3.5 w-3.5" />
+                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
                       </div>
                     );
@@ -925,7 +928,7 @@ export default function RecipesView() {
                 </div>
               </div>
 
-              <div className="rounded-xl bg-accent-soft/60 p-3 border border-accent-border flex justify-between items-center text-xs">
+              <div className="rounded-xl bg-accent-soft/60 p-3 border border-accent-border flex flex-wrap justify-between items-center gap-2 text-xs">
                 <span className="font-medium text-ink">
                   Estimasi Total HPP Hasil Formula Resep:
                 </span>

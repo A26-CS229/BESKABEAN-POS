@@ -48,6 +48,7 @@ export default function MobileNav() {
   ];
 
   const items = allItems.filter((item) => canAccessTab(currentUser.role, item.id));
+  if (items.length === 0) return null;
 
   return (
     <nav
@@ -67,12 +68,12 @@ export default function MobileNav() {
               type="button"
               onClick={() => setActiveTab(item.id)}
               aria-current={isActive ? 'page' : undefined}
-              className={`relative flex flex-col items-center justify-center min-h-[44px] py-1 rounded-xl transition-colors ${
+              className={`relative flex min-w-0 flex-col items-center justify-center min-h-[44px] py-1 px-0.5 rounded-xl transition-colors ${
                 isActive ? 'bg-coffee text-white' : 'text-ink-muted hover:text-coffee'
               }`}
             >
               <div className="relative">
-                <Icon className="h-4 w-4" strokeWidth={isActive ? 2.2 : 1.75} />
+                <Icon className="h-4 w-4" strokeWidth={isActive ? 2.2 : 1.75} aria-hidden="true" />
                 {item.badge && (
                   <span
                     className={`absolute -top-1.5 -right-2.5 min-w-4 h-4 px-1 rounded-full font-mono text-[9px] font-bold flex items-center justify-center ${
@@ -83,7 +84,11 @@ export default function MobileNav() {
                   </span>
                 )}
               </div>
-              <span className={`text-[11px] mt-0.5 ${isActive ? 'font-semibold' : 'font-medium'}`}>
+              <span
+                className={`text-[11px] mt-0.5 max-w-full truncate leading-tight ${
+                  isActive ? 'font-semibold' : 'font-medium'
+                }`}
+              >
                 {item.label}
               </span>
             </button>

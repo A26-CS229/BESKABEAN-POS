@@ -328,18 +328,18 @@ function AnalyticsLoadingSkeleton() {
     <div className="space-y-6" aria-busy="true" aria-label="Memuat laporan kinerja outlet">
       <div className={`${CARD_CLASS} space-y-5`}>
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="space-y-2">
-            <div className={`h-6 w-56 rounded-lg bg-surface-hover ${PULSE}`} />
-            <div className={`h-4 w-72 rounded-lg bg-surface-muted ${PULSE}`} />
+          <div className="space-y-2 min-w-0">
+            <div className={`h-6 w-56 max-w-full rounded-lg bg-surface-hover ${PULSE}`} />
+            <div className={`h-4 w-72 max-w-full rounded-lg bg-surface-muted ${PULSE}`} />
           </div>
-          <div className={`h-7 w-40 rounded-lg bg-surface-muted ${PULSE}`} />
+          <div className={`h-7 w-40 max-w-full rounded-lg bg-surface-muted ${PULSE}`} />
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 pt-3 border-t border-line">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="space-y-2">
-              <div className={`h-4 w-28 rounded bg-surface-muted ${PULSE}`} />
-              <div className={`h-8 w-44 rounded-lg bg-surface-hover ${PULSE}`} />
-              <div className={`h-3.5 w-36 rounded bg-surface-muted ${PULSE}`} />
+            <div key={i} className="space-y-2 min-w-0">
+              <div className={`h-4 w-28 max-w-full rounded bg-surface-muted ${PULSE}`} />
+              <div className={`h-8 w-44 max-w-full rounded-lg bg-surface-hover ${PULSE}`} />
+              <div className={`h-3.5 w-36 max-w-full rounded bg-surface-muted ${PULSE}`} />
             </div>
           ))}
         </div>
@@ -349,8 +349,8 @@ function AnalyticsLoadingSkeleton() {
 
       <div className={CARD_CLASS}>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          <div className="lg:col-span-7 space-y-3">
-            <div className={`h-6 w-52 rounded-lg bg-surface-hover ${PULSE}`} />
+          <div className="lg:col-span-7 space-y-3 min-w-0">
+            <div className={`h-6 w-52 max-w-full rounded-lg bg-surface-hover ${PULSE}`} />
             <div className={`h-48 w-full rounded-xl bg-surface-muted ${PULSE}`} />
           </div>
           <div className="lg:col-span-5 space-y-4">
@@ -858,23 +858,23 @@ function PeakHoursAndDayPatternsCard({ analytics }: { analytics: OwnerDashboardA
               vs {formatDecimal(dayPatterns.weekdayAvgOrders, 1)} di hari kerja.
             </p>
 
-            <div className="mt-4 grid grid-cols-7 gap-2 items-end pt-2" aria-label="Rata-rata pesanan harian dari Senin sampai Minggu">
+            <div className="mt-4 grid grid-cols-7 gap-1 sm:gap-2 items-end pt-2" aria-label="Rata-rata pesanan harian dari Senin sampai Minggu">
               {dayPatterns.byDayOfWeek.map((day) => {
                 const heightPct = day.avgDailyOrders > 0 ? Math.max(12, Math.round((day.avgDailyOrders / maxDowOrders) * 100)) : 4;
                 return (
                   <div
                     key={day.dow}
-                    className="flex flex-col items-center gap-1.5 tabular-nums"
+                    className="min-w-0 flex flex-col items-center gap-1.5 tabular-nums"
                     title={`${day.label}: rata-rata ${formatDecimal(day.avgDailyOrders, 1)} pesanan/hari (${formatCompactRupiah(day.avgDailyRevenue)}/hari)`}
                   >
-                    <span className="text-xs font-semibold text-ink-secondary">{formatDecimal(day.avgDailyOrders, 0)}</span>
+                    <span className="text-[11px] sm:text-xs font-semibold text-ink-secondary">{formatDecimal(day.avgDailyOrders, 0)}</span>
                     <div className="w-full h-14 flex items-end justify-center">
                       <div
                         className={`w-full max-w-[28px] rounded-t-md ${day.isWeekend ? 'bg-coffee' : 'bg-line-strong border border-ink-muted/60'}`}
                         style={{ height: `${heightPct}%` }}
                       />
                     </div>
-                    <span className={`text-xs font-semibold ${day.isWeekend ? 'text-coffee' : 'text-ink-muted'}`}>{day.label}</span>
+                    <span className={`text-[11px] sm:text-xs font-semibold ${day.isWeekend ? 'text-coffee' : 'text-ink-muted'}`}>{day.label}</span>
                   </div>
                 );
               })}
@@ -1241,10 +1241,10 @@ function OwnerDigestBand({
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 divide-x divide-line py-2 border-y border-line tabular-nums">
+              <div className="grid grid-cols-1 sm:grid-cols-2 divide-y sm:divide-y-0 sm:divide-x divide-line py-2 border-y border-line tabular-nums">
                 {[
-                  { label: 'Bahan Terbuang', cost: shrinkage.totalWasteCost, share: wasteShare, cls: 'text-coffee', pad: 'pr-4' },
-                  { label: 'Selisih Cek Stok', cost: shrinkage.totalOpnameDeficitCost, share: opnameShare, cls: 'text-status-danger-text', pad: 'pl-4' },
+                  { label: 'Bahan Terbuang', cost: shrinkage.totalWasteCost, share: wasteShare, cls: 'text-coffee', pad: 'pb-3 sm:pb-0 sm:pr-4' },
+                  { label: 'Selisih Cek Stok', cost: shrinkage.totalOpnameDeficitCost, share: opnameShare, cls: 'text-status-danger-text', pad: 'pt-3 sm:pt-0 sm:pl-4' },
                 ].map((item) => (
                   <div key={item.label} className={`${item.pad} min-w-0`}>
                     <p className="text-xs font-semibold text-ink-muted">{item.label}</p>
@@ -1731,7 +1731,7 @@ function MenuProfitabilityCard({ menuSummary, onNavigate }: { menuSummary: MenuP
       <span className="absolute left-0">0%</span>
       {!mobile && <span className="hidden md:inline absolute -translate-x-1/2" style={{ left: '50%' }}>50%</span>}
       <span className="absolute -translate-x-1/2 text-coffee font-bold whitespace-nowrap" style={{ left: '65%' }}>
-        Target 65%
+        {mobile ? '65%' : 'Target 65%'}
       </span>
       <span className="absolute right-0">100%</span>
     </>
@@ -2220,8 +2220,8 @@ function RestockAndPaymentBand({
                       </span>
                     </div>
 
-                    <div className="flex items-center gap-2.5 sm:gap-3">
-                      <span className={`w-28 sm:w-32 text-xs font-medium tabular-nums shrink-0 ${isCritical ? 'text-[#FFA8B3]' : 'text-[#F4B69C]'}`}>
+                    <div className="flex flex-wrap sm:flex-nowrap items-center gap-x-2.5 gap-y-1 sm:gap-3">
+                      <span className={`sm:w-32 text-xs font-medium tabular-nums shrink-0 ${isCritical ? 'text-[#FFA8B3]' : 'text-[#F4B69C]'}`}>
                         {isCritical ? 'Kritis' : 'Waspada'} &middot; {depletionLabel}
                       </span>
                       <HorizontalMetricBar
@@ -2233,9 +2233,9 @@ function RestockAndPaymentBand({
                         barClassName={isCritical ? 'bg-[#FFA8B3]' : 'bg-[#F4B69C]'}
                         trackClassName="bg-coffee-hover"
                         heightClassName="h-2"
-                        className="flex-1"
+                        className="order-last sm:order-none w-full sm:w-auto sm:flex-1"
                       />
-                      <span className="w-20 sm:w-24 text-right text-xs font-semibold text-canvas tabular-nums shrink-0">
+                      <span className="ml-auto sm:ml-0 sm:w-24 text-right text-xs font-semibold text-canvas tabular-nums shrink-0">
                         {hasQty ? formatCompactRupiah(item.estimatedRestockCost) : 'Belum terhitung'}
                       </span>
                     </div>
@@ -2448,7 +2448,7 @@ export default function DashboardDetailsPanel({
             <button
               type="button"
               onClick={onRetry}
-              className={`min-h-[44px] shrink-0 cursor-pointer inline-flex items-center justify-center gap-2 rounded-xl bg-status-danger-text px-5 py-2.5 text-sm font-semibold text-white hover:bg-status-danger-text active:bg-coffee-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coffee ${TRANSITION} self-start sm:self-auto`}
+              className={`min-h-[44px] shrink-0 cursor-pointer inline-flex items-center justify-center gap-2 rounded-xl bg-status-danger-text px-5 py-2.5 text-sm font-semibold text-white hover:bg-status-danger-hover active:bg-coffee-hover focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-coffee ${TRANSITION} self-start sm:self-auto`}
             >
               <RefreshCw className="h-4 w-4" aria-hidden="true" />
               <span>Coba Lagi</span>

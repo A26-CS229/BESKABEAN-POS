@@ -43,7 +43,9 @@ export default function ChatView() {
   };
 
   useEffect(() => {
-    scrollToBottom();
+    if (messages.length > 1 || isLoading) {
+      scrollToBottom();
+    }
   }, [messages, isLoading]);
 
   const quickPrompts = [
@@ -175,9 +177,9 @@ export default function ChatView() {
   };
 
   return (
-    <div className="h-[calc(100dvh-168px)] md:h-[calc(100dvh-116px)] flex flex-col card-soft overflow-hidden">
+    <div className="min-h-[360px] h-[calc(100dvh-168px)] md:h-[calc(100dvh-124px)] flex flex-col card-soft overflow-hidden">
       {/* Friendly Café Assistant Header */}
-      <header className="px-5 py-4 border-b border-line bg-surface flex items-center justify-between gap-3">
+      <header className="shrink-0 px-3.5 sm:px-5 py-3 sm:py-4 border-b border-line bg-surface flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <span className="flex h-10 w-10 items-center justify-center rounded-xl bg-coffee text-white shrink-0">
             <Coffee className="h-5 w-5" aria-hidden="true" />
@@ -189,17 +191,17 @@ export default function ChatView() {
               </h1>
               {chatStatus === "processing" ? (
                 <span className="inline-flex items-center gap-1 rounded-lg bg-status-warning-bg px-2.5 py-0.5 text-xs font-semibold text-status-warning-text border border-status-warning-border">
-                  <Loader2 className="h-3 w-3 animate-spin" />
+                  <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />
                   Diproses
                 </span>
               ) : chatStatus === "error" ? (
                 <span className="inline-flex items-center gap-1 rounded-lg bg-status-danger-bg px-2.5 py-0.5 text-xs font-semibold text-status-danger-text border border-status-danger-border">
-                  <AlertCircle className="h-3 w-3" />
+                  <AlertCircle className="h-3 w-3" aria-hidden="true" />
                   Gangguan
                 </span>
               ) : (
                 <span className="inline-flex items-center gap-1 rounded-lg bg-status-success-bg px-2.5 py-0.5 text-xs font-semibold text-status-success-text border border-status-success-border">
-                  <CheckCircle2 className="h-3 w-3" />
+                  <CheckCircle2 className="h-3 w-3" aria-hidden="true" />
                   Siap
                 </span>
               )}
@@ -217,15 +219,20 @@ export default function ChatView() {
       </header>
 
       {/* Message Stream */}
-      <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4 bg-canvas/35">
+      <div
+        role="log"
+        aria-live="polite"
+        aria-label="Riwayat percakapan asisten"
+        className="flex-1 min-h-0 overflow-y-auto px-3.5 sm:px-5 py-4 space-y-4 bg-canvas/35"
+      >
         {messages.map((msg, idx) => {
           const isUser = msg.sender === "user";
           const isError = msg.status === "error";
 
           if (isUser) {
             return (
-              <div key={msg.id} className="flex justify-end">
-                <div className="max-w-[85%] sm:max-w-[68%] rounded-2xl rounded-tr-sm bg-coffee px-4 py-3 text-sm text-white leading-relaxed whitespace-pre-wrap shadow-2xs">
+              <div key={msg.id} className="flex justify-end min-w-0">
+                <div className="max-w-[85%] sm:max-w-[68%] min-w-0 rounded-2xl rounded-tr-sm bg-coffee px-4 py-3 text-sm text-white leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere] shadow-2xs">
                   {msg.text}
                   <p className="mt-1.5 text-[11px] font-mono text-white/75 text-right">
                     {msg.timestamp}
@@ -236,31 +243,31 @@ export default function ChatView() {
           }
 
           return (
-            <div key={msg.id} className="max-w-[92%] sm:max-w-[78%]">
+            <div key={msg.id} className="max-w-[92%] sm:max-w-[78%] min-w-0">
               <div
-                className={`rounded-2xl rounded-tl-sm px-4 py-3.5 text-sm leading-relaxed whitespace-pre-wrap border ${
+                className={`rounded-2xl rounded-tl-sm px-4 py-3.5 text-sm leading-relaxed whitespace-pre-wrap break-words [overflow-wrap:anywhere] border ${
                   isError
                     ? "bg-status-danger-bg border-status-danger-border text-status-danger-text"
                     : "bg-surface border-line text-ink shadow-2xs"
                 }`}
               >
                 {msg.text}
-                <div className="mt-2.5 flex items-center gap-3 text-xs font-mono text-ink-muted">
+                <div className="mt-2.5 flex flex-wrap items-center gap-2 text-xs font-mono text-ink-muted">
                   <span>{msg.timestamp}</span>
                   {!isError && (
                     <button
                       type="button"
                       onClick={() => void copyText(msg.text, idx)}
-                      className="inline-flex items-center gap-1 rounded-md px-2 py-0.5 font-sans text-xs font-medium text-ink-secondary hover:bg-canvas hover:text-coffee transition"
+                      className="inline-flex items-center gap-1 rounded-md px-3 lg:px-2 min-h-[44px] lg:min-h-7 py-1 font-sans text-xs font-medium text-ink-secondary hover:bg-canvas hover:text-coffee transition"
                     >
                       {copiedIndex === idx ? (
                         <>
-                          <Check className="h-3.5 w-3.5 text-accent" />
+                          <Check className="h-3.5 w-3.5 text-accent" aria-hidden="true" />
                           <span className="text-accent font-semibold">Tersalin</span>
                         </>
                       ) : (
                         <>
-                          <Copy className="h-3.5 w-3.5" />
+                          <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                           <span>Salin</span>
                         </>
                       )}
@@ -274,7 +281,7 @@ export default function ChatView() {
 
         {isLoading && (
           <div className="inline-flex items-center gap-2 rounded-2xl bg-surface border border-line px-4 py-3 text-xs sm:text-sm text-ink-secondary shadow-2xs">
-            <Loader2 className="h-4 w-4 animate-spin text-accent" />
+            <Loader2 className="h-4 w-4 animate-spin text-accent" aria-hidden="true" />
             <span>Menganalisis data stok dan resep...</span>
           </div>
         )}
@@ -283,7 +290,7 @@ export default function ChatView() {
       </div>
 
       {/* Quick Prompts */}
-      <div className="px-5 py-2.5 bg-canvas/70 border-t border-line flex items-center gap-2 overflow-x-auto">
+      <div className="shrink-0 px-3.5 sm:px-5 py-2 bg-canvas/70 border-t border-line flex items-center gap-2 overflow-x-auto">
         <span className="text-xs font-semibold text-ink-muted shrink-0">
           Topik cepat:
         </span>
@@ -293,7 +300,7 @@ export default function ChatView() {
             type="button"
             onClick={() => void handleSendMessage(p.text)}
             disabled={isLoading}
-            className="rounded-xl bg-surface border border-line px-3 py-1.5 text-xs font-medium text-ink-secondary hover:border-highlight hover:text-coffee hover:bg-accent-soft/40 transition shrink-0"
+            className="rounded-xl bg-surface border border-line px-3.5 lg:px-3 min-h-[44px] lg:min-h-9 py-1.5 text-xs font-medium text-ink-secondary hover:border-highlight hover:text-coffee hover:bg-accent-soft/40 transition shrink-0"
           >
             {p.label}
           </button>
@@ -303,10 +310,10 @@ export default function ChatView() {
       {inputError && (
         <div
           role="alert"
-          className="px-5 py-2 bg-status-danger-bg border-t border-status-danger-border text-xs text-status-danger-text flex items-center gap-1.5"
+          className="shrink-0 px-3.5 sm:px-5 py-2 bg-status-danger-bg border-t border-status-danger-border text-xs text-status-danger-text flex items-center gap-1.5"
         >
-          <AlertCircle className="h-4 w-4 shrink-0" />
-          <span>{inputError}</span>
+          <AlertCircle className="h-4 w-4 shrink-0" aria-hidden="true" />
+          <span className="min-w-0 break-words">{inputError}</span>
         </div>
       )}
 
@@ -316,7 +323,7 @@ export default function ChatView() {
           e.preventDefault();
           void handleSendMessage();
         }}
-        className="p-3.5 border-t border-line bg-surface flex items-center gap-2.5"
+        className="shrink-0 p-3 sm:p-3.5 border-t border-line bg-surface flex items-center gap-2.5"
       >
         <input
           type="text"
@@ -327,7 +334,7 @@ export default function ChatView() {
             if (inputError) setInputError(null);
           }}
           placeholder="Tanya sisa stok, HPP menu, atau saran restock..."
-          className="flex-1 h-11 rounded-xl border border-line bg-canvas/55 px-4 text-sm text-ink placeholder:text-ink-muted focus:bg-surface focus:border-accent focus:outline-none transition"
+          className="flex-1 min-w-0 h-11 rounded-xl border border-line bg-canvas/55 px-4 text-sm text-ink placeholder:text-ink-muted focus:bg-surface focus:border-accent focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent transition"
         />
         <button
           type="submit"
@@ -336,9 +343,9 @@ export default function ChatView() {
           className="rounded-xl bg-brand px-4 h-11 text-brand-text hover:bg-brand-hover disabled:opacity-50 transition font-semibold flex items-center gap-2 shrink-0"
         >
           {isLoading ? (
-            <Loader2 className="h-4 w-4 animate-spin" />
+            <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
           ) : (
-            <Send className="h-4 w-4" />
+            <Send className="h-4 w-4" aria-hidden="true" />
           )}
           <span className="hidden sm:inline text-xs sm:text-sm">Kirim</span>
         </button>

@@ -224,13 +224,18 @@ export default function ForecastView() {
 
   useEffect(() => {
     if (!isSupplierModalOpen) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const handleKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !isSavingSupplier) {
         setIsSupplierModalOpen(false);
       }
     };
     window.addEventListener('keydown', handleKeyDown);
-    return () => window.removeEventListener('keydown', handleKeyDown);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown);
+      document.body.style.overflow = previousOverflow;
+    };
   }, [isSupplierModalOpen, isSavingSupplier]);
 
   const [supplierForm, setSupplierForm] = useState<{
@@ -671,7 +676,7 @@ export default function ForecastView() {
             <button
               type="button"
               onClick={() => setIsMonitoringModalOpen(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-coffee-soft px-3.5 h-11 text-xs sm:text-sm font-semibold text-coffee hover:bg-surface-hover active:bg-line transition"
+              className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-line bg-coffee-soft px-3.5 py-2 text-xs sm:text-sm font-semibold text-coffee hover:bg-surface-hover active:bg-line transition"
             >
               <Activity className="h-4 w-4 shrink-0" aria-hidden="true" />
               <span>Monitoring ML</span>
@@ -681,9 +686,9 @@ export default function ForecastView() {
           <button
             type="button"
             onClick={handleOpenSupplierModal}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 h-11 text-xs sm:text-sm font-semibold text-ink-secondary hover:bg-canvas hover:text-coffee transition"
+            className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs sm:text-sm font-semibold text-ink-secondary hover:bg-canvas hover:text-coffee transition"
           >
-            <Settings2 className="h-4 w-4 text-coffee" />
+            <Settings2 className="h-4 w-4 text-coffee shrink-0" aria-hidden="true" />
             <span>Pemasok &amp; MOQ ({suppliers.length})</span>
           </button>
 
@@ -691,25 +696,25 @@ export default function ForecastView() {
             type="button"
             onClick={() => void refreshForecast()}
             disabled={isForecastLoading}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 h-11 text-xs sm:text-sm font-medium text-ink-secondary hover:bg-canvas hover:text-coffee disabled:opacity-60 disabled:cursor-not-allowed transition"
+            className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl border border-line bg-surface px-3.5 py-2 text-xs sm:text-sm font-medium text-ink-secondary hover:bg-canvas hover:text-coffee disabled:opacity-60 disabled:cursor-not-allowed transition"
           >
-            <RefreshCw className={`h-4 w-4 ${isForecastLoading ? 'animate-spin' : ''}`} />
+            <RefreshCw className={`h-4 w-4 shrink-0 ${isForecastLoading ? 'animate-spin motion-reduce:animate-none' : ''}`} aria-hidden="true" />
             <span>Perbarui</span>
           </button>
 
           <button
             type="button"
             onClick={handleCopyAllOrders}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 h-11 text-xs sm:text-sm font-semibold text-brand-text hover:bg-brand-hover transition shadow-xs"
+            className="min-h-[44px] inline-flex items-center gap-1.5 rounded-xl bg-brand px-4 py-2 text-xs sm:text-sm font-semibold text-brand-text hover:bg-brand-hover transition shadow-xs"
           >
             {copiedKey === 'all' ? (
               <>
-                <Check className="h-4 w-4" />
+                <Check className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Tersalin</span>
               </>
             ) : (
               <>
-                <Copy className="h-4 w-4" />
+                <Copy className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>Salin Rekap PO</span>
               </>
             )}
@@ -721,13 +726,13 @@ export default function ForecastView() {
       {forecastError && (
         <div
           role="alert"
-          className="rounded-xl border border-status-warning-border bg-status-warning-bg px-4 py-3 text-xs sm:text-sm text-status-warning-text flex items-center justify-between gap-3"
+          className="rounded-xl border border-status-warning-border bg-status-warning-bg px-4 py-3 text-xs sm:text-sm text-status-warning-text flex flex-col sm:flex-row sm:items-center justify-between gap-3"
         >
           <span>{forecastError}. Menampilkan estimasi cadangan sementara.</span>
           <button
             type="button"
             onClick={() => void refreshForecast()}
-            className="shrink-0 rounded-lg bg-status-warning-text px-3 py-1.5 text-xs font-semibold text-white hover:opacity-90"
+            className="min-h-[44px] lg:min-h-[34px] shrink-0 self-start sm:self-auto rounded-lg bg-status-warning-text px-3.5 py-2 lg:py-1.5 text-xs font-semibold text-white hover:opacity-90"
           >
             Coba Lagi
           </button>
@@ -736,11 +741,13 @@ export default function ForecastView() {
 
       {/* 2. 3 TAB UTAMA SEJAJAR */}
       <div className="card-soft p-1.5">
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-1.5">
+        <div role="tablist" aria-label="Kategori prediksi dan restock" className="grid grid-cols-1 md:grid-cols-3 gap-1.5">
           <button
             type="button"
+            role="tab"
+            aria-selected={mainTab === 'stock'}
             onClick={() => setMainTab('stock')}
-            className={`flex items-center justify-between gap-2 rounded-xl px-4 py-3 text-left transition ${
+            className={`min-h-[44px] flex items-center justify-between gap-2 rounded-xl px-4 py-3 text-left transition ${
               mainTab === 'stock'
                 ? 'bg-coffee text-white shadow-xs'
                 : 'text-ink-secondary hover:bg-canvas hover:text-coffee'
@@ -774,8 +781,10 @@ export default function ForecastView() {
 
           <button
             type="button"
+            role="tab"
+            aria-selected={mainTab === 'production'}
             onClick={() => setMainTab('production')}
-            className={`flex items-center justify-between gap-2 rounded-xl px-4 py-3 text-left transition ${
+            className={`min-h-[44px] flex items-center justify-between gap-2 rounded-xl px-4 py-3 text-left transition ${
               mainTab === 'production'
                 ? 'bg-coffee text-white shadow-xs'
                 : 'text-ink-secondary hover:bg-canvas hover:text-coffee'
@@ -809,8 +818,10 @@ export default function ForecastView() {
 
           <button
             type="button"
+            role="tab"
+            aria-selected={mainTab === 'po'}
             onClick={() => setMainTab('po')}
-            className={`flex items-center justify-between gap-2 rounded-xl px-4 py-3 text-left transition ${
+            className={`min-h-[44px] flex items-center justify-between gap-2 rounded-xl px-4 py-3 text-left transition ${
               mainTab === 'po'
                 ? 'bg-coffee text-white shadow-xs'
                 : 'text-ink-secondary hover:bg-canvas hover:text-coffee'
@@ -848,41 +859,41 @@ export default function ForecastView() {
       {mainTab === 'stock' && (
         <div className="space-y-4">
           {/* 4 KPI Ringkas Stok */}
-          <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5">
-            <div className="rounded-lg border border-status-danger-border bg-status-danger-bg/70 p-4 text-status-danger-text ">
-              <div className="flex items-center justify-between">
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3.5">
+            <div className="rounded-lg border border-status-danger-border bg-status-danger-bg/70 p-4 text-status-danger-text min-w-0">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-status-danger-text">
                   Pesan Darurat
                 </span>
-                <AlertTriangle className="h-4 w-4 text-status-danger-text" />
+                <AlertTriangle className="h-4 w-4 text-status-danger-text shrink-0" aria-hidden="true" />
               </div>
-              <h3 className="text-2xl font-bold text-status-danger-text mt-1.5">{emergencyCount} Bahan</h3>
+              <h3 className="text-xl sm:text-2xl font-bold text-status-danger-text mt-1.5 tabular-nums break-words">{emergencyCount} Bahan</h3>
               <p className="text-[11px] text-status-danger-text mt-0.5 truncate">
                 Di bawah batas darurat; pesan segera.
               </p>
             </div>
 
-            <div className="rounded-lg border border-status-warning-border bg-status-warning-bg/70 p-4 text-status-warning-text ">
-              <div className="flex items-center justify-between">
+            <div className="rounded-lg border border-status-warning-border bg-status-warning-bg/70 p-4 text-status-warning-text min-w-0">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-status-warning-text">
                   Segera Masuk PO
                 </span>
-                <TrendingUp className="h-4 w-4 text-status-warning-text" />
+                <TrendingUp className="h-4 w-4 text-status-warning-text shrink-0" aria-hidden="true" />
               </div>
-              <h3 className="text-2xl font-bold text-status-warning-text mt-1.5">{criticalCount} Bahan</h3>
+              <h3 className="text-xl sm:text-2xl font-bold text-status-warning-text mt-1.5 tabular-nums break-words">{criticalCount} Bahan</h3>
               <p className="text-[11px] text-status-warning-text mt-0.5 truncate">
                 Wajib masuk jadwal Senin / Kamis 07:15.
               </p>
             </div>
 
-            <div className="rounded-lg border border-status-success-border bg-status-success-bg/70 p-4 text-status-success-text ">
-              <div className="flex items-center justify-between">
+            <div className="rounded-lg border border-status-success-border bg-status-success-bg/70 p-4 text-status-success-text min-w-0">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-status-success-text">
                   Rutin / Aman
                 </span>
-                <CheckCircle2 className="h-4 w-4 text-status-success-text" />
+                <CheckCircle2 className="h-4 w-4 text-status-success-text shrink-0" aria-hidden="true" />
               </div>
-              <h3 className="text-2xl font-bold text-status-success-text mt-1.5">
+              <h3 className="text-xl sm:text-2xl font-bold text-status-success-text mt-1.5 tabular-nums break-words">
                 {warningCount} Rutin &bull; {safeCount} Aman
               </h3>
               <p className="text-[11px] text-status-success-text mt-0.5 truncate">
@@ -890,14 +901,14 @@ export default function ForecastView() {
               </p>
             </div>
 
-            <div className="rounded-lg border border-line bg-brand p-4 text-white ">
-              <div className="flex items-center justify-between">
+            <div className="rounded-lg border border-line bg-brand p-4 text-white min-w-0">
+              <div className="flex items-center justify-between gap-2">
                 <span className="text-[11px] font-semibold uppercase tracking-wider text-brand-text/75">
                   Estimasi Belanja PO
                 </span>
-                <Truck className="h-4 w-4 text-accent-soft" />
+                <Truck className="h-4 w-4 text-accent-soft shrink-0" aria-hidden="true" />
               </div>
-              <h3 className="text-2xl font-bold text-white mt-1.5">{formatRp(totalPoRp)}</h3>
+              <h3 className="text-xl sm:text-2xl font-bold text-white mt-1.5 tabular-nums break-words">{formatRp(totalPoRp)}</h3>
               <p className="text-[11px] text-highlight mt-0.5 truncate">
                 Hemat kelebihan stok ~{formatRp(overstockSavingsRp)}
               </p>
@@ -932,33 +943,35 @@ export default function ForecastView() {
                 </h3>
                 <button
                   type="button"
+                  aria-pressed={onlyNeedsOrder}
                   onClick={() => setOnlyNeedsOrder((v) => !v)}
-                  className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-medium transition ${
+                  className={`min-h-[44px] lg:min-h-[32px] inline-flex items-center gap-1 rounded-lg border px-3 lg:px-2.5 py-2 lg:py-1 text-[11px] font-medium transition ${
                     onlyNeedsOrder
                       ? 'border-coffee bg-brand text-white'
                       : 'border-line bg-white text-ink-secondary hover:bg-surface-muted'
                   }`}
                 >
-                  <Filter className="h-3 w-3" />
+                  <Filter className="h-3 w-3 shrink-0" aria-hidden="true" />
                   <span>Hanya perlu dipesan</span>
                 </button>
                 {expandedIds.size > 0 && (
                   <button
                     type="button"
                     onClick={() => setExpandedIds(new Set())}
-                    className="inline-flex items-center gap-1 rounded-lg border border-line bg-white px-2.5 py-1 text-[11px] font-medium text-ink-muted hover:bg-surface-muted hover:text-ink"
+                    className="min-h-[44px] lg:min-h-[32px] inline-flex items-center gap-1 rounded-lg border border-line bg-white px-3 lg:px-2.5 py-2 lg:py-1 text-[11px] font-medium text-ink-muted hover:bg-surface-muted hover:text-ink"
                   >
-                    <ChevronUp className="h-3 w-3" />
+                    <ChevronUp className="h-3 w-3 shrink-0" aria-hidden="true" />
                     <span>Tutup Detail ({expandedIds.size})</span>
                   </button>
                 )}
               </div>
 
-              <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0">
+              <div role="group" aria-label="Saring kategori bahan baku" className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0">
                 <button
                   type="button"
+                  aria-pressed={selectedCategory === 'all'}
                   onClick={() => setSelectedCategory('all')}
-                  className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                  className={`min-h-[44px] lg:min-h-[32px] shrink-0 rounded-lg px-3 lg:px-2.5 py-2 lg:py-1 text-[11px] font-medium transition ${
                     selectedCategory === 'all'
                       ? 'bg-brand text-white'
                       : 'bg-white border border-line text-ink-secondary hover:bg-surface-muted'
@@ -971,8 +984,9 @@ export default function ForecastView() {
                     <button
                       key={cat}
                       type="button"
+                      aria-pressed={selectedCategory === cat}
                       onClick={() => setSelectedCategory(cat)}
-                      className={`shrink-0 rounded-lg px-2.5 py-1 text-[11px] font-medium transition ${
+                      className={`min-h-[44px] lg:min-h-[32px] shrink-0 rounded-lg px-3 lg:px-2.5 py-2 lg:py-1 text-[11px] font-medium transition ${
                         selectedCategory === cat
                           ? 'bg-brand text-white'
                           : 'bg-white border border-line text-ink-secondary hover:bg-surface-muted'
@@ -1115,7 +1129,7 @@ export default function ForecastView() {
                                     toggleExpandRow(f.ingredientId);
                                   }}
                                   aria-expanded={isExpanded}
-                                  className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[10px] font-semibold transition ${
+                                  className={`min-h-[44px] min-w-[44px] lg:min-h-[30px] lg:min-w-0 inline-flex items-center justify-center gap-1 rounded-lg border px-3 lg:px-2 py-2 lg:py-1 text-[10px] font-semibold transition ${
                                     isExpanded
                                       ? 'border-coffee bg-brand text-white'
                                       : 'border-line bg-white text-ink-secondary hover:bg-surface-muted'
@@ -1214,9 +1228,9 @@ export default function ForecastView() {
                                         <button
                                           type="button"
                                           onClick={() => handleShowInHeroChart(f.ingredientId)}
-                                          className="inline-flex items-center gap-1 rounded-md bg-surface-muted px-2 py-0.5 text-[10px] font-semibold text-ink-secondary hover:bg-surface-muted transition"
+                                          className="min-h-[44px] lg:min-h-[28px] inline-flex items-center gap-1 rounded-md bg-surface-muted px-3 lg:px-2.5 py-2 lg:py-1 text-[10px] font-semibold text-ink-secondary hover:bg-surface-hover transition"
                                         >
-                                          <Activity className="h-3 w-3 text-coffee" />
+                                          <Activity className="h-3 w-3 text-coffee shrink-0" aria-hidden="true" />
                                           <span>Lihat di Grafik</span>
                                         </button>
                                       </div>
@@ -1291,10 +1305,10 @@ export default function ForecastView() {
                                   <button
                                     type="button"
                                     onClick={() => setMainTab('po')}
-                                    className="inline-flex items-center gap-1 font-semibold text-ink hover:text-ink"
+                                    className="min-h-[44px] lg:min-h-[28px] inline-flex items-center gap-1 rounded-lg px-2 -mx-2 font-semibold text-ink hover:text-coffee transition"
                                   >
                                     <span>Buka Draft PO</span>
-                                    <ArrowUpRight className="h-3 w-3" />
+                                    <ArrowUpRight className="h-3 w-3 shrink-0" aria-hidden="true" />
                                   </button>
                                 </div>
                               </td>
@@ -1315,7 +1329,7 @@ export default function ForecastView() {
               type="button"
               onClick={() => setIsGuideOpen((v) => !v)}
               aria-expanded={isGuideOpen}
-              className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-surface-muted/60 transition"
+              className="min-h-[44px] w-full px-4 py-3 flex items-center justify-between gap-2 text-left hover:bg-surface-muted/60 transition"
             >
               <div className="flex items-center gap-2 font-semibold text-ink">
                 <Info className="h-4 w-4 text-ink-muted" />
@@ -1401,16 +1415,16 @@ export default function ForecastView() {
                 <button
                   type="button"
                   onClick={handleCopyAllOrders}
-                  className="flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand px-3 py-2 text-xs font-semibold text-white hover:bg-brand-hover transition"
+                  className="min-h-[44px] flex-1 inline-flex items-center justify-center gap-1.5 rounded-xl bg-brand px-3 py-2 text-xs font-semibold text-white hover:bg-brand-hover transition"
                 >
                   {copiedKey === 'all' ? (
                     <>
-                      <Check className="h-3.5 w-3.5 text-highlight" />
+                      <Check className="h-3.5 w-3.5 text-highlight shrink-0" aria-hidden="true" />
                       <span>Tersalin!</span>
                     </>
                   ) : (
                     <>
-                      <Copy className="h-3.5 w-3.5" />
+                      <Copy className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span>Salin Semua PO</span>
                     </>
                   )}
@@ -1418,9 +1432,9 @@ export default function ForecastView() {
                 <button
                   type="button"
                   onClick={handleOpenSupplierModal}
-                  className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-muted/60 px-3 py-2 text-xs font-semibold text-ink-secondary hover:bg-surface-muted transition"
+                  className="min-h-[44px] inline-flex items-center justify-center gap-1.5 rounded-xl border border-line bg-surface-muted/60 px-3 py-2 text-xs font-semibold text-ink-secondary hover:bg-surface-muted transition"
                 >
-                  <Settings2 className="h-3.5 w-3.5" />
+                  <Settings2 className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                   <span>Atur MOQ</span>
                 </button>
               </div>
@@ -1443,13 +1457,13 @@ export default function ForecastView() {
                   key={sup.supplierId}
                   className="rounded-lg border border-line bg-white  overflow-hidden"
                 >
-                  <div className="p-4 border-b border-line bg-surface-muted/60 flex items-start justify-between gap-3">
-                    <div>
-                      <div className="flex items-center gap-2">
-                        <span className="rounded bg-brand px-1.5 py-0.5 text-[10px] font-mono font-bold text-white">
+                  <div className="p-4 border-b border-line bg-surface-muted/60 flex flex-wrap items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className="rounded bg-brand px-1.5 py-0.5 text-[10px] font-mono font-bold text-white shrink-0">
                           {sup.supplierId}
                         </span>
-                        <h3 className="font-bold text-sm text-ink">{sup.supplierName}</h3>
+                        <h3 className="font-bold text-sm text-ink break-words">{sup.supplierName}</h3>
                       </div>
                       <p className="text-[11px] text-ink-muted mt-1">{sup.deliverySchedule}</p>
                     </div>
@@ -1501,14 +1515,14 @@ export default function ForecastView() {
                     ))}
                   </div>
 
-                  <div className="px-4 py-3 border-t border-line bg-surface-muted/60 flex items-center justify-between">
+                  <div className="px-4 py-3 border-t border-line bg-surface-muted/60 flex flex-wrap items-center justify-between gap-2">
                     <span className="text-[11px] text-ink-muted">
                       {sup.orderItemCount} dari {sup.ingredientCount} bahan perlu dipesan
                     </span>
                     <button
                       type="button"
                       onClick={() => void handleCopyText(sup.whatsappDraft, sup.supplierId)}
-                      className="flex items-center gap-1.5 rounded-lg bg-brand px-3 py-1.5 text-[11px] font-semibold text-white hover:bg-brand-hover transition"
+                      className="min-h-[44px] lg:min-h-[34px] flex items-center gap-1.5 rounded-lg bg-brand px-3 py-2 lg:py-1.5 text-[11px] font-semibold text-white hover:bg-brand-hover transition"
                     >
                       {copiedKey === sup.supplierId ? (
                         <>
@@ -1538,9 +1552,9 @@ export default function ForecastView() {
           aria-modal="true"
           aria-labelledby="supplier-modal-title"
         >
-          <div className="w-full max-w-3xl rounded-lg bg-white p-6 shadow-xl space-y-4 max-h-[90vh] overflow-y-auto">
-            <div className="flex items-center justify-between border-b border-line pb-3">
-              <div>
+          <div className="w-full max-w-3xl rounded-lg bg-white p-4 sm:p-6 shadow-xl space-y-4 max-h-[calc(100dvh-2rem)] overflow-y-auto">
+            <div className="flex items-start justify-between gap-2 border-b border-line pb-3">
+              <div className="min-w-0">
                 <h3 id="supplier-modal-title" className="font-bold text-base text-ink">
                   Kelola Pemasok &amp; Minimum Order (MOQ)
                 </h3>
@@ -1553,9 +1567,9 @@ export default function ForecastView() {
                 disabled={isSavingSupplier}
                 onClick={() => setIsSupplierModalOpen(false)}
                 aria-label="Tutup modal pemasok"
-                className="rounded-lg p-1 text-ink-muted hover:bg-surface-muted hover:text-ink-secondary disabled:opacity-50"
+                className="min-h-[44px] min-w-[44px] -mr-2 -mt-1 inline-flex items-center justify-center shrink-0 rounded-lg text-ink-muted hover:bg-surface-muted hover:text-ink-secondary disabled:opacity-50"
               >
-                <X className="h-4 w-4" />
+                <X className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
 
@@ -1597,10 +1611,10 @@ export default function ForecastView() {
                       disabled={isSavingSupplier}
                       onClick={() => void handleDeleteSupplier(sup.supplier_id)}
                       aria-label={`Hapus pemasok ${sup.supplier_name}`}
-                      className="rounded-lg p-1.5 text-ink-muted hover:bg-status-danger-bg hover:text-status-danger-text disabled:opacity-50 disabled:cursor-not-allowed transition"
+                      className="min-h-[44px] min-w-[44px] lg:min-h-[32px] lg:min-w-[32px] inline-flex items-center justify-center shrink-0 rounded-lg text-ink-muted hover:bg-status-danger-bg hover:text-status-danger-text disabled:opacity-50 disabled:cursor-not-allowed transition"
                       title="Hapus pemasok (jika tidak sedang dipakai bahan)"
                     >
-                      <Trash2 className="h-3.5 w-3.5" />
+                      <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
                   </div>
                 ))}
@@ -1613,22 +1627,24 @@ export default function ForecastView() {
                   <Plus className="h-3.5 w-3.5" />
                   Tambah / Perbarui Pemasok
                 </h4>
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <input
                     type="text"
                     required
+                    aria-label="Kode pemasok"
                     placeholder="Kode (mis. SUP06)"
                     value={supplierForm.supplier_id}
                     onChange={(e) =>
                       setSupplierForm({ ...supplierForm, supplier_id: e.target.value })
                     }
-                    className="rounded-lg border border-line-strong p-2 text-xs font-mono"
+                    className="min-h-[44px] lg:min-h-[36px] w-full rounded-lg border border-line-strong bg-white px-2.5 py-2 text-xs font-mono text-ink"
                   />
                   <input
                     type="number"
                     min={1}
                     max={30}
                     required
+                    aria-label="Waktu kirim dalam hari"
                     placeholder="Waktu kirim (hari)"
                     value={supplierForm.lead_time_days}
                     onChange={(e) =>
@@ -1637,21 +1653,23 @@ export default function ForecastView() {
                         lead_time_days: parseInt(e.target.value, 10) || 3,
                       })
                     }
-                    className="rounded-lg border border-line-strong p-2 text-xs font-mono"
+                    className="min-h-[44px] lg:min-h-[36px] w-full rounded-lg border border-line-strong bg-white px-2.5 py-2 text-xs font-mono text-ink"
                   />
                 </div>
                 <input
                   type="text"
                   required
+                  aria-label="Nama toko atau pemasok"
                   placeholder="Nama Toko / Pemasok"
                   value={supplierForm.supplier_name}
                   onChange={(e) =>
                     setSupplierForm({ ...supplierForm, supplier_name: e.target.value })
                   }
-                  className="w-full rounded-lg border border-line-strong p-2 text-xs"
+                  className="min-h-[44px] lg:min-h-[36px] w-full rounded-lg border border-line-strong bg-white px-2.5 py-2 text-xs text-ink"
                 />
-                <div className="grid grid-cols-2 gap-2">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   <select
+                    aria-label="Kategori fokus pemasok"
                     value={supplierForm.category_focus}
                     onChange={(e) =>
                       setSupplierForm({
@@ -1659,7 +1677,7 @@ export default function ForecastView() {
                         category_focus: e.target.value as IngredientCategory,
                       })
                     }
-                    className="rounded-lg border border-line-strong p-2 text-xs"
+                    className="min-h-[44px] lg:min-h-[36px] w-full rounded-lg border border-line-strong bg-white px-2.5 py-2 text-xs text-ink"
                   >
                     {VALID_CATEGORIES.map((c) => (
                       <option key={c} value={c}>
@@ -1669,27 +1687,29 @@ export default function ForecastView() {
                   </select>
                   <input
                     type="text"
+                    aria-label="Kontak atau WhatsApp pemasok"
                     placeholder="Kontak / WA"
                     value={supplierForm.contact_phone}
                     onChange={(e) =>
                       setSupplierForm({ ...supplierForm, contact_phone: e.target.value })
                     }
-                    className="rounded-lg border border-line-strong p-2 text-xs"
+                    className="min-h-[44px] lg:min-h-[36px] w-full rounded-lg border border-line-strong bg-white px-2.5 py-2 text-xs text-ink"
                   />
                 </div>
                 <input
                   type="text"
+                  aria-label="Jadwal pengiriman pemasok"
                   placeholder="Jadwal Kirim"
                   value={supplierForm.delivery_schedule}
                   onChange={(e) =>
                     setSupplierForm({ ...supplierForm, delivery_schedule: e.target.value })
                   }
-                  className="w-full rounded-lg border border-line-strong p-2 text-xs"
+                  className="min-h-[44px] lg:min-h-[36px] w-full rounded-lg border border-line-strong bg-white px-2.5 py-2 text-xs text-ink"
                 />
                 <button
                   type="submit"
                   disabled={isSavingSupplier}
-                  className="w-full rounded-xl bg-brand py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
+                  className="min-h-[44px] lg:min-h-[36px] w-full rounded-xl bg-brand py-2 text-xs font-semibold text-white hover:bg-brand-hover disabled:opacity-60"
                 >
                   Simpan Pemasok
                 </button>
@@ -1698,13 +1718,14 @@ export default function ForecastView() {
               {ruleDraft && (
                 <form onSubmit={handleSaveProcurementRule} className="space-y-2.5 text-xs">
                   <h4 className="font-semibold text-ink flex items-center gap-1.5">
-                    <Settings2 className="h-3.5 w-3.5" />
+                    <Settings2 className="h-3.5 w-3.5" aria-hidden="true" />
                     Atur Pemasok &amp; MOQ per Bahan
                   </h4>
                   <select
+                    aria-label="Pilih bahan baku untuk pengaturan MOQ"
                     value={activeRuleIngId}
                     onChange={(e) => handleSelectIngredientForRule(e.target.value)}
-                    className="w-full rounded-lg border border-line-strong p-2 text-xs font-medium"
+                    className="min-h-[44px] lg:min-h-[36px] w-full rounded-lg border border-line-strong bg-white px-2.5 py-2 text-xs font-medium text-ink"
                   >
                     {forecasts.map((f) => (
                       <option key={f.ingredientId} value={f.ingredientId}>
@@ -1712,8 +1733,9 @@ export default function ForecastView() {
                       </option>
                     ))}
                   </select>
-                  <div className="grid grid-cols-2 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <select
+                      aria-label="Kategori bahan baku"
                       value={ruleDraft.category}
                       onChange={(e) =>
                         setRuleDraft({
@@ -1721,7 +1743,7 @@ export default function ForecastView() {
                           category: e.target.value as IngredientCategory,
                         })
                       }
-                      className="rounded-lg border border-line-strong p-2 text-xs"
+                      className="min-h-[44px] lg:min-h-[36px] w-full rounded-lg border border-line-strong bg-white px-2.5 py-2 text-xs text-ink"
                     >
                       {VALID_CATEGORIES.map((c) => (
                         <option key={c} value={c}>
@@ -1730,11 +1752,12 @@ export default function ForecastView() {
                       ))}
                     </select>
                     <select
+                      aria-label="Pemasok bahan baku"
                       value={ruleDraft.supplier_id}
                       onChange={(e) =>
                         setRuleDraft({ ...ruleDraft, supplier_id: e.target.value })
                       }
-                      className="rounded-lg border border-line-strong p-2 text-xs"
+                      className="min-h-[44px] lg:min-h-[36px] w-full rounded-lg border border-line-strong bg-white px-2.5 py-2 text-xs text-ink"
                     >
                       {suppliers.map((s) => (
                         <option key={s.supplier_id} value={s.supplier_id}>
@@ -1743,10 +1766,11 @@ export default function ForecastView() {
                       ))}
                     </select>
                   </div>
-                  <div className="grid grid-cols-3 gap-2">
+                  <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                     <div>
-                      <label className="text-[10px] text-ink-muted">MOQ</label>
+                      <label htmlFor="rule-moq-input" className="text-[10px] text-ink-muted">MOQ</label>
                       <input
+                        id="rule-moq-input"
                         type="number"
                         min={1}
                         required
@@ -1754,12 +1778,13 @@ export default function ForecastView() {
                         onChange={(e) =>
                           setRuleDraft({ ...ruleDraft, moq: parseFloat(e.target.value) || 1 })
                         }
-                        className="w-full rounded-lg border border-line-strong p-1.5 text-xs font-mono"
+                        className="min-h-[44px] lg:min-h-[36px] w-full rounded-lg border border-line-strong bg-white px-2 py-1.5 text-xs font-mono text-ink"
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] text-ink-muted">Kelipatan</label>
+                      <label htmlFor="rule-order-step-input" className="text-[10px] text-ink-muted">Kelipatan</label>
                       <input
+                        id="rule-order-step-input"
                         type="number"
                         min={1}
                         required
@@ -1770,12 +1795,13 @@ export default function ForecastView() {
                             order_step: parseFloat(e.target.value) || 1,
                           })
                         }
-                        className="w-full rounded-lg border border-line-strong p-1.5 text-xs font-mono"
+                        className="min-h-[44px] lg:min-h-[36px] w-full rounded-lg border border-line-strong bg-white px-2 py-1.5 text-xs font-mono text-ink"
                       />
                     </div>
                     <div>
-                      <label className="text-[10px] text-ink-muted">Siklus (Hari)</label>
+                      <label htmlFor="rule-review-days-input" className="text-[10px] text-ink-muted">Siklus (Hari)</label>
                       <input
+                        id="rule-review-days-input"
                         type="number"
                         min={1}
                         max={30}
@@ -1787,14 +1813,14 @@ export default function ForecastView() {
                             review_period_days: parseInt(e.target.value, 10) || 4,
                           })
                         }
-                        className="w-full rounded-lg border border-line-strong p-1.5 text-xs font-mono"
+                        className="min-h-[44px] lg:min-h-[36px] w-full rounded-lg border border-line-strong bg-white px-2 py-1.5 text-xs font-mono text-ink"
                       />
                     </div>
                   </div>
                   <button
                     type="submit"
                     disabled={isSavingSupplier}
-                    className="w-full rounded-xl border border-coffee bg-white py-2 text-xs font-semibold text-ink hover:bg-surface-muted/60 disabled:opacity-60"
+                    className="min-h-[44px] lg:min-h-[36px] w-full rounded-xl border border-coffee bg-white py-2 text-xs font-semibold text-ink hover:bg-surface-muted/60 disabled:opacity-60"
                   >
                     Update Pengaturan Bahan
                   </button>

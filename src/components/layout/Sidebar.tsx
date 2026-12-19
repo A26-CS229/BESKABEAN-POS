@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '@/context/AppContext';
 import { canAccessTab, ROLE_LABELS, type AppTab } from '@/lib/auth/roles';
 import {
@@ -19,6 +19,7 @@ import {
 export default function Sidebar() {
   const {
     currentUser,
+    isAuthLoading,
     activeTab,
     setActiveTab,
     lowStockAlerts,
@@ -28,15 +29,43 @@ export default function Sidebar() {
   } = useApp();
 
   const [isCollapsed, setIsCollapsed] = useState(false);
+  const closeDrawerBtnRef = useRef<HTMLButtonElement>(null);
 
   useEffect(() => {
-    if (!isMobileMenuOpen) return;
+    if (!isMobileMenuOpen || !currentUser) return;
+    const prevOverflow = document.body.style.overflow;
+    const prevFocus = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    document.body.style.overflow = 'hidden';
+    closeDrawerBtnRef.current?.focus();
+
     const onKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') setIsMobileMenuOpen(false);
     };
+    const mq = window.matchMedia('(min-width: 768px)');
+    const onMediaChange = (e: MediaQueryListEvent) => {
+      if (e.matches) setIsMobileMenuOpen(false);
+    };
+
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isMobileMenuOpen, setIsMobileMenuOpen]);
+    mq.addEventListener('change', onMediaChange);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKeyDown);
+      mq.removeEventListener('change', onMediaChange);
+      prevFocus?.focus();
+    };
+  }, [isMobileMenuOpen, currentUser, setIsMobileMenuOpen]);
+
+  if (isAuthLoading) {
+    return (
+      <aside
+        aria-hidden="true"
+        className="hidden md:flex shrink-0 w-60 border-r border-line bg-surface sticky top-14 h-[calc(100dvh-3.5rem)] z-30"
+      />
+    );
+  }
+
+  if (!currentUser) return null;
 
   const allNavItems: Array<{
     id: AppTab;
@@ -160,7 +189,7 @@ export default function Sidebar() {
               aria-label={isCollapsed ? 'Perluas sidebar navigasi' : 'Perkecil sidebar navigasi'}
               aria-expanded={!isCollapsed}
               title={isCollapsed ? 'Perluas sidebar' : 'Perkecil sidebar'}
-              className="flex h-9 w-9 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
+              className="flex h-11 w-11 lg:h-9 lg:w-9 items-center justify-center rounded-lg text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
             >
               {isCollapsed ? (
                 <PanelLeftOpen className="h-4 w-4" aria-hidden="true" />
@@ -182,7 +211,7 @@ export default function Sidebar() {
                     type="button"
                     onClick={() => handleSelect(item.id)}
                     aria-current={isActive ? 'page' : undefined}
-                    aria-label={item.label}
+                    aria-label={item.badge ? `${item.label} (${item.badge} menipis)` : item.label}
                     title={item.label}
                     className={`relative flex w-full min-h-[44px] items-center justify-center rounded-xl transition-colors ${
                       isActive
@@ -310,6 +339,7 @@ export default function Sidebar() {
                   </div>
                 </div>
                 <button
+                  ref={closeDrawerBtnRef}
                   type="button"
                   onClick={() => setIsMobileMenuOpen(false)}
                   className="rounded-lg min-h-[44px] min-w-[44px] flex items-center justify-center text-ink-muted hover:bg-surface-muted hover:text-ink transition-colors"
@@ -319,12 +349,12 @@ export default function Sidebar() {
                 </button>
               </div>
 
-              <div className="px-4 pt-3 pb-1 flex items-center justify-between">
+              <div className="px-4 pt-3 pb-1 flex items-center justify-between gap-2">
                 <span className="text-xs font-semibold uppercase tracking-wide text-ink-muted">
                   Navigasi
                 </span>
                 {currentUser && (
-                  <span className="rounded-md bg-surface-muted border border-line px-2 py-0.5 text-xs font-semibold text-ink-secondary">
+                  <span className="rounded-md bg-surface-muted border border-line px-2 py-0.5 text-xs font-semibold text-ink-secondary shrink-0">
                     {ROLE_LABELS[currentUser.role]}
                   </span>
                 )}
@@ -356,7 +386,7 @@ export default function Sidebar() {
                         <span
                           className={`inline-flex min-w-6 items-center justify-center rounded-md px-1.5 py-0.5 font-mono text-xs font-semibold tabular-nums shrink-0 ${
                             isActive
-                              ? 'bg-white/20 text-brand-text'
+                              ? 'bg-surface text-brand'
                               : 'bg-status-warning-bg text-status-warning-text border border-status-warning-border'
                           }`}
                         >
