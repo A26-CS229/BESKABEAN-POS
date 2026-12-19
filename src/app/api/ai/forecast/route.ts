@@ -9,6 +9,7 @@ import {
   fromPrismaIngredientUnit,
 } from "@/lib/pos-baseline";
 import { fromPrismaIngredientCategory } from "@/lib/pos-serializers";
+import { buildAiServiceUrl } from "@/lib/ai/aiServiceClient";
 import {
   buildHybridForecastResponse,
   readLatestArtifact,
@@ -105,7 +106,7 @@ export const GET = withErrorHandler("GET /api/ai/forecast", async () => {
   ]);
   const liveIngredients = liveIngResult.items;
 
-  // 1. Optional live HTTP bridge if AI_SERVICE_URL (FastAPI) is configured
+  // 1. Live HTTP bridge via AI_SERVICE_URL (bound from Vercel service 'ai-service')
   const aiServiceUrl = process.env.AI_SERVICE_URL?.trim();
   if (aiServiceUrl) {
     const controller = new AbortController();
@@ -117,7 +118,7 @@ export const GET = withErrorHandler("GET /api/ai/forecast", async () => {
         upstreamHeaders["X-API-Key"] = aiApiKey;
       }
       const upstream = await fetch(
-        `${aiServiceUrl.replace(/\/$/, "")}/api/v1/replenishment?live_refresh=false`,
+        buildAiServiceUrl(aiServiceUrl, "api/v1/replenishment?live_refresh=false"),
         { cache: "no-store", headers: upstreamHeaders, signal: controller.signal }
       );
       if (upstream.ok) {

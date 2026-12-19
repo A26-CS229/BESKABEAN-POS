@@ -60,14 +60,22 @@ async function fetchWithTimeout(
 }
 
 /**
- * Calls the external FastAPI ML forecasting service if `AI_SERVICE_URL` is configured.
+ * Resolves a relative endpoint path against the bound `AI_SERVICE_URL` base URL
+ * while preserving any path prefix injected by Vercel service bindings or `vercel dev`.
+ */
+export function buildAiServiceUrl(baseUrl: string, path: string): URL {
+  const normalizedBase = baseUrl.endsWith("/") ? baseUrl : `${baseUrl}/`;
+  return new URL(path.replace(/^\/+/, ""), normalizedBase);
+}
+
+/**
+ * Calls the FastAPI ML forecasting service (`ai-service`) via the bound `AI_SERVICE_URL`.
  * Retries once on network/5xx errors and validates the response with Zod.
- * NOTE: Exact request/response schema awaits final confirmation from AI Engineer (Satria).
  */
 export async function requestMlStockForecast(
   payload: MlStockForecastRequestPayload
 ): Promise<AiServiceCallResult> {
-  const baseUrl = process.env.AI_SERVICE_URL?.trim().replace(/\/+$/, "");
+  const baseUrl = process.env.AI_SERVICE_URL?.trim();
   if (!baseUrl) {
     return {
       ok: false,
@@ -75,7 +83,16 @@ export async function requestMlStockForecast(
     };
   }
 
-  const endpoint = `${baseUrl}/predict/stock`;
+  let endpoint: string;
+  try {
+    endpoint = buildAiServiceUrl(baseUrl, "predict/stock").toString();
+  } catch {
+    return {
+      ok: false,
+      reason: "Format AI_SERVICE_URL tidak valid.",
+    };
+  }
+
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
   };

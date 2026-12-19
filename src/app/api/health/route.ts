@@ -1,4 +1,5 @@
 import { NextResponse, connection } from "next/server";
+import { buildAiServiceUrl } from "@/lib/ai/aiServiceClient";
 import { withErrorHandler } from "@/lib/api/response";
 import { prisma } from "@/lib/prisma";
 
@@ -27,7 +28,7 @@ async function checkDatabase(): Promise<ServiceHealthStatus> {
 }
 
 async function checkAiService(): Promise<ServiceHealthStatus> {
-  const baseUrl = process.env.AI_SERVICE_URL?.trim().replace(/\/+$/, "");
+  const baseUrl = process.env.AI_SERVICE_URL?.trim();
   if (!baseUrl) {
     return {
       status: "unconfigured",
@@ -40,7 +41,7 @@ async function checkAiService(): Promise<ServiceHealthStatus> {
   const timer = setTimeout(() => controller.abort(), 3_000);
 
   try {
-    const res = await fetch(`${baseUrl}/health`, {
+    const res = await fetch(buildAiServiceUrl(baseUrl, "health"), {
       method: "GET",
       signal: controller.signal,
       cache: "no-store",
