@@ -81,3 +81,7 @@ export function canUseChatbot(role: AppUserRole): boolean {
 export function canResetDemoData(role: AppUserRole): boolean {
   return role === "developer";
 }
+
+export function canViewMlMonitoring(role: AppUserRole): boolean {
+  return role === "developer";
+}

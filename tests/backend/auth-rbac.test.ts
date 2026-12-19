@@ -123,6 +123,7 @@ import {
   canUsePos,
   canViewForecast,
   canViewFullOwnerDashboard,
+  canViewMlMonitoring,
   ROLE_ALLOWED_TABS,
   ROLE_DEFAULT_TAB,
 } from "@/lib/auth/roles";
@@ -809,6 +810,142 @@ describe("Production Hardening & Financial Redaction Regression (BH-008 / BH-002
       expect(hasReferenceOrderCleanup).toBe(true);
     } finally {
       (process.env as Record<string, string | undefined>).NODE_ENV = prevEnv;
+    }
+  });
+});
+
+describe("ML Monitoring URL endpoint RBAC (GET /api/ai/monitoring)", () => {
+  beforeEach(() => {
+    authMockState.sessionUser = null;
+  });
+
+  it("restricts canViewMlMonitoring helper strictly to developer role", () => {
+    expect(canViewMlMonitoring("developer")).toBe(true);
+    expect(canViewMlMonitoring("owner")).toBe(false);
+    expect(canViewMlMonitoring("kasir")).toBe(false);
+  });
+
+  it("blocks unauthenticated, kasir, and owner callers", async () => {
+    const { GET } = await import("@/app/api/ai/monitoring/route");
+
+    const unauthRes = await GET();
+    expect(unauthRes.status).toBe(401);
+
+    authMockState.sessionUser = {
+      id: "USR-KASIR-01",
+      username: "kasir",
+      fullName: "Kasir",
+      role: "kasir",
+    };
+    const kasirRes = await GET();
+    expect(kasirRes.status).toBe(403);
+
+    authMockState.sessionUser = {
+      id: "USR-OWNER-01",
+      username: "owner",
+      fullName: "Owner",
+      role: "owner",
+    };
+    const ownerRes = await GET();
+    expect(ownerRes.status).toBe(403);
+  });
+
+  it("returns configured: false with private no-store header when STREAMLIT_MONITORING_URL is unset", async () => {
+    const prevUrl = process.env.STREAMLIT_MONITORING_URL;
+    try {
+      delete process.env.STREAMLIT_MONITORING_URL;
+      authMockState.sessionUser = {
+        id: "USR-DEV-01",
+        username: "developer",
+        fullName: "Developer",
+        role: "developer",
+      };
+
+      const { GET } = await import("@/app/api/ai/monitoring/route");
+      const res = await GET();
+      const body = (await res.json()) as {
+        success: boolean;
+        configured: boolean;
+        embedUrl: string | null;
+        externalUrl: string | null;
+      };
+
+      expect(res.status).toBe(200);
+      expect(res.headers.get("cache-control")).toBe("private, no-store");
+      expect(body.configured).toBe(false);
+      expect(body.embedUrl).toBeNull();
+      expect(body.externalUrl).toBeNull();
+    } finally {
+      if (prevUrl === undefined) delete process.env.STREAMLIT_MONITORING_URL;
+      else process.env.STREAMLIT_MONITORING_URL = prevUrl;
+    }
+  });
+
+  it("normalizes HTTPS and localhost URLs, strips credentials, and builds embed params", async () => {
+    const prevUrl = process.env.STREAMLIT_MONITORING_URL;
+    try {
+      authMockState.sessionUser = {
+        id: "USR-DEV-01",
+        username: "developer",
+        fullName: "Developer",
+        role: "developer",
+      };
+      const { GET } = await import("@/app/api/ai/monitoring/route");
+
+      process.env.STREAMLIT_MONITORING_URL =
+        "https://user:secret@example-app.streamlit.app/?embed=true&sidebar=expanded";
+      const res = await GET();
+      const body = (await res.json()) as {
+        configured: boolean;
+        embedUrl: string;
+        externalUrl: string;
+      };
+      expect(res.status).toBe(200);
+      expect(body.configured).toBe(true);
+      expect(body.externalUrl).toBe("https://example-app.streamlit.app/");
+      expect(body.embedUrl).not.toContain("secret");
+
+      const embedParsed = new URL(body.embedUrl);
+      expect(embedParsed.searchParams.get("embed")).toBe("true");
+      expect(embedParsed.searchParams.get("embedded")).toBeNull();
+      expect(embedParsed.searchParams.get("sidebar")).toBe("collapsed");
+      expect(embedParsed.searchParams.getAll("embed_options")).toEqual([
+        "light_theme",
+        "show_padding",
+      ]);
+
+      process.env.STREAMLIT_MONITORING_URL = "http://localhost:8501";
+      const localRes = await GET();
+      expect(localRes.status).toBe(200);
+    } finally {
+      if (prevUrl === undefined) delete process.env.STREAMLIT_MONITORING_URL;
+      else process.env.STREAMLIT_MONITORING_URL = prevUrl;
+    }
+  });
+
+  it("rejects non-HTTPS non-local or malformed URLs with 503", async () => {
+    const prevUrl = process.env.STREAMLIT_MONITORING_URL;
+    try {
+      authMockState.sessionUser = {
+        id: "USR-DEV-01",
+        username: "developer",
+        fullName: "Developer",
+        role: "developer",
+      };
+      const { GET } = await import("@/app/api/ai/monitoring/route");
+
+      for (const badUrl of [
+        "not-a-url",
+        "javascript:alert(1)",
+        "http://evil.example.com",
+      ]) {
+        process.env.STREAMLIT_MONITORING_URL = badUrl;
+        const res = await GET();
+        expect(res.status).toBe(503);
+      }
+    } finally {
+      if (prevUrl === undefined) delete process.env.STREAMLIT_MONITORING_URL;
+      else process.env.STREAMLIT_MONITORING_URL = prevUrl;
     }
   });
 });
