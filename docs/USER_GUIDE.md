@@ -1,87 +1,109 @@
-# 📖 Panduan Penggunaan BESKABEAN-POS (Staf & PIC Cabang)
+# Panduan Singkat BESKABEAN-POS
 
-Panduan singkat ini disusun untuk membantu **PIC Cabang / Owner (Bapak Anas)** dan **Kasir / Barista** mengoperasikan aplikasi **BESKABEAN-POS** sehari-hari di laptop maupun HP.
+Panduan harian untuk kasir, barista, pemilik cabang, dan pengembang BESKABEAN-POS Cabang UPN Veteran Jakarta.
 
----
+## 1. Akun dan Navigasi
 
-## 1. Login & Hak Akses Peran
+Buka aplikasi di peramban internet (seperti Chrome atau Safari), isi nama pengguna dan kata sandi, lalu tekan **Masuk ke Sistem**.
 
-Buka aplikasi di browser lalu masuk melalui halaman **`/login`**.
+| Peran | Nama Pengguna | Kata Sandi | Menu Utama |
+| :--- | :--- | :--- | :--- |
+| **Kasir** | kasir | kasir123 | Kasir POS, Dashboard Operasional (tanpa angka modal dan untung) |
+| **Owner / PIC** | owner | owner123 | Dashboard, Stok & Opname, Resep & HPP, Prediksi Restock, Asisten Operasional |
+| **Developer** | developer | developer123 | Semua menu, termasuk pantauan model dan tombol Reset |
 
-| Peran | Akun Demo Default | Menu yang Dapat Diakses |
+- Tombol **Pilih Akun Demo** hanya muncul pada versi uji coba. Jika kata sandi sudah diganti, minta akun aktif kepada pemilik atau pengembang.
+- Selalu tekan **Keluar** di pojok kanan atas saat berganti shift.
+- Di HP, tombol bawah berisi **Overview/Beranda**, **Kasir**, **Stok**, **Resep**, dan **Prediksi**. Untuk membuka **Asisten Operasional** di HP, ketuk tombol tiga garis di pojok kiri atas.
+- Di laptop, menu samping kiri dapat diperkecil atau diperluas dan menampilkan ringkasan **Kesehatan Stok** di bagian bawah.
+
+## 2. Kasir POS (Kasir dan Pengembang)
+
+1. Cek pilihan **Kasir bertugas** di kiri atas.
+2. Cari menu atau pilih kategori (**Semua**, **Signature**, **Classic**, **Non-Coffee**, **Snack**).
+   - **Sisa 5 porsi atau kurang:** bahan menipis, kabari penanggung jawab.
+   - **Maks. stok / Stok habis:** bahan tidak cukup untuk ditambah lagi.
+3. Ketuk menu untuk masuk ke **Pesanan Aktif**. Di HP, buka keranjang lewat tombol **Lihat pesanan** di bawah.
+4. Khusus minuman (bukan **Snack**), tekan **Takaran** atau **Ubah** jika pelanggan meminta penyesuaian:
+
+| Pilihan | Opsi | Tambahan Harga |
 | :--- | :--- | :--- |
-| **Kasir / Barista** | `kasir` / `kasir123` | **Kasir POS** dan **Dashboard Overview** (ringkasan pesanan & alert stok operasional tanpa data HPP/margin sensitif). |
-| **Owner / PIC Cabang** | `owner` / `owner123` | **Dashboard Analitik Lengkap** (omzet, HPP, laba bersih, shrinkage), **Stok & Opname**, **Resep & HPP**, **Prediksi AI**, dan **Asisten AI**. *(Tidak mengakses tab Kasir POS maupun Reset Demo).* |
-| **Developer** | `developer` / `developer123` | **Akses Penuh** ke seluruh fitur termasuk Kasir POS dan Reset Data Simulasi. |
+| **Tingkat Gula** | Normal (100%), Half (50%), Less Sugar (25%), No Sugar (0%), Extra (125%) | Extra: +Rp 2.000 |
+| **Takaran Kopi** | Normal (100%), Light (75%), Extra Shot (+50%) | Extra Shot: +Rp 5.000 |
+| **Takaran Susu** | Normal (100%), Less (75%), Extra (125%) | Extra: +Rp 3.000 |
+| **Takaran Es** | Normal Ice, Less Ice, No Ice | Gratis (tidak memotong stok) |
 
-> [!TIP]
-> Klik tombol **Keluar** di pojok kanan atas bilah navigasi saat berganti shift kasir.
+Untuk botol 500 mililiter, biaya tambahan menjadi dua kali lipat dan **Takaran Es** tidak ditampilkan.
 
----
+5. Pilih tipe pesanan (**Dine In**, **Take Away**, atau **Delivery**), isi **Nama pelanggan / no. meja** bila perlu, lalu buka **Pemotongan bahan** jika ingin mengecek sisa stok.
+6. Pilih pembayaran (**QRIS**, **Tunai**, atau **Transfer**). Untuk **Tunai**, pakai tombol cepat (**Pas**, **20rb**, **50rb**, **100rb**) atau ketik nominal di **Diterima** untuk melihat kembalian.
+7. Tekan **Bayar**. Jika stok kurang, transaksi otomatis ditolak.
+8. Pada jendela **Pembayaran diterima**, pilih kertas thermal **58 mm** atau **80 mm** lalu tekan **Cetak Struk**, tekan **Salin WA** untuk dikirim lewat WhatsApp, atau tekan **Pesanan Baru**.
 
-## 2. Alur Transaksi Kasir POS (Peran: Kasir / Developer)
+## 3. Dashboard dan Transaksi
 
-1. Buka tab **Kasir POS**.
-2. Pilih menu yang dipesan pelanggan (bisa tambah jumlah langsung di keranjang).
-3. Pilih **Kanal Pesanan** (`Dine In`, `Take Away`, atau `Online Delivery`) dan **Metode Pembayaran** (`Cash`, `QRIS`, atau `Transfer`).
-4. Klik **Proses Pembayaran**.
-5. Sistem otomatis:
-   - Menyimpan pesanan ke database PostgreSQL.
-   - **Memotong stok seluruh bahan baku** sesuai takaran resep (BOM) secara atomik.
-   - Menampilkan peringatan jika stok bahan menyentuh batas menipis (`MENIPIS`/`HABIS`), atau **menolak pesanan** jika ada bahan baku yang tidak mencukupi.
+- **Kasir** hanya melihat peringatan stok, ringkasan pesanan selesai, menu siap jual, dan daftar transaksi.
+- **Owner / PIC dan Pengembang** melihat tambahan **Total Penjualan**, **Laba Kotor**, **Modal Bahan**, **Perkiraan Otomatis Belanja Stok**, serta **Analitik Lengkap & Ringkasan Operasional** (pilihan **30 Hari**, **Bulan Ini**, **Tahun Ini**) yang mencakup jam ramai (08.00 sampai 21.00 WIB, akhir pekan Jumat sampai Minggu, gajian tanggal 25 sampai 5), cara pesan, menu terlaris, keuntungan menu, dan **Kebocoran Bahan** (aman maksimal 2,5%, cek takaran di atas 2,5% sampai 3,5%, prioritas tinggi di atas 3,5%).
+- **Laba Kotor** adalah penjualan setelah diskon dikurangi modal bahan resep. **Untung Bersih** sudah memotong komisi pesan antar 20% dan tambahan kemasan (Rp 1.000 bawa pulang, Rp 1.500 pesan antar online), tetapi belum memotong sewa, listrik, gaji, dan bahan bocor. Lihat tombol **Cara Hitung & Catatan Data** di bawah Dashboard untuk rincian lengkap.
 
----
+**Daftar Transaksi Terbaru** menampilkan maksimal 50 transaksi terakhir (filter status **Semua**, **Selesai**, **Proses**, **Dibatalkan**; cari nomor, menu, atau kasir; tampilkan 5, 15, atau 50 baris). Klik satu transaksi untuk **Cetak Ulang** atau **Salin WA**. Khusus **Kasir** dan **Pengembang**, tersedia **Selesaikan Pesanan** (untuk antrean proses) dan **Batalkan Transaksi** (alasan maksimal 200 huruf) dengan dampak stok:
 
-## 3. Pengelolaan Stok: Restock, Stock Opname & Waste (Peran: Owner / Developer)
+| Status Awal | Dampak ke Stok Saat Dibatalkan |
+| :--- | :--- |
+| **Menunggu** | Tidak berubah |
+| **Dibayar** | Bahan yang ditahan dilepas kembali |
+| **Selesai** | Bahan yang terpotong otomatis dikembalikan |
 
-Buka tab **Stok & Opname**:
+## 4. Stok & Opname (Owner / PIC dan Pengembang)
 
-### A. Restock Bahan Masuk (dari Roastery Pusat Palembang / Pemasok Lokal)
-1. Pilih bahan baku yang baru datang → klik **Restock**.
-2. Masukkan **jumlah masuk** (wajib `> 0`), harga beli terbaru (opsional), dan catatan pengiriman.
-3. Klik **Simpan** → stok fisik bertambah dan tercatat sebagai log `RESTOCK`.
+Gunakan kartu saringan di atas (**Total Bahan**, **Stok Kritis**, **Stok Menipis**, **Stok Aman**) serta dua tab: **Daftar Stok** (cari dan pilih kategori Kopi, Susu, Pemanis, Perisa, Kemasan, Lainnya) dan **Riwayat Opname**.
 
-### B. Stock Opname Harian / Mingguan
-1. Hitung fisik bahan baku di bar/gudang.
-2. Pilih bahan → klik **Stock Opname** → masukkan **kuantitas fisik aktual** dan catatan (misal *"Kalibrasi grinder pagi"*).
-3. Sistem menghitung selisih (`fisik − sistem`) dan mencatatnya di log `OPNAME_DIFF` untuk memantau *shrinkage*.
+- **Stok Masuk:** tekan **Stok Masuk**, isi jumlah barang datang (lebih dari nol), isi **Harga Beli Baru** jika harga berubah (modal diperbarui rata-rata tertimbang), lalu tekan **Tambahkan Stok**.
+- **Opname (Cek Fisik):** tekan **Opname**, masukkan **Hasil Hitungan Fisik Riil** (tidak boleh minus), cek selisih (**Cocok**, **Susut**, **Lebih**), pilih alasan cepat atau ketik sendiri, lalu tekan **Simpan Penyesuaian**.
+- **Bahan Rusak atau Tumpah:** belum ada tombol terpisah, jadi catat sementara lewat **Opname** dengan alasan sesuai (misalnya tumpah atau basi). Hubungi pengembang jika perlu pencatatan terpisah.
+- **Tambah / Ubah / Hapus:** tekan **Tambah Bahan Baku** untuk data baru, ikon pensil untuk mengubah info (jumlah stok dikunci di sini), dan ikon tempat sampah untuk menghapus (ditolak jika masih dipakai resep atau riwayat).
 
-### C. Pencatatan Waste (Rusak / Tumpah / Kedaluwarsa)
-- Bahan yang rusak/tumpah dapat dicatat lewat endpoint `POST /api/v1/ingredients/:id/waste` (jumlah + alasan) agar pengurangan stok tercatat terpisah sebagai `WASTE` dan tidak mencemari data pemakaian penjualan.
+Catatan: **Stok Kritis** di halaman **Stok & Opname** memakai batas 50% dari stok minimum, sedangkan banner merah **Kritis** di **Dashboard** memakai 65% dari batas aman pesan ulang.
 
----
+## 5. Resep & HPP (Owner / PIC dan Pengembang)
 
-## 4. Memantau Resep, HPP & Margin (Peran: Owner / Developer)
+- Pilih menu di kiri (bisa cari dan saring kategori) untuk melihat **Harga Jual**, **Total HPP Bahan**, **Laba Kotor / Cup**, sisa **Kapasitas** porsi, dan takaran per porsi di kanan.
+- Tekan **Tambah Menu & Resep** atau **Edit Resep**. Setiap resep wajib punya minimal satu bahan, harga dan takaran lebih dari nol, serta tanpa bahan ganda. Perubahan langsung berlaku di Kasir POS.
+- Tekan **Hapus** untuk menghapus menu dari daftar resep sekaligus kasir.
 
-Buka tab **Resep & HPP**:
-- Setiap menu menampilkan **HPP per unit**, **Harga Jual**, dan **Persentase Margin Kotor** yang dihitung otomatis dari harga bahan baku aktif.
-- Untuk menambah/mengubah resep, pilih bahan baku dan masukkan takaran (`> 0`). Sistem menolak bahan duplikat atau takaran negatif/nol.
+## 6. Prediksi Restock (Owner / PIC dan Pengembang)
 
----
+Bagian atas menampilkan perkiraan akurasi model, tanggal acuan, serta tombol **Pemasok & MOQ** (atur pemasok, belanja minimum, kelipatan, siklus hari), **Perbarui**, **Salin Rekap PO**, dan **Monitoring ML** (khusus Pengembang).
 
-## 5. Membaca Prediksi Stok AI & Asisten AI (Peran: Owner / Developer)
+- **Stok & Restock:** merangkum bahan **Pesan Darurat**, **Segera Masuk PO**, **Rutin / Aman**, dan **Estimasi Belanja PO**. Grafik **Permintaan** dan **Saldo Stok** memproyeksikan 14 hari ke depan (termasuk lonjakan akhir pekan dan tanggal gajian). Aktifkan **Hanya perlu dipesan** atau klik **Detail** pada baris bahan untuk melihat alasan jumlah order dan prediksi habis. Jadwal pengiriman rutin adalah **Senin dan Kamis pukul 07.15 WIB**; bahan segar seperti Susu UHT dan Susu Creamy (umur simpan 14 hari) bertanda **Anti-Basi** agar tidak kedaluwarsa.
+- **Kapasitas Produksi:** menampilkan total porsi realistis, menu paling terbatas beserta bahan pembatasnya, modal produksi stok saat ini, dan tambahan porsi setelah belanja. Klik baris menu atau **Bahan** untuk rincian kesiapan tiap bahan.
+- **Draft PO Pemasok:** mengelompokkan belanja ke lima pemasok bawaan: PT Nusantara Roaster Supply (kopi, kirim 3 hari), CV Segar Dairy Mandiri (susu, 2 hari), UD Aren & Sirup Lokal (gula aren dan sirup, 3 hari), PT Flavora Powder Indonesia (bubuk keju dan matcha, 4 hari), dan CV Kemas Prima (kemasan, 3 hari). Tekan **Salin PO** di tiap kartu untuk dikirim ke WhatsApp.
 
-### A. Tab Prediksi AI (`Forecast`)
-- Menampilkan **estimasi hari stok habis**, **level urgensi** (`safe`, `warning`, `critical`), dan **saran kuantitas restock** yang sudah dibulatkan ke kelipatan MOQ pemasok (Palembang/lokal).
-- Perhatikan **badge sumber prediksi**:
-  - **Model ML / Hybrid AI:** berasal dari layanan model Machine Learning tim.
-  - **Fallback Rumus Safety Stock:** muncul otomatis bila layanan ML sedang tidur/gangguan, sehingga rencana restock tetap bisa dipakai tanpa macet.
-- Klik tombol **Refresh** untuk menarik perhitungan terbaru.
+Jika muncul peringatan kuning **Menampilkan estimasi cadangan sementara**, tekan **Coba Lagi** beberapa saat kemudian; angka cadangan tetap bisa dipakai sementara.
 
-### B. Tab Asisten AI (`Chatbot`)
-- Ketik pertanyaan operasional seputar BeskaBean atau klik tombol **Contoh Prompt** (misal *"Bahan apa yang sedang menipis?"*, *"Berapa rekomendasi restock ke Palembang?"*, atau *"Berapa HPP Kopi Susu Beska Creamy?"*).
-- Jawaban selalu merujuk pada **data stok & HPP live dari database** (mode *read-only*, tidak bisa mengubah stok/transaksi).
-- Pertanyaan di luar operasional BeskaBean (politik, olahraga, crypto, dll.) akan ditolak secara sopan oleh *guardrail*.
+## 7. Asisten Operasional (Owner / PIC dan Pengembang)
 
----
+- Buka dari menu samping kiri di laptop, atau tombol tiga garis di kiri atas pada HP.
+- Pilih **Topik cepat** atau ketik pertanyaan, tekan **Kirim**, lalu tekan **Salin** jika ingin membagikan jawabannya.
+- Asisten hanya membaca data (tidak bisa mengubah stok atau transaksi), khusus menjawab topik kedai BeskaBean, dan dibatasi maksimal 10 pertanyaan per menit per akun.
 
-## 6. Impor Penjualan Cadangan (CSV)
+## 8. Pengelola, Istilah, dan Solusi Cepat
 
-Jika terjadi pencatatan manual saat internet mati, Owner/Developer dapat mengimpor rekap penjualan menggunakan template [orders-import-template.csv](../public/templates/orders-import-template.csv) dengan kolom:
+### Utilitas Pengelola
+- **Penjualan manual saat internet putus:** siapkan tabel penjualan (tanggal lengkap, menu, jumlah 1 sampai 999, cara pesan, cara bayar; maksimal 500 baris dan 1 MB) memakai contoh dari pengembang untuk diunggah agar stok ikut terpotong tanpa pencatatan ganda.
+- **Reset (khusus Pengembang):** mengembalikan seluruh data uji coba ke awal. Jangan dipakai pada data penjualan asli.
 
-```csv
-date,menu_id,qty,channel,payment_method
-2026-12-17,MN01,2,Dine-in,qris
-```
+### Arti Istilah Singkat
+- **HPP:** modal bahan per satu porsi menu. **BOM:** daftar takaran resep per porsi.
+- **ROP:** batas aman stok sebelum perlu pesan ulang. **MOQ:** jumlah belanja paling sedikit dari pemasok.
+- **P50 / P90:** perkiraan pemakaian hari biasa (P50) dan batas atas saat sangat ramai (P90).
+- **WMA:** rata-rata tertimbang saat harga beli baru masuk. **FEFO / Anti-Basi:** bahan lebih cepat basi dipakai dulu dan dibatasi ordernya.
+- **WAPE:** ukuran melesetnya prediksi (semakin kecil, semakin akurat).
 
-Kirim file tersebut ke `POST /api/v1/orders/import` (multipart `file` atau JSON `{ "csv": "..." }`) dan sistem akan memproses pemotongan stok BOM per baris serta mengembalikan laporan baris sukses/gagal.
+### Solusi Masalah Umum
+- **Gagal masuk memakai kata sandi bawaan:** kata sandi kemungkinan sudah diganti; minta akun aktif ke pemilik atau pengembang.
+- **Menu Kasir abu-abu:** bahan habis atau terpakai seluruhnya oleh isi keranjang; kurangi pesanan atau tambah stok.
+- **Asisten tidak ada di bawah layar HP:** buka lewat tombol tiga garis di pojok kiri atas.
+- **Gagal menghapus bahan atau menu:** masih dipakai resep atau riwayat; perbarui resep dulu.
+- **Monitoring ML lama terbuka atau belum tersedia (Pengembang):** tunggu 30 sampai 60 detik atau buka di tab baru; jika tautan belum diatur, hubungi tim pengembang.
+- **Asisten menolak atau meminta menunggu:** pastikan pertanyaan seputar BeskaBean dan tunggu sesuai hitungan detik batas 10 pertanyaan per menit.
