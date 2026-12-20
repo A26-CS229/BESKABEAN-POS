@@ -1,6 +1,7 @@
 # Panduan Singkat BESKABEAN-POS
 
 Panduan harian untuk kasir, barista, pemilik cabang, dan pengembang BESKABEAN-POS Cabang UPN Veteran Jakarta.
+https://youtu.be/09kEd3m6QuY 
 
 ## 1. Akun dan Navigasi
 
